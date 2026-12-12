@@ -1,0 +1,1301 @@
+{
+  "diagrams": [
+    {
+      "id": "doc-types",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: контракты"
+        },
+        {
+          "id": "board",
+          "kind": "process",
+          "text": "Board: IBoardSnapshot, IBoardObject, IBoardConnector, IBoardGroup"
+        },
+        {
+          "id": "diagram",
+          "kind": "process",
+          "text": "Diagram: IDiagramInput, IDiagramNode, IDiagramEdge, IDiagramLayout, IDiagramDirection"
+        },
+        {
+          "id": "validation",
+          "kind": "process",
+          "text": "Validation: IValidationIssue, IValidationOptions, E/W/S codes"
+        },
+        {
+          "id": "transport",
+          "kind": "process",
+          "text": "Transport: IConfig, IOutboxEntry, IFastCommand, IMark, IThreadClient, ISender"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: contracts"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "board"
+        },
+        {
+          "from": "s",
+          "to": "diagram"
+        },
+        {
+          "from": "s",
+          "to": "validation"
+        },
+        {
+          "from": "s",
+          "to": "transport"
+        },
+        {
+          "from": "board",
+          "to": "e"
+        },
+        {
+          "from": "diagram",
+          "to": "e"
+        },
+        {
+          "from": "validation",
+          "to": "e"
+        },
+        {
+          "from": "transport",
+          "to": "e"
+        }
+      ]
+    },
+    {
+      "id": "doc-mcp",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: MCP st3 server"
+        },
+        {
+          "id": "i",
+          "kind": "process",
+          "text": "initialize: protocol 2025-06-18; tools/list -> 14 schemas"
+        },
+        {
+          "id": "d",
+          "kind": "decision",
+          "text": "tools/call: имя?"
+        },
+        {
+          "id": "p1",
+          "kind": "process",
+          "text": "board_plan_read"
+        },
+        {
+          "id": "p2",
+          "kind": "process",
+          "text": "board_outline"
+        },
+        {
+          "id": "p3",
+          "kind": "process",
+          "text": "board_diagram"
+        },
+        {
+          "id": "p4",
+          "kind": "process",
+          "text": "board_connect / board_align / board_patch_parts / board_delete_parts / board_layout"
+        },
+        {
+          "id": "p5",
+          "kind": "process",
+          "text": "board_validate"
+        },
+        {
+          "id": "p6a",
+          "kind": "process",
+          "text": "board_blocks_apply / board_set_status"
+        },
+        {
+          "id": "p7",
+          "kind": "process",
+          "text": "board_guide"
+        },
+        {
+          "id": "p8",
+          "kind": "process",
+          "text": "board_draw"
+        },
+        {
+          "id": "err",
+          "kind": "process",
+          "text": "unknown tool -> JSON-RPC isError"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: JSON result"
+        },
+        {
+          "id": "p6b",
+          "kind": "process",
+          "text": "board_clear (destructive: runNonce + backup)"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "i"
+        },
+        {
+          "from": "i",
+          "to": "d"
+        },
+        {
+          "from": "d",
+          "to": "p1",
+          "label": "plan"
+        },
+        {
+          "from": "d",
+          "to": "p2",
+          "label": "outline"
+        },
+        {
+          "from": "d",
+          "to": "p3",
+          "label": "diagram"
+        },
+        {
+          "from": "d",
+          "to": "p4",
+          "label": "parts"
+        },
+        {
+          "from": "d",
+          "to": "p5",
+          "label": "validate"
+        },
+        {
+          "from": "d",
+          "to": "p7",
+          "label": "guide"
+        },
+        {
+          "from": "d",
+          "to": "p8",
+          "label": "draw"
+        },
+        {
+          "from": "d",
+          "to": "err",
+          "label": "unknown"
+        },
+        {
+          "from": "p1",
+          "to": "e"
+        },
+        {
+          "from": "p2",
+          "to": "e"
+        },
+        {
+          "from": "p3",
+          "to": "e"
+        },
+        {
+          "from": "p4",
+          "to": "e"
+        },
+        {
+          "from": "p5",
+          "to": "e"
+        },
+        {
+          "from": "p7",
+          "to": "e"
+        },
+        {
+          "from": "p8",
+          "to": "e"
+        },
+        {
+          "from": "err",
+          "to": "e"
+        },
+        {
+          "from": "d",
+          "to": "p6a",
+          "label": "write"
+        },
+        {
+          "from": "d",
+          "to": "p6b",
+          "label": "clear"
+        },
+        {
+          "from": "p6a",
+          "to": "e"
+        },
+        {
+          "from": "p6b",
+          "to": "e"
+        }
+      ]
+    },
+    {
+      "id": "doc-client-write",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: клиент записи"
+        },
+        {
+          "id": "a",
+          "kind": "process",
+          "text": "authHeaders: Bearer JAM_TOKEN | Cookie"
+        },
+        {
+          "id": "auth",
+          "kind": "decision",
+          "text": "auth ok?"
+        },
+        {
+          "id": "authErr",
+          "kind": "terminator",
+          "text": "Конец: auth error"
+        },
+        {
+          "id": "r",
+          "kind": "process",
+          "text": "readSnapshot: GET /snapshot -> {rev,snapshot}"
+        },
+        {
+          "id": "w",
+          "kind": "process",
+          "text": "writeSnapshot: mutate -> PUT If-Match"
+        },
+        {
+          "id": "d",
+          "kind": "decision",
+          "text": "ответ 409?"
+        },
+        {
+          "id": "retry",
+          "kind": "process",
+          "text": "retry: jitter 10-50ms; attempt++"
+        },
+        {
+          "id": "q",
+          "kind": "decision",
+          "text": "attempts < 8?"
+        },
+        {
+          "id": "fail",
+          "kind": "process",
+          "text": "BoardConflictError"
+        },
+        {
+          "id": "other",
+          "kind": "decision",
+          "text": "other error?"
+        },
+        {
+          "id": "bad",
+          "kind": "process",
+          "text": "BoardHttpError"
+        },
+        {
+          "id": "e3",
+          "kind": "terminator",
+          "text": "Конец: request failed"
+        },
+        {
+          "id": "ok",
+          "kind": "process",
+          "text": "success: {rev,snapshot}"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: saved"
+        },
+        {
+          "id": "ec",
+          "kind": "terminator",
+          "text": "Конец: conflict"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "a"
+        },
+        {
+          "from": "a",
+          "to": "auth"
+        },
+        {
+          "from": "auth",
+          "to": "r",
+          "label": "да"
+        },
+        {
+          "from": "auth",
+          "to": "authErr",
+          "label": "нет"
+        },
+        {
+          "from": "r",
+          "to": "w"
+        },
+        {
+          "from": "w",
+          "to": "d"
+        },
+        {
+          "from": "d",
+          "to": "retry",
+          "label": "да"
+        },
+        {
+          "from": "retry",
+          "to": "q"
+        },
+        {
+          "from": "q",
+          "to": "r",
+          "label": "да"
+        },
+        {
+          "from": "q",
+          "to": "fail",
+          "label": "нет"
+        },
+        {
+          "from": "fail",
+          "to": "ec"
+        },
+        {
+          "from": "ok",
+          "to": "e"
+        },
+        {
+          "from": "d",
+          "to": "other",
+          "label": "нет"
+        },
+        {
+          "from": "other",
+          "to": "ok",
+          "label": "нет"
+        },
+        {
+          "from": "other",
+          "to": "bad",
+          "label": "да"
+        },
+        {
+          "from": "bad",
+          "to": "e3"
+        }
+      ]
+    },
+    {
+      "id": "doc-client-transport",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: транспорт клиента"
+        },
+        {
+          "id": "b",
+          "kind": "process",
+          "text": "backupVersion: POST /versions"
+        },
+        {
+          "id": "e1",
+          "kind": "terminator",
+          "text": "Конец: backup"
+        },
+        {
+          "id": "w",
+          "kind": "process",
+          "text": "subscribeBoard: WS + reconnect 0.5-10s"
+        },
+        {
+          "id": "e2",
+          "kind": "terminator",
+          "text": "Конец: subscribed"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "b"
+        },
+        {
+          "from": "b",
+          "to": "e1"
+        },
+        {
+          "from": "s",
+          "to": "w"
+        },
+        {
+          "from": "w",
+          "to": "e2"
+        }
+      ]
+    },
+    {
+      "id": "doc-compiler",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: buildDiagram"
+        },
+        {
+          "id": "n",
+          "kind": "process",
+          "text": "normalize: diagramId, unique keys, max 64 nodes"
+        },
+        {
+          "id": "v",
+          "kind": "decision",
+          "text": "valid input?"
+        },
+        {
+          "id": "err",
+          "kind": "terminator",
+          "text": "Конец: invalid spec"
+        },
+        {
+          "id": "k",
+          "kind": "process",
+          "text": "resolveKind: explicit | auto classifier"
+        },
+        {
+          "id": "m",
+          "kind": "process",
+          "text": "measureNode: wrapText, lineHeight 20, padding, snap 8"
+        },
+        {
+          "id": "b",
+          "kind": "process",
+          "text": "backEdges: DFS -> back set"
+        },
+        {
+          "id": "r",
+          "kind": "process",
+          "text": "rankNodes: longest path"
+        },
+        {
+          "id": "p",
+          "kind": "process",
+          "text": "placeRows: NODE_GAP 56, RANK_GAP 72"
+        },
+        {
+          "id": "c",
+          "kind": "process",
+          "text": "buildConnectors: sides, elbow, labels, back dashed"
+        },
+        {
+          "id": "h",
+          "kind": "process",
+          "text": "scene {objects, connectors} + bounds"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: IScene"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "n"
+        },
+        {
+          "from": "n",
+          "to": "v"
+        },
+        {
+          "from": "v",
+          "to": "err",
+          "label": "нет"
+        },
+        {
+          "from": "v",
+          "to": "k",
+          "label": "да"
+        },
+        {
+          "from": "k",
+          "to": "m"
+        },
+        {
+          "from": "m",
+          "to": "b"
+        },
+        {
+          "from": "b",
+          "to": "r"
+        },
+        {
+          "from": "r",
+          "to": "p"
+        },
+        {
+          "from": "p",
+          "to": "c"
+        },
+        {
+          "from": "c",
+          "to": "h"
+        },
+        {
+          "from": "h",
+          "to": "e"
+        }
+      ]
+    },
+    {
+      "id": "doc-shape",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: выбор фигуры и цвета"
+        },
+        {
+          "id": "d",
+          "kind": "decision",
+          "text": "kind задан явно?"
+        },
+        {
+          "id": "v",
+          "kind": "decision",
+          "text": "kind valid?"
+        },
+        {
+          "id": "err1",
+          "kind": "terminator",
+          "text": "Конец: invalid kind"
+        },
+        {
+          "id": "au",
+          "kind": "process",
+          "text": "auto: start/end/question/io/external/verb/note/default"
+        },
+        {
+          "id": "m",
+          "kind": "process",
+          "text": "SHAPES: process rect gray; decision diamond orange; terminator ellipse green; data rect blue ⇄; document rect purple ▤; system rect teal ⚙; note sticky yellow"
+        },
+        {
+          "id": "p",
+          "kind": "decision",
+          "text": "palette valid?"
+        },
+        {
+          "id": "err2",
+          "kind": "terminator",
+          "text": "Конец: invalid color"
+        },
+        {
+          "id": "sz",
+          "kind": "process",
+          "text": "sizes s/m/l; textWidth=min(480,max(120,72+len*9))"
+        },
+        {
+          "id": "f",
+          "kind": "decision",
+          "text": "text fits?"
+        },
+        {
+          "id": "err3",
+          "kind": "terminator",
+          "text": "Конец: size error"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: kind+shape+color+size"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "d"
+        },
+        {
+          "from": "d",
+          "to": "v",
+          "label": "да"
+        },
+        {
+          "from": "d",
+          "to": "au",
+          "label": "нет"
+        },
+        {
+          "from": "v",
+          "to": "m",
+          "label": "да"
+        },
+        {
+          "from": "v",
+          "to": "err1",
+          "label": "нет"
+        },
+        {
+          "from": "au",
+          "to": "m"
+        },
+        {
+          "from": "m",
+          "to": "p"
+        },
+        {
+          "from": "p",
+          "to": "sz",
+          "label": "да"
+        },
+        {
+          "from": "p",
+          "to": "err2",
+          "label": "нет"
+        },
+        {
+          "from": "sz",
+          "to": "f"
+        },
+        {
+          "from": "f",
+          "to": "e",
+          "label": "да"
+        },
+        {
+          "from": "f",
+          "to": "err3",
+          "label": "нет"
+        }
+      ]
+    },
+    {
+      "id": "doc-validate",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: validateBoard"
+        },
+        {
+          "id": "v",
+          "kind": "process",
+          "text": "validateDiagram(scope)"
+        },
+        {
+          "id": "c1",
+          "kind": "process",
+          "text": "E111 intersect / E112 gap"
+        },
+        {
+          "id": "c2",
+          "kind": "process",
+          "text": "E101/E102 decisions"
+        },
+        {
+          "id": "c3",
+          "kind": "process",
+          "text": "E103-E107 terminals"
+        },
+        {
+          "id": "c4",
+          "kind": "process",
+          "text": "E108 reachability"
+        },
+        {
+          "id": "c5",
+          "kind": "process",
+          "text": "E109/E110 edges"
+        },
+        {
+          "id": "c6",
+          "kind": "process",
+          "text": "W201/W202/E113 warnings"
+        },
+        {
+          "id": "col",
+          "kind": "process",
+          "text": "collect issues"
+        },
+        {
+          "id": "q",
+          "kind": "decision",
+          "text": "issues?"
+        },
+        {
+          "id": "ec",
+          "kind": "terminator",
+          "text": "Конец: clean"
+        },
+        {
+          "id": "q2",
+          "kind": "decision",
+          "text": "errors?"
+        },
+        {
+          "id": "mk",
+          "kind": "process",
+          "text": "marks red + originalColor"
+        },
+        {
+          "id": "diErr",
+          "kind": "process",
+          "text": "diagnostics (errors)"
+        },
+        {
+          "id": "diWarn",
+          "kind": "process",
+          "text": "diagnostics (warnings)"
+        },
+        {
+          "id": "eIssues",
+          "kind": "terminator",
+          "text": "Конец: issues"
+        },
+        {
+          "id": "eWarn",
+          "kind": "terminator",
+          "text": "Конец: warnings"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "v"
+        },
+        {
+          "from": "v",
+          "to": "c1"
+        },
+        {
+          "from": "v",
+          "to": "c2"
+        },
+        {
+          "from": "v",
+          "to": "c3"
+        },
+        {
+          "from": "v",
+          "to": "c4"
+        },
+        {
+          "from": "v",
+          "to": "c5"
+        },
+        {
+          "from": "v",
+          "to": "c6"
+        },
+        {
+          "from": "c1",
+          "to": "col"
+        },
+        {
+          "from": "c2",
+          "to": "col"
+        },
+        {
+          "from": "c3",
+          "to": "col"
+        },
+        {
+          "from": "c4",
+          "to": "col"
+        },
+        {
+          "from": "c5",
+          "to": "col"
+        },
+        {
+          "from": "c6",
+          "to": "col"
+        },
+        {
+          "from": "col",
+          "to": "q"
+        },
+        {
+          "from": "q",
+          "to": "ec",
+          "label": "нет"
+        },
+        {
+          "from": "q",
+          "to": "q2",
+          "label": "есть"
+        },
+        {
+          "from": "q2",
+          "to": "mk",
+          "label": "да"
+        },
+        {
+          "from": "q2",
+          "to": "diWarn",
+          "label": "нет"
+        },
+        {
+          "from": "mk",
+          "to": "diErr"
+        },
+        {
+          "from": "diErr",
+          "to": "eIssues"
+        },
+        {
+          "from": "diWarn",
+          "to": "eWarn"
+        }
+      ]
+    },
+    {
+      "id": "doc-bridge",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: bridge daemon"
+        },
+        {
+          "id": "a",
+          "kind": "process",
+          "text": "attachDoc: JAM_DOCS | listDocs -> WS"
+        },
+        {
+          "id": "b",
+          "kind": "process",
+          "text": "onChange: diffSnapshots + echo own_write"
+        },
+        {
+          "id": "c",
+          "kind": "process",
+          "text": "coalesce 200ms -> parsePlan"
+        },
+        {
+          "id": "q",
+          "kind": "decision",
+          "text": "RUN new?"
+        },
+        {
+          "id": "h",
+          "kind": "process",
+          "text": "handleRun: stamp nonce -> plan_lock"
+        },
+        {
+          "id": "n",
+          "kind": "process",
+          "text": "diff only: no RUN"
+        },
+        {
+          "id": "send",
+          "kind": "process",
+          "text": "sendToT3: outbox + clientRequestId"
+        },
+        {
+          "id": "ext",
+          "kind": "process",
+          "text": "T3 thread (external system)"
+        },
+        {
+          "id": "rep",
+          "kind": "process",
+          "text": "replay outbox every 15s"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: sync ok"
+        },
+        {
+          "id": "e2",
+          "kind": "terminator",
+          "text": "Конец: replay ok"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "a"
+        },
+        {
+          "from": "a",
+          "to": "b"
+        },
+        {
+          "from": "b",
+          "to": "c"
+        },
+        {
+          "from": "c",
+          "to": "q"
+        },
+        {
+          "from": "q",
+          "to": "h",
+          "label": "да"
+        },
+        {
+          "from": "q",
+          "to": "n",
+          "label": "нет"
+        },
+        {
+          "from": "h",
+          "to": "send"
+        },
+        {
+          "from": "n",
+          "to": "send"
+        },
+        {
+          "from": "send",
+          "to": "ext"
+        },
+        {
+          "from": "ext",
+          "to": "e"
+        },
+        {
+          "from": "s",
+          "to": "rep"
+        },
+        {
+          "from": "rep",
+          "to": "e2"
+        }
+      ]
+    },
+    {
+      "id": "doc-fastlane",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: fastlane watcher"
+        },
+        {
+          "id": "w",
+          "kind": "process",
+          "text": "poll thread 300ms -> parseFastCommand"
+        },
+        {
+          "id": "h",
+          "kind": "decision",
+          "text": "/clear!?"
+        },
+        {
+          "id": "t",
+          "kind": "decision",
+          "text": "target valid?"
+        },
+        {
+          "id": "b",
+          "kind": "process",
+          "text": "backupVersion"
+        },
+        {
+          "id": "sc",
+          "kind": "process",
+          "text": "scope: all | section"
+        },
+        {
+          "id": "bk",
+          "kind": "decision",
+          "text": "backup ok?"
+        },
+        {
+          "id": "e4",
+          "kind": "terminator",
+          "text": "Конец: backup failed"
+        },
+        {
+          "id": "c",
+          "kind": "process",
+          "text": "clearTargets -> removeObjects"
+        },
+        {
+          "id": "a",
+          "kind": "process",
+          "text": "tool_audit"
+        },
+        {
+          "id": "e1",
+          "kind": "terminator",
+          "text": "Конец: cleared"
+        },
+        {
+          "id": "e2",
+          "kind": "terminator",
+          "text": "Конец: skipped"
+        },
+        {
+          "id": "e3",
+          "kind": "terminator",
+          "text": "Конец: ignored"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "w"
+        },
+        {
+          "from": "w",
+          "to": "h"
+        },
+        {
+          "from": "h",
+          "to": "t",
+          "label": "да"
+        },
+        {
+          "from": "t",
+          "to": "e2",
+          "label": "нет"
+        },
+        {
+          "from": "c",
+          "to": "a"
+        },
+        {
+          "from": "a",
+          "to": "e1"
+        },
+        {
+          "from": "h",
+          "to": "e3",
+          "label": "нет"
+        },
+        {
+          "from": "t",
+          "to": "sc",
+          "label": "да"
+        },
+        {
+          "from": "sc",
+          "to": "b"
+        },
+        {
+          "from": "b",
+          "to": "bk"
+        },
+        {
+          "from": "bk",
+          "to": "c",
+          "label": "да"
+        },
+        {
+          "from": "bk",
+          "to": "e4",
+          "label": "нет"
+        }
+      ]
+    },
+    {
+      "id": "doc-install",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: st3 install"
+        },
+        {
+          "id": "a",
+          "kind": "process",
+          "text": "installInputs: jamUrl, docs, token/cookie, t3"
+        },
+        {
+          "id": "b",
+          "kind": "process",
+          "text": "writeConfigFile: config.json 0600"
+        },
+        {
+          "id": "c",
+          "kind": "process",
+          "text": "installSkill: SKILL.md -> agent dirs"
+        },
+        {
+          "id": "d",
+          "kind": "process",
+          "text": "mergeServer: settings.json mcpServers.st3"
+        },
+        {
+          "id": "q",
+          "kind": "decision",
+          "text": "service supported?"
+        },
+        {
+          "id": "f",
+          "kind": "process",
+          "text": "launchd/systemd: install + start"
+        },
+        {
+          "id": "g",
+          "kind": "process",
+          "text": "manual: st3 start"
+        },
+        {
+          "id": "h",
+          "kind": "process",
+          "text": "doctor: node/Jam/MCP/settings/health"
+        },
+        {
+          "id": "ok",
+          "kind": "decision",
+          "text": "doctor ok?"
+        },
+        {
+          "id": "bad",
+          "kind": "process",
+          "text": "show doctor failures + remediation"
+        },
+        {
+          "id": "e2",
+          "kind": "terminator",
+          "text": "Конец: fix required"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: restart agent session"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "a"
+        },
+        {
+          "from": "a",
+          "to": "b"
+        },
+        {
+          "from": "b",
+          "to": "c"
+        },
+        {
+          "from": "c",
+          "to": "d"
+        },
+        {
+          "from": "d",
+          "to": "q"
+        },
+        {
+          "from": "q",
+          "to": "f",
+          "label": "да"
+        },
+        {
+          "from": "q",
+          "to": "g",
+          "label": "нет"
+        },
+        {
+          "from": "f",
+          "to": "h"
+        },
+        {
+          "from": "g",
+          "to": "h"
+        },
+        {
+          "from": "h",
+          "to": "ok"
+        },
+        {
+          "from": "ok",
+          "to": "e",
+          "label": "да"
+        },
+        {
+          "from": "ok",
+          "to": "bad",
+          "label": "нет"
+        },
+        {
+          "from": "bad",
+          "to": "e2"
+        }
+      ]
+    },
+    {
+      "id": "doc-uninstall",
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "terminator",
+          "text": "Старт: st3 uninstall"
+        },
+        {
+          "id": "u",
+          "kind": "process",
+          "text": "remove skills, MCP settings, service"
+        },
+        {
+          "id": "q",
+          "kind": "decision",
+          "text": "purge?"
+        },
+        {
+          "id": "p",
+          "kind": "process",
+          "text": "delete config + data"
+        },
+        {
+          "id": "e",
+          "kind": "terminator",
+          "text": "Конец: removed"
+        },
+        {
+          "id": "ep",
+          "kind": "terminator",
+          "text": "Конец: purged"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "u"
+        },
+        {
+          "from": "u",
+          "to": "q"
+        },
+        {
+          "from": "q",
+          "to": "p",
+          "label": "да"
+        },
+        {
+          "from": "q",
+          "to": "e",
+          "label": "нет"
+        },
+        {
+          "from": "p",
+          "to": "ep"
+        }
+      ]
+    }
+  ]
+}

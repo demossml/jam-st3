@@ -1,0 +1,102 @@
+/* oxlint-disable max-lines-per-function */
+import { acquireLock } from "../src/lock";
+import { createBridge } from "../src/bridge";
+import { createBoardClient } from "../src/board/client";
+import { createLogger } from "../src/logger";
+import { openDb } from "../src/db";
+import { healthPayload, startHealthServer } from "../src/health";
+import { createMcpClient } from "../src/t3/mcp";
+import { createThreadClient } from "../src/t3/messages";
+import { createSender } from "../src/t3/send";
+import { readConfig, readConfigFile } from "../src/config";
+import { createActionHandler } from "../src/actions";
+import { startCodeWatcher } from "../src/sync-watch";
+import { getSyncSetting } from "../src/db";
+import { runSync } from "../src/sync";
+
+const configPath =
+  process.argv.find(arg => arg.startsWith("--config="))?.slice(9) ??
+  (process.argv.includes("--config")
+    ? process.argv[process.argv.indexOf("--config") + 1]
+    : undefined);
+
+const startServer = (
+  config: ReturnType<typeof readConfig>,
+  actions: ReturnType<typeof createActionHandler>,
+  startedAt: number,
+) =>
+  startHealthServer({
+    port: config.port,
+    onRequest: actions,
+    payload: () =>
+      healthPayload({
+        startedAt,
+        now: Date.now(),
+        checks: { bridge: true, thread: Boolean(config.t3ThreadId) },
+      }),
+  });
+
+const main = async () => {
+  const config = configPath
+    ? readConfigFile(configPath)
+    : readConfig(process.env);
+  const log = createLogger(line => process.stdout.write(`${line}\n`));
+  const db = openDb(config.dbPath);
+  const release = acquireLock(`${config.dbPath}.lock`);
+  const board = createBoardClient({
+    api: config.jamApi,
+    token: config.jamToken,
+    cookie: config.jamCookie,
+  });
+  if (!config.t3Credential) {
+    throw new Error(
+      "T3 credential missing: run `st3 doctor` / set T3_CREDENTIAL",
+    );
+  }
+  const mcp = createMcpClient({
+    endpoint: config.t3Endpoint,
+    credential: config.t3Credential,
+  });
+  const threads = createThreadClient(mcp);
+  const sender = createSender({ db, send: input => threads.send(input) });
+  const bridge = createBridge({ config, db, board, threads, sender, log });
+  const startedAt = Date.now();
+  const actions = createActionHandler({
+    board,
+    send: (docId, text, mode) => bridge.send(docId, text, mode),
+    log,
+    db,
+    codeRoots: config.codeRoots,
+  });
+  const server = await startServer(config, actions, startedAt);
+  await bridge.start();
+  const stopWatcher = startCodeWatcher(config.codeRoots, () => {
+    for (const docId of bridge.docs()) {
+      const auto = config.autoSync || Boolean(getSyncSetting(db, docId)?.auto);
+      if (!auto) continue;
+      void runSync(
+        { board, log, codeRoots: config.codeRoots, db },
+        docId,
+      ).catch(error =>
+        log.warn("auto sync failed", { docId, error: String(error) }),
+      );
+    }
+  });
+  log.info("st3 bridge listening", { port: server.port });
+  const stop = async () => {
+    stopWatcher();
+    bridge.stop();
+    await server.close();
+    db.close();
+    release();
+    process.exit(0);
+  };
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.on(signal, () => void stop());
+  }
+};
+
+main().catch(error => {
+  process.stderr.write(`st3 bridge failed: ${String(error)}\n`);
+  process.exit(1);
+});

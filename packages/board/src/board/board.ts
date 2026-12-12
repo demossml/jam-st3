@@ -1978,6 +1978,14 @@ const boardPrimitive = definePrimitive({
       );
     };
 
+    const redrawScope = (ids: string[], mode: ArrangeMode = "left") => {
+      const state = store.get();
+      const positions = arrangePositions(ids, state.doc, state.positions, mode);
+      if (!positions) return;
+      pushHistory();
+      change("positions", positions, { reason: "focus-redraw" });
+    };
+
     const arrangeSelection = (mode: ArrangeMode) => {
       const state = store.get();
       const positions = arrangePositions(
@@ -1989,6 +1997,56 @@ const boardPrimitive = definePrimitive({
       if (!positions) return;
       pushHistory();
       change("positions", positions, { reason: "arrange" });
+    };
+
+    const setProvenance = (next: "proposed" | "implemented") => {
+      const state = store.get();
+      const ids = new Set(state.selected);
+      if (state.selectedConnector) ids.add(state.selectedConnector);
+      if (!ids.size) return;
+      const proposalId = `local-${Date.now().toString(36)}`;
+      const now = Date.now();
+      const objects = { ...state.doc.objects };
+      const connectors = state.doc.connectors.map(connector => {
+        const touchesSelection =
+          ids.has(connector.id) ||
+          ids.has(connector.from.objectId) ||
+          ids.has(connector.to.objectId);
+        if (!touchesSelection) return connector;
+        return {
+          ...connector,
+          provenance: {
+            state: next,
+            proposalId,
+            source: "user" as const,
+            updatedAt: now,
+          },
+        };
+      });
+      let changed = false;
+      for (const id of state.selected) {
+        const object = objects[id];
+        if (!object) continue;
+        objects[id] = {
+          ...object,
+          provenance: {
+            state: next,
+            proposalId,
+            source: "user",
+            updatedAt: now,
+          },
+        };
+        changed = true;
+      }
+      if (!changed) return;
+      pushHistory();
+      change(
+        "doc",
+        { ...state.doc, objects, connectors },
+        {
+          reason: "provenance",
+        },
+      );
     };
 
     const setLocked = (locked: boolean) => {
@@ -4053,8 +4111,10 @@ const boardPrimitive = definePrimitive({
       setAlign,
       setFontSize,
       arrangeSelection,
+      redrawScope,
       beginSectionMove,
       setLocked,
+      setProvenance,
       setHidden,
       showHidden,
       toggleTheme,
@@ -4223,6 +4283,8 @@ const boardPrimitive = definePrimitive({
           "data-editing": state.editing === key ? "" : undefined,
           "data-locked": object.locked ? "" : undefined,
           "data-hidden": object.hidden ? "" : undefined,
+          "data-outline": object.outline,
+          "data-provenance": object.provenance?.state,
           "data-lassoed": api.lasso.touches(state, key) ? "" : undefined,
           "aria-label": `${KIND_LABEL[object.kind]}${
             object.text.trim() ? `: ${object.text.trim().slice(0, 80)}` : ""
@@ -4405,8 +4467,17 @@ const boardPrimitive = definePrimitive({
           d: api.connectorLinePath(state, key),
           fill: "none",
           "data-selected": state.selectedConnector === key ? "" : undefined,
-          style: `stroke:${EDGE_COLORS[style.color].stroke};${
-            style.dash === "dashed" ? "stroke-dasharray:7 5;" : ""
+          "data-provenance": connector.provenance?.state,
+          style: `stroke:${
+            connector.provenance?.state === "proposed" ||
+            connector.provenance?.state === "approved"
+              ? "#2563eb"
+              : EDGE_COLORS[style.color].stroke
+          };${
+            connector.provenance?.state === "proposed" ||
+            style.dash === "dashed"
+              ? "stroke-dasharray:7 5;"
+              : ""
           }`,
         };
       },

@@ -1222,6 +1222,8 @@ const routes = new Hono<AppEnv>()
       };
       const ifMatch = c.req.header("if-match");
       if (ifMatch) headers["if-match"] = ifMatch;
+      const conflictMode = c.req.header("x-uikit-conflict");
+      if (conflictMode) headers["x-uikit-conflict"] = conflictMode;
       const response = await stub.fetch("https://doc.internal/snapshot", {
         method: "PUT",
         headers,

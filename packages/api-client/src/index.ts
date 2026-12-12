@@ -184,15 +184,18 @@ const saveSnapshot = async (
       json: snapshot,
     },
     {
-      headers:
-        baseRev === undefined ? undefined : { "if-match": String(baseRev) },
+      headers: {
+        ...(baseRev === undefined ? {} : { "if-match": String(baseRev) }),
+        "x-uikit-conflict": "soft",
+      },
       init: { signal },
     },
   );
   if (!response.ok) {
     throw new Error(`Could not save board (${response.status})`);
   }
-  const data = (await response.json()) as { rev?: number };
+  const data = (await response.json()) as { rev?: number; conflict?: boolean };
+  if (data.conflict) throw new Error("Could not save board (409)");
   return data.rev ?? (baseRev ?? 0) + 1;
 };
 

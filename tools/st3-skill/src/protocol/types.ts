@@ -1,0 +1,96 @@
+export type IBoardKind =
+  | "sticky"
+  | "rect"
+  | "ellipse"
+  | "diamond"
+  | "text"
+  | "image"
+  | "section";
+
+export type IBoardSide = "n" | "e" | "s" | "w";
+export type IBoardJoin = "straight" | "curve" | "elbow";
+export type IBoardCap = "none" | "arrow" | "circle" | "diamond";
+
+export type IIssueStatus =
+  | "open"
+  | "planned"
+  | "fixing"
+  | "resolved"
+  | "dismissed";
+
+export type IBoardIssue = {
+  id: string;
+  code: string;
+  severity: "error" | "warning";
+  title: string;
+  detail: string;
+  recommendation: string;
+  status: IIssueStatus;
+  updatedAt: number;
+  target?: { projectId?: string; threadId?: string };
+};
+
+export type IBoardObject = {
+  id: string;
+  kind: IBoardKind;
+  text: string;
+  color: string;
+  align?: "left" | "center" | "right";
+  fontSize?: "xs" | "s" | "m" | "l" | "xl";
+  autoWidth?: boolean;
+  hidden?: boolean;
+  outline?: "red" | "amber";
+  issue?: IBoardIssue;
+  provenance?: IProvenance;
+  html?: string;
+};
+
+export type IBoardConnector = {
+  id: string;
+  from: { objectId: string; side: IBoardSide };
+  to: { objectId: string; side: IBoardSide };
+  join?: IBoardJoin;
+  waypoints?: Array<{ x: number; y: number }>;
+  start?: IBoardCap;
+  end?: IBoardCap;
+  dash?: "solid" | "dashed";
+  color?: string;
+  label?: string;
+  provenance?: IProvenance;
+};
+
+export type IBoardGroup = {
+  id?: string;
+  objectIds: string[];
+  [key: string]: unknown;
+};
+
+export type IBoardSnapshot = {
+  doc: {
+    version: 1;
+    title: string;
+    objects: Record<string, IBoardObject>;
+    connectors: IBoardConnector[];
+    sizes: Record<string, { width: number; height: number }>;
+    order: string[];
+    groups?: IBoardGroup[];
+  };
+  positions: Record<string, { x: number; y: number }>;
+};
+
+export type IProvenanceState =
+  | "implemented"
+  | "proposed"
+  | "approved"
+  | "implementing"
+  | "rejected";
+
+export type IProvenance = {
+  state: IProvenanceState;
+  proposalId?: string;
+  title?: string;
+  note?: string;
+  source?: "user" | "agent";
+  updatedAt?: number;
+  codeRefs?: string[];
+};

@@ -1,0 +1,421 @@
+/* oxlint-disable max-lines-per-function */
+/* oxlint-disable complexity */
+import type { IncomingMessage, ServerResponse } from "node:http";
+import type { IBoardClient } from "./board/client";
+import { setIssueStatus } from "./board/issues";
+import { emptySnapshot } from "./board/snapshot";
+import { runSync } from "./sync";
+import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
+import { createJob } from "./jobs";
+import type { DatabaseSync } from "node:sqlite";
+import type {
+  IBoardIssue,
+  IBoardSnapshot,
+  IIssueStatus,
+  IProvenanceState,
+} from "./protocol/types";
+import type { ILogger } from "./logger";
+
+const LIMIT = 32_000;
+
+const readBody = async (request: IncomingMessage) => {
+  let body = "";
+  for await (const chunk of request) {
+    body += chunk;
+    if (body.length > LIMIT) throw new Error("body too large");
+  }
+  return body;
+};
+
+const cors = (request: IncomingMessage, response: ServerResponse) => {
+  const origin = request.headers.origin;
+  if (!origin) return;
+  try {
+    const host = new URL(origin).hostname;
+    if (host !== "localhost" && host !== "127.0.0.1") return;
+    response.setHeader("access-control-allow-origin", origin);
+    response.setHeader("access-control-allow-methods", "POST, OPTIONS");
+    response.setHeader("access-control-allow-headers", "content-type");
+  } catch {
+    // ignore malformed origins
+  }
+};
+
+const json = (response: ServerResponse, status: number, body: unknown) => {
+  response.writeHead(status, { "content-type": "application/json" });
+  response.end(JSON.stringify(body));
+};
+
+const issueMessage = (
+  issue: IBoardIssue,
+  action: "fix" | "plan" | "prompt",
+  prompt: string,
+) => {
+  const context = [
+    `[St3 issue] ${issue.code}: ${issue.title}`,
+    `Где/как: ${issue.detail}`,
+    `Рекомендация: ${issue.recommendation}`,
+  ].join("\n");
+  if (action === "plan") {
+    return `${context}\n\nПодготовь план исправления, не меняй код. Ответь планом в чате T3.`;
+  }
+  if (action === "prompt") {
+    return `${context}\n\nЗадача пользователя:\n${prompt}`;
+  }
+  return `${context}\n\nИсправь это в проекте. После проверки вызови board_issue_status с этим issueId и status "resolved".`;
+};
+
+const actionToStatus = (action: string): IIssueStatus | null => {
+  if (action === "dismiss") return "dismissed";
+  if (action === "resolve") return "resolved";
+  return null;
+};
+
+class ActionError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+type IActionInput = {
+  docId: string;
+  issueId: string;
+  action: string;
+  prompt: string;
+};
+
+const textField = (body: Record<string, unknown>, key: string) => {
+  const value = body[key];
+  return typeof value === "string" ? value.trim() : "";
+};
+
+const parseAction = (body: Record<string, unknown>): IActionInput => {
+  const docId = textField(body, "docId");
+  const issueId = textField(body, "issueId");
+  const action = textField(body, "action");
+  const prompt = textField(body, "prompt");
+  if (!docId || !issueId || !action) {
+    throw new ActionError(400, "docId, issueId, action required");
+  }
+  if (action === "prompt" && (!prompt || prompt.length > 4_000)) {
+    throw new ActionError(400, "prompt must be 1..4000 chars");
+  }
+  return { docId, issueId, action, prompt };
+};
+
+export type IActionDeps = {
+  board: IBoardClient;
+  send: (
+    docId: string,
+    text: string,
+    mode?: "queue" | "steer",
+  ) => Promise<unknown>;
+  log: ILogger;
+  db?: DatabaseSync;
+  codeRoots?: string[];
+};
+
+const isSendAction = (action: string) =>
+  action === "fix" || action === "plan" || action === "prompt";
+
+const sendAction = async (
+  deps: IActionDeps,
+  input: IActionInput,
+  issue: IBoardIssue,
+) => {
+  await deps.send(
+    input.docId,
+    issueMessage(
+      issue,
+      input.action as "fix" | "plan" | "prompt",
+      input.prompt,
+    ),
+  );
+  const status = input.action === "plan" ? "planned" : "fixing";
+  await setIssueStatus(deps.board, input.docId, input.issueId, status);
+  return status;
+};
+
+const findIssue = (snapshot: IBoardSnapshot, issueId: string) =>
+  Object.values(snapshot.doc.objects).find(item => item.issue?.id === issueId);
+
+const executeAction = async (
+  deps: IActionDeps,
+  input: IActionInput,
+): Promise<IIssueStatus> => {
+  const read = await deps.board.read(input.docId);
+  if (!read.snapshot) throw new ActionError(404, "snapshot unavailable");
+  const object = findIssue(read.snapshot, input.issueId);
+  if (!object?.issue) throw new ActionError(404, "issue not found");
+  if (isSendAction(input.action)) {
+    return sendAction(deps, input, object.issue);
+  }
+  const status = actionToStatus(input.action);
+  if (!status) throw new ActionError(400, `unknown action: ${input.action}`);
+  await setIssueStatus(deps.board, input.docId, input.issueId, status);
+  return status;
+};
+
+const proposalMessage = (proposalId: string, note: string) =>
+  [
+    `[St3 proposal] ${proposalId}`,
+    note ? `Описание: ${note}` : "",
+    'Реализуй эту гипотезу в коде. После проверки вызови board_proposal_status со status "implemented".',
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+const setProposalState = async (
+  deps: IActionDeps,
+  docId: string,
+  proposalId: string,
+  status: IProvenanceState,
+) => {
+  const result = await deps.board.write(docId, current => {
+    const next = structuredClone(current ?? emptySnapshot());
+    let count = 0;
+    for (const object of Object.values(next.doc.objects)) {
+      if (object.provenance?.proposalId !== proposalId) continue;
+      object.provenance = {
+        ...object.provenance,
+        state: status,
+        updatedAt: Date.now(),
+      };
+      count += 1;
+    }
+    for (const connector of next.doc.connectors) {
+      if (connector.provenance?.proposalId !== proposalId) continue;
+      connector.provenance = {
+        ...connector.provenance,
+        state: status,
+        updatedAt: Date.now(),
+      };
+      count += 1;
+    }
+    if (count === 0) throw new ActionError(404, "proposal not found");
+    return next;
+  });
+  if (deps.db) noteOwnWrite(deps.db, docId, result.rev);
+};
+
+const startProposal = async (
+  deps: IActionDeps,
+  docId: string,
+  proposalId: string,
+) => {
+  let current: string | null = null;
+  const result = await deps.board.write(docId, currentSnapshot => {
+    const next = structuredClone(currentSnapshot ?? emptySnapshot());
+    const ids = next.doc.order.filter(
+      id => next.doc.objects[id]?.provenance?.proposalId === proposalId,
+    );
+    for (const id of ids) {
+      const object = next.doc.objects[id]!;
+      if (object.provenance?.state === "implemented") continue;
+      if (object.provenance?.state === "implementing") {
+        object.provenance = { ...object.provenance, state: "proposed" };
+      }
+    }
+    const target = ids.find(
+      id =>
+        next.doc.objects[id]?.provenance?.state !== "implemented" &&
+        next.doc.objects[id]?.kind !== "ellipse",
+    );
+    if (target) {
+      current = target;
+      const object = next.doc.objects[target]!;
+      object.provenance = {
+        ...object.provenance,
+        state: "implementing",
+        updatedAt: Date.now(),
+      };
+    }
+    return next;
+  });
+  if (deps.db) noteOwnWrite(deps.db, docId, result.rev);
+  return current;
+};
+
+const handleProposal = async (
+  deps: IActionDeps,
+  body: Record<string, unknown>,
+) => {
+  const docId = textField(body, "docId");
+  const proposalId = textField(body, "proposalId");
+  const action = textField(body, "action");
+  if (!docId || !proposalId || !action) {
+    throw new ActionError(400, "docId, proposalId, action required");
+  }
+  const status: IProvenanceState | null =
+    action === "approve"
+      ? "approved"
+      : action === "reject"
+        ? "rejected"
+        : action === "implement"
+          ? "implementing"
+          : null;
+  if (!status) throw new ActionError(400, `unknown proposal action: ${action}`);
+  if (action === "implement") {
+    const read = await deps.board.read(docId);
+    const object = Object.values(read.snapshot?.doc.objects ?? {}).find(
+      item => item.provenance?.proposalId === proposalId,
+    );
+    const current = await startProposal(deps, docId, proposalId);
+    await deps.send(
+      docId,
+      `${proposalMessage(proposalId, object?.provenance?.note ?? "")}\nТекущий блок: ${current ?? "весь scope"}.`,
+      "steer",
+    );
+    return "implementing";
+  }
+  await setProposalState(deps, docId, proposalId, status);
+  return status;
+};
+
+export const createActionHandler = (deps: IActionDeps) => {
+  return async (request: IncomingMessage, response: ServerResponse) => {
+    const url = new URL(request.url ?? "/", "http://st3.local");
+    if (
+      url.pathname !== "/st3/actions" &&
+      url.pathname !== "/st3/proposals" &&
+      url.pathname !== "/st3/sync" &&
+      url.pathname !== "/st3/sync/settings" &&
+      url.pathname !== "/st3/implement" &&
+      url.pathname !== "/st3/focus" &&
+      url.pathname !== "/st3/jobs" &&
+      url.pathname !== "/st3/jobs/cancel" &&
+      url.pathname !== "/st3/jobs/active"
+    )
+      return false;
+    cors(request, response);
+    if (request.method === "OPTIONS") {
+      response.writeHead(204).end();
+      return true;
+    }
+    if (request.method === "GET" && url.pathname === "/st3/jobs/active") {
+      const docId = url.searchParams.get("docId") ?? "";
+      if (!deps.db || !docId) {
+        json(response, 400, { error: "docId required" });
+        return true;
+      }
+      const row = deps.db.prepare("SELECT id,proposal_id,status,current_block_id,created_at,updated_at FROM jobs WHERE doc_id=? AND status IN ('queued','starting','running') ORDER BY created_at DESC LIMIT 1").get(docId);
+      json(response, 200, { job: row ?? null });
+      return true;
+    }
+    if (request.method !== "POST") {
+      json(response, 405, { error: "POST required" });
+      return true;
+    }
+    try {
+      const body = JSON.parse(await readBody(request)) as Record<
+        string,
+        unknown
+      >;
+      if (url.pathname === "/st3/jobs") {
+        const docId = textField(body, "docId");
+        const proposalId = textField(body, "proposalId") || undefined;
+        if (!docId || !deps.db) throw new ActionError(400, "docId and db required");
+        const result = await createJob(
+          { board: deps.board, db: deps.db, log: deps.log, send: deps.send },
+          docId,
+          proposalId,
+        );
+        json(response, 200, { ok: true, ...result });
+      } else if (url.pathname === "/st3/jobs/cancel") {
+        const jobId = textField(body, "jobId");
+        if (!jobId || !deps.db) throw new ActionError(400, "jobId and db required");
+        const row = deps.db.prepare("SELECT doc_id,current_block_id FROM jobs WHERE id=?").get(jobId) as {doc_id:string;current_block_id?:string}|undefined;
+        if (!row) throw new ActionError(404, "job not found");
+        deps.db.prepare("UPDATE jobs SET status='cancelled',updated_at=? WHERE id=?").run(Date.now(), jobId);
+        if (row.current_block_id) {
+          await deps.board.write(row.doc_id, current => {
+            const next = structuredClone(current ?? emptySnapshot());
+            const object = next.doc.objects[row.current_block_id!];
+            if (object?.provenance) object.provenance = { ...object.provenance, state: "proposed", updatedAt: Date.now() };
+            return next;
+          });
+        }
+        json(response, 200, { ok: true, jobId, status: "cancelled" });
+      } else if (url.pathname === "/st3/sync") {
+        const docId = textField(body, "docId");
+        if (!docId) throw new ActionError(400, "docId required");
+        const result = await runSync(
+          {
+            board: deps.board,
+            log: deps.log,
+            codeRoots: deps.codeRoots ?? [],
+            db: deps.db,
+          },
+          docId,
+        );
+        if (deps.db) {
+          recordSyncRun(
+            deps.db,
+            docId,
+            result.checked,
+            result.implemented.length,
+            result.missing.length,
+          );
+        }
+        json(response, 200, { ok: true, ...result });
+      } else if (url.pathname === "/st3/sync/settings") {
+        const docId = textField(body, "docId");
+        if (!docId || !deps.db)
+          throw new ActionError(400, "docId and db required");
+        setSyncSetting(deps.db, docId, body.auto === true);
+        json(response, 200, { ok: true, auto: body.auto === true });
+      } else if (url.pathname === "/st3/focus") {
+        const docId = textField(body, "docId");
+        const objectIds = Array.isArray(body.objectIds)
+          ? body.objectIds.filter((id): id is string => typeof id === "string")
+          : [];
+        if (!docId || objectIds.length === 0) {
+          throw new ActionError(400, "docId and objectIds required");
+        }
+        await deps.send(
+          docId,
+          `[St3 focus] Работай только с этим scope:\n${objectIds.join("\n")}`,
+          "steer",
+        );
+        json(response, 200, { ok: true, objectIds });
+      } else if (url.pathname === "/st3/implement") {
+        const docId = textField(body, "docId");
+        if (!docId) throw new ActionError(400, "docId required");
+        const read = await deps.board.read(docId);
+        const explicit = textField(body, "proposalId");
+        const target = explicit
+          ? explicit
+          : Object.values(read.snapshot?.doc.objects ?? {}).find(
+              item =>
+                item.provenance?.proposalId &&
+                (item.provenance.state === "proposed" ||
+                  item.provenance.state === "approved"),
+            )?.provenance?.proposalId;
+        if (!target) throw new ActionError(404, "no proposal to implement");
+        const status = await handleProposal(deps, {
+          docId,
+          proposalId: target,
+          action: "implement",
+        });
+        json(response, 200, { ok: true, proposalId: target, status });
+      } else if (url.pathname === "/st3/proposals") {
+        const status = await handleProposal(deps, body);
+        json(response, 200, { ok: true, status });
+      } else {
+        const status = await executeAction(deps, parseAction(body));
+        json(response, 200, { ok: true, issueStatus: status });
+      }
+    } catch (error) {
+      if (error instanceof ActionError) {
+        json(response, error.status, { error: error.message });
+      } else {
+        deps.log.warn("st3 action failed", { error: String(error) });
+        json(response, 500, { error: "action failed" });
+      }
+    }
+    return true;
+  };
+};

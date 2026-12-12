@@ -1,0 +1,42 @@
+{
+  "name": "st3-board",
+  "version": "0.1.0",
+  "description": "St3 board skill for T3 Code: MCP tools, diagram engine and live board bridge",
+  "license": "MIT",
+  "bin": {
+    "st3": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "SKILL.md",
+    "README.md",
+    "LICENSE",
+    "NOTICE"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "prepack": "node scripts/build.mjs",
+    "prepare": "node scripts/build.mjs",
+    "verify": "pnpm typecheck && pnpm test && pnpm build"
+  },
+  "dependencies": {
+    "ws": "^8.23.2"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "@types/ws": "^8.18.2",
+    "@vitest/coverage-v8": "^5.1.2",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vitest": "^5.1.2",
+    "zod": "^4.1.12"
+  },
+  "engines": {
+    "node": ">=22.5"
+  }
+}

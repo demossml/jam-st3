@@ -1,3 +1,10 @@
+import {
+  COLOR_IDS as PROTOCOL_COLOR_IDS,
+  TEXT_COLOR_IDS as PROTOCOL_TEXT_COLOR_IDS,
+  type IBoardIssue,
+  type IProvenance,
+} from "@uikit/protocol";
+
 export type Tool =
   | "select"
   | "hand"
@@ -107,6 +114,7 @@ export type Connector = {
   color?: ConnectorColor;
   start?: ConnectorCap;
   end?: ConnectorCap;
+  provenance?: IProvenance;
   /** Custom elbow vertices, excluding the two attached endpoints. */
   waypoints?: Point[];
   label?: string;
@@ -138,6 +146,9 @@ export type BoardObject = {
   fontSize?: FontSize;
   locked?: boolean;
   hidden?: boolean;
+  outline?: "red" | "amber";
+  issue?: IBoardIssue;
+  provenance?: IProvenance;
 };
 
 const LEGACY_STICKER: Record<string, StickerColorId> = {
@@ -295,7 +306,7 @@ const tint = (fill: string, border: string, label: string): ColorSpec => ({
   variant: "tint",
 });
 
-export const COLORS: Record<ColorId, ColorSpec> = {
+export const COLORS = {
   "sticker-white": sticker("#ffffff", "White"),
   "sticker-gray": sticker("#e6e6e6", "Light gray"),
   "sticker-salmon": sticker("#ffafa3", "Salmon"),
@@ -328,7 +339,7 @@ export const COLORS: Record<ColorId, ColorSpec> = {
   "shape-purple-tint": tint("#dccbff", "#874fff", "Light purple"),
   "shape-magenta-tint": tint("#ffc2ec", "#f849c1", "Light magenta"),
   "shape-white-tint": tint("#f5f5f5", "#929292", "Off-white"),
-};
+} satisfies Record<(typeof PROTOCOL_COLOR_IDS)[number], ColorSpec>;
 
 export const STICKER_COLOR_IDS: StickerColorId[] = [
   "sticker-white",
@@ -412,15 +423,17 @@ export const EDGE_COLORS: Record<
 
 export const EDGE_COLOR_IDS = SHAPE_COLOR_IDS;
 
-export const TEXT_COLORS: Record<TextColorId, { ink: string; label: string }> =
-  {
-    yellow: { ink: "#6b5100", label: "Yellow" },
-    pink: { ink: "#8c2f52", label: "Pink" },
-    blue: { ink: "#1f4f7a", label: "Blue" },
-    green: { ink: "#1e5c3a", label: "Green" },
-    orange: { ink: "#7a4310", label: "Orange" },
-    lavender: { ink: "#4b3b8f", label: "Lavender" },
-  };
+export const TEXT_COLORS = {
+  yellow: { ink: "#6b5100", label: "Yellow" },
+  pink: { ink: "#8c2f52", label: "Pink" },
+  blue: { ink: "#1f4f7a", label: "Blue" },
+  green: { ink: "#1e5c3a", label: "Green" },
+  orange: { ink: "#7a4310", label: "Orange" },
+  lavender: { ink: "#4b3b8f", label: "Lavender" },
+} satisfies Record<
+  (typeof PROTOCOL_TEXT_COLOR_IDS)[number],
+  { ink: string; label: string }
+>;
 
 export const TEXT_COLOR_IDS = Object.keys(TEXT_COLORS) as TextColorId[];
 

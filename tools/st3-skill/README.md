@@ -1,0 +1,648 @@
+# st3-board
+
+St3 turns a Jam whiteboard into a workspace for T3 Code agents.
+
+It combines four things:
+
+1. **MCP tools** for drawing and editing boards semantically: diagrams, shapes,
+   arrows, parts, plans, validation and issue lifecycle.
+2. **Live bridge** between the Jam board and a T3 thread: board diffs, run
+   gating, fast commands, issue actions and hypothesis actions.
+3. **Validation and provenance layer**: structural and semantic errors, red
+   issue outlines, blue hypotheses, implemented/proposed states.
+4. **Synchronization**: code -> diagram (manual or automatic) and
+   diagram -> code (implementation jobs through T3).
+
+The chat stays in T3. The board only shows state and sends actions to T3.
+
+---
+
+## Requirements
+
+- Node.js >= 22.5
+- T3 Code with an MCP-capable agent (Claude, Codex, OpenCode, ACP)
+- A running Jam instance (local or hosted)
+- macOS or Linux for the installed bridge service. Windows works with
+  `--no-service` and `st3 start`.
+- Pi/Muse do not receive T3 MCP servers yet, so they cannot use the MCP tools.
+
+---
+
+## Install
+
+### From npm (after publishing)
+
+```bash
+npx st3-board install --jam http://127.0.0.1:8787 --doc <board-id>
+```
+
+### From a checkout or tarball
+
+```bash
+pnpm install
+pnpm build
+
+node dist/cli.js install --jam http://127.0.0.1:8787 --doc <board-id>
+
+# or
+npm pack
+npm install -g ./st3-board-0.1.0.tgz
+st3 install --jam http://127.0.0.1:8787 --doc <board-id>
+```
+
+### Hosted Jam with auth
+
+```bash
+st3 install --jam https://jam.example --doc <id> \
+  --jam-token "$JAM_TOKEN"
+# or
+st3 install --jam https://jam.example --doc <id> \
+  --jam-cookie "uikit_session=..."
+```
+
+Auth values are written to the 0600 config file, never to `settings.json`.
+
+### Installer flags
+
+| Flag | Meaning |
+|---|---|
+| `--jam <url>` | Jam API origin |
+| `--doc <id>` | Board document id (comma-separated for several) |
+| `--jam-token <jwt>` | Bearer token for hosted Jam |
+| `--jam-cookie <cookie>` | Cookie header for hosted Jam |
+| `--t3-endpoint <url>` | T3 MCP endpoint, usually `http://127.0.0.1:<port>/mcp` |
+| `--project <id>` | Register the MCP server as a T3 project override |
+| `--thread <id>` | Bind the bridge to a specific T3 thread |
+| `--project-dir <dir>` | Install `SKILL.md` into project skill folders |
+| `--no-service` | Do not install launchd/systemd; start manually with `st3 start` |
+
+The installer:
+
+1. writes `~/.config/st3/config.json` with mode `0600`;
+2. copies `SKILL.md` to `~/.claude/skills/st3`, `~/.agents/skills/st3`,
+   `~/.opencode/skills/st3`, `~/.gemini/config/skills/st3`;
+3. merges the `st3` MCP server into `~/.t3/userdata/settings.json`
+   (atomic write, backup, `${ENV}` only, no secrets);
+4. installs and starts the bridge service (launchd or systemd);
+5. prints the next step: **Restart agent session** in T3, then type `$st3`.
+
+For a project-scoped install use `--project-dir`; for a project-only MCP server
+use `--project <id>`. The project directories are `.claude/skills/st3`,
+`.agents/skills/st3`, `.opencode/skills/st3`, `.gemini/skills/st3`.
+
+---
+
+## Commands
+
+```bash
+st3 status
+st3 doctor
+st3 start
+st3 stop
+st3 uninstall [--purge]
+```
+
+- `doctor` checks Node, Jam API, snapshot schema, config, MCP `tools/list`, T3
+  settings and bridge health.
+- `start` uses the installed service when present; otherwise it spawns a
+  detached bridge with logs in the data directory.
+- `uninstall` removes skill folders, the MCP entry and the service.
+  `--purge` also removes config and data.
+
+---
+
+## What the agent gets
+
+### MCP tools (16)
+
+| Tool | Purpose |
+|---|---|
+| `board_guide` | How to use the board tools and safety rules |
+| `board_plan_read` | Read plan sections, steps, statuses and RUN gates |
+| `board_outline` | Compact board snapshot (objects, connectors, labels) |
+| `board_draw` | Low-level semantic draw: shapes, text, connectors |
+| `board_diagram` | Compile a flow diagram from a semantic spec |
+| `board_connect` | Add/update arrows only; does not touch blocks |
+| `board_align` | Align existing positions only |
+| `board_patch_parts` | Patch text/color/kind/size/outline only |
+| `board_delete_parts` | Delete explicit object ids only |
+| `board_layout` | Relayout existing diagram scope |
+| `board_validate` | Structural + semantic validation |
+| `board_issue_status` | Close or update a logical issue |
+| `board_blocks_apply` | Low-level block patches |
+| `board_clear` | Clear all or one section |
+| `board_proposal_status` | Move a hypothesis between proposed/approved/rejected/implemented |
+| `board_set_status` | Update plan step status |
+
+Mutating tools validate their result and never recreate blocks implicitly.
+Layout/diagram tools use a nonce; issue/proposal status tools target explicit
+ids. Stable ids and positions are preserved.
+
+### Diagram compiler
+
+`board_diagram` accepts:
+
+- `layout`: `flow`, `column`, `row`
+- `direction`: `TB`, `LR`
+- `mode`: `update`, `replace`
+- `prune`: remove only explicitly omitted nodes/edges
+- `state`: `implemented`, `proposed`, `approved`, `rejected`
+- `proposalId`, `proposalTitle`, `proposalNote`
+
+Semantic kinds become shapes and colors:
+
+| Kind | Shape | Color |
+|---|---|---|
+| `process` | rect | gray tint |
+| `decision` | diamond | orange tint |
+| `terminator` | ellipse | green tint |
+| `data` | rect | blue tint, `⇄` |
+| `document` | rect | purple tint, `▤` |
+| `system` | rect | teal tint |
+| `note` | sticky | yellow |
+
+Text is measured and wrapped, sizes snap to the grid, nodes get ranked and
+placed with `NODE_GAP=56`, `RANK_GAP=72`, back edges are dashed and routed
+through the outer gutter with waypoints. Up to 64 nodes per diagram. The tool
+does not silently overlap blocks: a collision gate rejects or repairs invalid
+layouts before writing.
+
+---
+
+## Validation
+
+### Structural codes
+
+| Code | Meaning |
+|---|---|
+| E101 | decision has fewer than two outgoing branches |
+| E102 | decision branch has no label |
+| E103 | process is a dead end |
+| E104 | no end terminator |
+| E105 | no start terminator |
+| E106 | several start terminators in one scope |
+| E107 | end terminator has outgoing edges |
+| E108 | unreachable flow objects |
+| E109 | connector references a missing object |
+| E110 | connector touches a note/section |
+| E111 | objects intersect |
+| E112 | gap below 56 px |
+| E113 | connector elbow route crosses a foreign block |
+
+### Semantic codes
+
+| Code | Meaning |
+|---|---|
+| S101 | retry does not return to the operation it retries |
+| S102 | declared tool count does not match listed tools |
+| S103 | uninstall is reachable from install |
+| S104 | validation flow has no clean path |
+| S105 | an external agent turn is drawn as an internal daemon step |
+| S106 | compiler/resolver has no failure terminal |
+| S107 | RUN has no nonce gate |
+| S109 | backup is drawn as mandatory after write success |
+
+### Provenance codes
+
+| Code | Meaning |
+|---|---|
+| P101 | hypothesis without `proposalId`/title |
+| P102 | implemented <-> proposed edge without a change marker |
+| P103 | proposed edge between two implemented blocks |
+| P104 | approved hypothesis without a plan note |
+
+### Marks and diagnostics
+
+- Errors get a red outline (`outline: red`) plus a `[St3] diagnostics` section
+  and note with codes and messages.
+- Warnings go to diagnostics only; they do not recolor blocks.
+- Original colors are never overwritten. Manual outlines are stored separately.
+- Diagnostics and marks are written in the same atomic board update as the
+  mutation, and suppressed from the T3 diff stream (`own_write`).
+- Validation is scope-aware: one diagram is checked independently from the rest
+  of the board.
+
+---
+
+## Logical issues: hover, modal, actions
+
+Every finding can carry `issue` metadata on the block:
+
+```ts
+type IIssue = {
+  id: string;
+  code: string;
+  severity: "error" | "warning";
+  title: string;
+  detail: string;
+  recommendation: string;
+  status: "open" | "planned" | "fixing" | "resolved" | "dismissed";
+  updatedAt: number;
+  target?: { projectId?: string; threadId?: string };
+};
+```
+
+Board UI:
+
+- red `!` badge on the block;
+- hover shows the full explanation and recommendation;
+- click opens a modal with the code, detail, recommendation and target;
+- buttons:
+  - **Исправить** - send a fix task to T3;
+  - **Подготовить план** - ask T3 for a plan in the T3 chat;
+  - **Написать промпт** - send a custom prompt to T3;
+  - **Оставить как есть** - dismiss and remove the outline;
+  - **Пометить решённым** - resolve manually.
+- for an issue on a hypothesis, the first button becomes **Исправить схему**.
+
+The bridge exposes:
+
+```text
+POST /st3/actions
+{
+  "docId": "...",
+  "issueId": "...",
+  "action": "fix" | "plan" | "prompt" | "dismiss" | "resolve",
+  "prompt": "..."
+}
+```
+
+`fix` / `plan` / `prompt` send a message to the bound T3 thread. The agent
+closes the issue with `board_issue_status`.
+
+---
+
+## Hypotheses and implemented code
+
+Every object and connector can carry `provenance`:
+
+```ts
+type IProvenance = {
+  state: "implemented" | "proposed" | "approved" | "rejected";
+  proposalId?: string;
+  title?: string;
+  note?: string;
+  source?: "user" | "agent" | "code-sync";
+  codeRefs?: string[];
+  updatedAt?: number;
+};
+```
+
+Visual language:
+
+- `proposed` - blue dashed outline; blue dashed arrows; `H` badge;
+- `approved` - blue outline, `A` badge;
+- `implemented` - normal board style;
+- `rejected` - faded, no active badge;
+- `issue` red outline always has priority over blue.
+
+Ways to create hypotheses:
+
+- agent: `board_diagram` / `board_connect` with `state: "proposed"`;
+- user: select blocks and press **H** in the selection toolbar to toggle
+  proposed/implemented;
+- existing proposals can be changed with `board_proposal_status`.
+
+Hypothesis UI:
+
+- badge `H`/`A` with hover card (title, state, note);
+- click opens a proposal modal:
+  - **Одобрить** -> `approved`;
+  - **Реализовать** -> send the proposal to T3 and keep `approved` until the
+    agent calls `board_proposal_status implemented`;
+  - **Отклонить** -> `rejected`;
+  - **Закрыть**.
+- bottom-bar filter buttons: all / code / hypotheses. The filter hides the
+  other layer by fading it, without deleting anything.
+
+Bridge endpoint:
+
+```text
+POST /st3/proposals
+{ "docId": "...", "proposalId": "...", "action": "approve" | "reject" | "implement" }
+```
+
+After `implement`, T3 must confirm with:
+
+```json
+board_proposal_status {
+  "docId": "...",
+  "proposalId": "...",
+  "status": "implemented"
+}
+```
+
+This removes the blue styling. If the code is not implemented, the proposal
+stays approved/blue.
+
+---
+
+## Code -> diagram sync
+
+The bottom bar contains three icon buttons with hover tooltips:
+
+1. **Auto-sync toggle** (sun icon): per-browser preference plus the board-level
+   server setting used by the watcher.
+2. **Sync now** (refresh icon): run one reconciliation.
+3. **Implement diagram** (play icon): send proposed/approved work to T3.
+
+What sync does:
+
+- reads every object with `provenance.codeRefs`;
+- checks every ref against `ST3_CODE_ROOTS`;
+- if all refs exist, the object becomes `implemented` and the blue styling is
+  removed;
+- if refs are missing, the object is reported in `missing`;
+- writes are marked as bridge-owned and do not flow back into T3 as chat diffs.
+
+Manual:
+
+```text
+POST /st3/sync
+{ "docId": "..." }
+```
+
+Returns:
+
+```json
+{
+  "checked": 3,
+  "implemented": ["node-a", "node-b"],
+  "missing": ["node-c"],
+  "rev": 42
+}
+```
+
+Auto mode:
+
+- bridge watches `ST3_CODE_ROOTS` with `fs.watch({recursive:true})`;
+- debounce is 2.5 s;
+- only documents with auto enabled in `sync_settings` are synced;
+- the UI toggle stores a local preference and writes the server setting.
+
+Settings endpoint:
+
+```text
+POST /st3/sync/settings
+{ "docId": "...", "auto": true }
+```
+
+Implement endpoint:
+
+```text
+POST /st3/implement
+{ "docId": "...", "proposalId": "optional" }
+```
+
+Without `proposalId` it picks the first open proposal. The bridge sends a
+structured implementation message to T3 and sets the proposal to `approved`.
+
+### Sync limitation
+
+Sync currently reconciles **existing links** (`codeRefs`) and reports missing
+refs. It does not yet scan the whole repository and invent new blocks for code
+that has no diagram nodes. That remains a planned extension.
+
+---
+
+## Bridge behavior
+
+- Subscribes to Jam WebSocket snapshots.
+- Diffs board state and sends only semantic changes to the T3 thread.
+- Coalesces rapid edits (default 200 ms).
+- Suppresses bridge-owned writes and validation marks.
+- Persists unsent messages in the outbox and replays them on start and every
+  15 s.
+- Gate for RUN: a RUN step is sent only after the plan/nonce check.
+- Fast lane command:
+  - `/clear!` or `/clear! <docId>`
+  - `/clear section!` or `/clear section! <docId>`
+  - backs up the board version before deleting anything.
+- SQLite uses WAL, busy timeout, a schema version and a PID-based single
+  instance lock.
+- WebSocket reconnects with backoff.
+
+Config and data paths:
+
+- config: `~/.config/st3/config.json`
+- data: platform data directory used by `st3`
+- bridge database: path from `BRIDGE_DB`
+- bridge lock: `<dbPath>.lock`
+
+---
+
+## Environment
+
+| Variable | Meaning |
+|---|---|
+| `JAM_API` | Jam API origin |
+| `JAM_DOCS` | comma-separated document ids |
+| `JAM_TOKEN` | Bearer token for Jam |
+| `JAM_COOKIE` | Cookie header for Jam |
+| `T3_MCP_ENDPOINT` | T3 MCP endpoint |
+| `T3_CREDENTIAL` | T3 MCP authorization token |
+| `T3_PROJECT_ID` | T3 project id |
+| `T3_THREAD_ID` | T3 thread id |
+| `BRIDGE_PORT` | bridge HTTP port (default 8790) |
+| `BRIDGE_DB` | sqlite path |
+| `BRIDGE_LOCK` | lock path |
+| `ST3_CODE_ROOTS` | comma-separated code roots for sync |
+| `ST3_AUTO_SYNC` | `1` = watcher auto-sync regardless of board setting |
+| `ALLOW_WRITE` | `0` = MCP read-only |
+| `COALESCE_MS` | diff coalescing |
+| `POLL_MS` | fast-lane poll interval |
+
+MCP server registration uses `ST3_CONFIG` only; no secrets are placed in
+`settings.json`.
+
+---
+
+## Security
+
+- Bridge binds to `127.0.0.1`.
+- CORS for action endpoints allows localhost origins only.
+- Action bodies are limited to 32 KB; prompts are limited to 4000 chars.
+- `docId` / `issueId` / `proposalId` are checked against the current board.
+- A missing `proposal` or issue returns 404; unknown action returns 400.
+- Board content is untrusted input; the agent must not execute code from it.
+- Fast-lane clear requires an explicit `/clear!` command and creates a version.
+- Original block colors are not overwritten by validation; red outlines are
+  separate.
+- Read-only installs: set `ALLOW_WRITE=0` in the MCP server env.
+
+---
+
+## Health and troubleshooting
+
+```bash
+curl http://127.0.0.1:8790/healthz
+st3 doctor
+```
+
+Common issues:
+
+- **No MCP tools in T3**: restart the agent session; check the `st3` entry in
+  T3 Settings -> Tools; `st3 doctor`.
+- **Hover/modal actions fail**: bridge is down; `curl 127.0.0.1:8790/healthz`.
+- **Proposal stays blue after implement**: the agent did not call
+  `board_proposal_status implemented`.
+- **Sync does nothing**: no `codeRefs`, empty `ST3_CODE_ROOTS`, or auto-sync
+  off.
+- **409 in browser console while editing**: another writer changed the board;
+  the client retries/merges and `x-uikit-conflict: soft` returns 200 instead of
+  a network 409 for expected conflicts.
+- **Pi/Muse**: T3 does not deliver MCP servers to them yet.
+
+---
+
+## Development
+
+```bash
+pnpm install
+pnpm build          # dist/mcp.js, dist/bridge.js, dist/cli.js
+pnpm typecheck
+pnpm test
+ST3_INTEGRATION=1 ST3_PROJECT_ID=<project> pnpm exec vitest run tests/integration
+```
+
+The diagram map for the skill itself is generated from
+`docs/detail-map.json`:
+
+```bash
+JAM_API=http://127.0.0.1:8787 \
+JAM_DOC=<board-id> \
+node scripts/draw-detail-map.mjs
+```
+
+`prepack` builds `dist` for npm; `prepare` builds it for git/tarball installs.
+
+---
+
+## Compatibility and limits
+
+- Diagrams support up to 64 nodes; split larger flows into phases.
+- Sync needs explicit `codeRefs`; code without a diagram node is not invented
+  yet (only reported as `missing`).
+- `E113` is an elbow-segment approximation, not a full obstacle router.
+- Fast lane is single-doc by default; with several docs a target id is required.
+- Windows service installation is not implemented; use `--no-service` and
+  `st3 start`.
+- Pi/Muse do not receive T3 MCP servers.
+- The bridge has been tested against the Jam API in this repository;
+  `st3 doctor` probes the snapshot schema.
+- The package is not published to npm from this checkout; use `npm pack` or a
+  local/global install until it is published.
+
+---
+
+## Chat-driven implementation
+
+The intended workflow is:
+
+- the board is the source of structure and status;
+- code is written only in T3;
+- implementation is started from chat, not from a board button.
+
+The board still has sync controls and job/provenance status. The old
+one-click `/st3/implement` path is legacy and should not be treated as a
+guarantee that code will be written. A board button can create a job and
+deliver a prompt, but only an implementation turn in T3 writes code.
+
+### Job lifecycle
+
+```text
+queued -> starting -> running -> done
+                         |-> failed
+                         |-> cancelled
+```
+
+Every job has `job_blocks`. A block moves:
+
+```text
+pending -> running -> done
+                   |-> failed
+```
+
+Only one block is `implementing` at a time. `board_job_progress` advances the
+job; `board_job_complete` closes it; `board_job_cancel` returns the current
+block to `proposed`.
+
+The bridge job-runner can automatically send the next block prompt after a
+block is marked implemented. This is orchestration, not code generation.
+
+## Focus scope API
+
+New service layer: `src/focus/`:
+
+| Module | Purpose |
+|---|---|
+| `scope.ts` | ScopeStore: create/get/close/list focus scopes |
+| `graph.ts` | expand scope by graph hops |
+| `context.ts` | collect/deduplicate `codeRefs`, tests, contracts |
+| `budget.ts` | prioritize and trim context to a character budget |
+| `prompt.ts` | build the scoped agent prompt |
+| `scoped.ts` | enforce that tool ids are inside the scope |
+| `patch.ts` | apply patches only inside the scope |
+| `validate.ts` | filter snapshot to scope and validate it |
+| `commit.ts` | mark scope objects implemented |
+| `api.ts` | unified `focusApi` dispatch for focus/scope operations |
+
+`focusApi` supports:
+
+- `create/get/close` scope;
+- `outline` (scope + graph expand + snapshot);
+- `validate` (scope-only validation);
+- `patch` (ids outside scope are rejected);
+- `code_context` (codeRefs/tests/contracts);
+- `dispatch`, with unknown actions returning an error.
+
+The service layer is implemented and tested. MCP wrappers for
+`board_focus_*`, `board_scope_*` and `code_context` are the next integration
+step; until they are registered, the module is internal.
+
+## Provenance and visual states
+
+Object/connector provenance:
+
+- `implemented` - code exists; normal style;
+- `proposed` - hypothesis; blue dashed outline;
+- `approved` - accepted, not implemented; blue;
+- `implementing` - current block; pulsing blue;
+- `rejected` - faded/ignored.
+
+Issue outlines are red and take priority over blue. Issues carry
+`code/detail/recommendation/status`; hover/modal actions use the bridge.
+Proposal badges `H/A` were removed: blue is the visual indicator.
+
+## Board, bridge and execution guarantees
+
+- `board_validate` checks diagrams per scope; one diagram's starts are not
+  treated as another diagram's flow.
+- Marks are stored in SQLite; stale marks without an issue should be removed.
+- Board diffs for metadata-only changes (provenance/outline/issue) are
+  suppressed to keep chat clean.
+- The bridge uses a 2-second replay interval for outbox and job prompts.
+- `codeRefs` are required for code-to-diagram sync; unreferenced code is not
+  invented as blocks yet.
+- T3 thread delivery is queued: a message sent while a turn is active appears
+  only after that turn. A dedicated implementation thread avoids this delay.
+- A dedicated executor thread can be started with:
+
+```bash
+t3 thread start <project> "<implementation prompt>" \
+  --title "St3 executor: <block>" \
+  --provider <provider> --model <model> --json
+```
+
+## Current limitations
+
+- Full automatic coding is not guaranteed by the current chat thread; it
+  requires an executor/worker or a dedicated implementation thread.
+- The board execute button is legacy; the chat-only execution rule is the
+  intended workflow.
+- `focus-context` service blocks are implemented; `focus-api` MCP wrappers are
+  not yet exposed to T3.
+- No heartbeat/timeout watchdog for a hung executor yet.
+- No automatic merge/push; changes belong to the T3 worktree and must be
+  reviewed.
+

@@ -56,6 +56,9 @@ import { iconifyIconUrl } from "./iconify";
 import { normalizeLinkUrl } from "./link-url";
 import { toggleToolbarMenu, type ToolbarMenu } from "./toolbar-menu";
 import { AgentErrorBoundary } from "./agent-boundary";
+import { IssueBadges } from "./issues";
+import { ProposalBadges, ProposalFilter, hasOpenProposals } from "./proposals";
+import { SyncBar } from "./sync-bar";
 import { withTimeout } from "./with-timeout";
 import { shouldSkipCloudSave } from "./save-guard";
 import { mergeSnapshots } from "./merge";
@@ -1072,7 +1075,15 @@ const restoreImageLoading = (
   });
 };
 
-function SelectionView({ state, api }: { state: BoardState; api: BoardApi }) {
+function SelectionView({
+  state,
+  api,
+  onFocus,
+}: {
+  state: BoardState;
+  api: BoardApi;
+  onFocus: () => void;
+}) {
   const [inCode, setInCode] = React.useState(false);
   const [codeLanguage, setCodeLanguage] = React.useState("auto");
   const [activeMenu, setActiveMenu] = React.useState<ToolbarMenu>(null);
@@ -1741,6 +1752,42 @@ function SelectionView({ state, api }: { state: BoardState; api: BoardApi }) {
           </div>
         ) : null}
         {colorPalette ? <span className="board-sel-divider" /> : null}
+        <button
+          type="button"
+          className="board-sel-action"
+          aria-label="Toggle proposal state"
+          title={
+            state.selected.some(
+              id =>
+                state.doc.objects[id]?.provenance?.state === "proposed" ||
+                state.doc.objects[id]?.provenance?.state === "approved",
+            )
+              ? "В код"
+              : "Гипотеза (не в коде)"
+          }
+          onClick={() =>
+            api.setProvenance(
+              state.selected.some(
+                id =>
+                  state.doc.objects[id]?.provenance?.state === "proposed" ||
+                  state.doc.objects[id]?.provenance?.state === "approved",
+              )
+                ? "implemented"
+                : "proposed",
+            )
+          }
+        >
+          H
+        </button>
+        <button
+          type="button"
+          className="board-sel-action"
+          aria-label="Focus selection"
+          title="Focus: работать только с этим scope"
+          onClick={onFocus}
+        >
+          F
+        </button>
         <button
           type="button"
           className="board-sel-action"
@@ -4861,6 +4908,39 @@ function BoardSurface({
   const [chromeHidden, setChromeHidden] = React.useState(false);
   const readOnly = role === "viewer";
   const [shareOpen, setShareOpen] = React.useState(false);
+  const [provenanceFilter, setProvenanceFilter] = React.useState<
+    "all" | "implemented" | "proposed"
+  >("all");
+  const focusKey = `st3:focus:${docId ?? "local"}`;
+  const [focusIds, setFocusIds] = React.useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem(focusKey);
+      return raw ? (JSON.parse(raw) as string[]) : [];
+    } catch {
+      return [];
+    }
+  });
+  const setFocus = (ids: string[]) => {
+    setFocusIds(ids);
+    window.localStorage.setItem(focusKey, JSON.stringify(ids));
+    if (!docId || ids.length === 0) return;
+    void fetch(
+      `${import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790"}/st3/focus`,
+      {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ docId, objectIds: ids }),
+      },
+    ).catch(() => undefined);
+  };
+  const implementingProposals = [
+    ...new Set(
+      Object.values(state.doc.objects)
+        .filter(object => object.provenance?.state === "implementing")
+        .map(object => object.provenance?.proposalId)
+        .filter((value): value is string => Boolean(value)),
+    ),
+  ];
   const [cloudStatus, setCloudStatus] = React.useState<
     "idle" | "loading" | "ready" | "saving" | "error"
   >(cloud && docId ? "loading" : "idle");
@@ -6198,6 +6278,8 @@ function BoardSurface({
             </div>
           ))}
           <GapGuides guides={state.gapGuides} />
+          <IssueBadges state={state} docId={docId} />
+          <ProposalBadges state={state} filter={provenanceFilter} />
           <ConnectDropMenu state={state} api={api} />
           {state.doc.connectors.map(connector => {
             if (!connector.label || labelEdit?.id === connector.id) return null;
@@ -6301,7 +6383,13 @@ function BoardSurface({
           <AlignmentGuides guides={state.guides} />
           {chromeHidden ? null : (
             <>
-              {readOnly ? null : <SelectionView state={state} api={api} />}
+              {readOnly ? null : (
+                <SelectionView
+                  state={state}
+                  api={api}
+                  onFocus={() => setFocus(state.selected)}
+                />
+              )}
               <ConnectorMenu state={state} api={api} />
               <ConnectorPathEditor state={state} api={api} />
               <PathSnapGuide state={state} api={api} />
@@ -6383,7 +6471,7 @@ function BoardSurface({
             historyOpen={historyOpen}
             canHistory={Boolean(docId)}
             agentOpen={agentOpen}
-            canAgent={Boolean(docId && user && role !== "viewer")}
+            canAgent={false}
             onToggleComments={() => {
               setCommentsOpen(open => !open);
               setHistoryOpen(false);
@@ -6410,6 +6498,34 @@ function BoardSurface({
             onShare={() => setShareOpen(true)}
             onTitleChange={next => api.setTitle(next)}
           />
+          {focusIds.length > 0 ? (
+            <div className="board-focus-chip">
+              <span>
+                Focus: {focusIds.length} object
+                {focusIds.length === 1 ? "" : "s"}
+              </span>
+              {(["analyze", "redraw", "plan", "implement"] as const).map(action => (
+                <button
+                  key={action}
+                  type="button"
+                  onClick={() => {
+                    if (!docId) return;
+                    if (action === "redraw") api.redrawScope(focusIds);
+                    void fetch("http://127.0.0.1:8790/st3/focus", {
+                      method: "POST",
+                      headers: { "content-type": "application/json" },
+                      body: JSON.stringify({ docId, objectIds: focusIds, action }),
+                    });
+                  }}
+                >
+                  {action}
+                </button>
+              ))}
+              <button type="button" onClick={() => setFocus([])}>
+                ×
+              </button>
+            </div>
+          ) : null}
           <div className="board-bottom">
             <Toolbar
               state={state}
@@ -6422,6 +6538,13 @@ function BoardSurface({
               onToggleComment={() => setCommentMode(open => !open)}
               onExitComment={() => setCommentMode(false)}
             />
+            <SyncBar docId={docId} implementing={implementingProposals} />
+            {hasOpenProposals(state) ? (
+              <ProposalFilter
+                filter={provenanceFilter}
+                setFilter={setProvenanceFilter}
+              />
+            ) : null}
             {readOnly && !canComment ? null : (
               <span className="board-bottom-divider" />
             )}

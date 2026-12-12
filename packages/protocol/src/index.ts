@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export * from "./colors";
+
 export const zPoint = z.object({
   x: z.number().finite(),
   y: z.number().finite(),
@@ -32,6 +34,49 @@ export const zConnectorCap = z.enum(["none", "arrow", "circle", "diamond"]);
 export const zTextAlign = z.enum(["left", "center", "right"]);
 export const zFontSize = z.enum(["xs", "s", "m", "l", "xl"]);
 
+export const zIssueStatus = z.enum([
+  "open",
+  "planned",
+  "fixing",
+  "resolved",
+  "dismissed",
+]);
+
+export const zProvenanceState = z.enum([
+  "implemented",
+  "proposed",
+  "approved",
+  "implementing",
+  "rejected",
+]);
+
+export const zProvenance = z.object({
+  state: zProvenanceState,
+  proposalId: z.string().max(160).optional(),
+  title: z.string().max(300).optional(),
+  note: z.string().max(4_000).optional(),
+  source: z.enum(["user", "agent"]).optional(),
+  updatedAt: z.number().optional(),
+  codeRefs: z.array(z.string().max(500)).max(100).optional(),
+});
+
+export const zBoardIssue = z.object({
+  id: z.string().min(1).max(160),
+  code: z.string().min(1).max(40),
+  severity: z.enum(["error", "warning"]),
+  title: z.string().max(300),
+  detail: z.string().max(8_000),
+  recommendation: z.string().max(8_000),
+  status: zIssueStatus,
+  updatedAt: z.number(),
+  target: z
+    .object({
+      projectId: z.string().max(120).optional(),
+      threadId: z.string().max(120).optional(),
+    })
+    .optional(),
+});
+
 export const zBoardObject = z.object({
   id: z.string().min(1).max(120),
   kind: zObjectKind,
@@ -44,6 +89,9 @@ export const zBoardObject = z.object({
   fontSize: zFontSize.optional(),
   locked: z.boolean().optional(),
   hidden: z.boolean().optional(),
+  outline: z.enum(["red", "amber"]).optional(),
+  issue: zBoardIssue.optional(),
+  provenance: zProvenance.optional(),
 });
 
 export const zConnector = z.object({
@@ -64,6 +112,7 @@ export const zConnector = z.object({
   waypoints: z.array(zPoint).max(500).optional(),
   label: z.string().max(500).optional(),
   labelAt: z.number().min(0).max(1).optional(),
+  provenance: zProvenance.optional(),
 });
 
 export const zBoardGroup = z.object({
@@ -409,3 +458,8 @@ export const zAgentAction = z.discriminatedUnion("type", [
 
 export const zAgentActions = z.array(zAgentAction).max(24);
 export type IAgentAction = z.infer<typeof zAgentAction>;
+
+export type IBoardIssue = z.infer<typeof zBoardIssue>;
+
+export type IProvenance = z.infer<typeof zProvenance>;
+export type IProvenanceState = z.infer<typeof zProvenanceState>;

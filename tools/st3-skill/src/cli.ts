@@ -1,0 +1,335 @@
+#!/usr/bin/env node
+import {
+  existsSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { join } from "node:path";
+import { appPaths, personalSkillDirs, projectSkillDirs } from "./install/paths";
+import { installSkill, removeSkill } from "./install/skill";
+import {
+  mergeServer,
+  readSettings,
+  removeServer,
+  writeSettings,
+} from "./install/settings";
+import {
+  installService,
+  removeService,
+  servicePaths,
+  startInstalledService,
+  stopInstalledService,
+  supportsService,
+} from "./install/service";
+import { issueT3Token } from "./install/t3-token";
+import { readConfigJson, writeConfigFile } from "./install/config-file";
+import { runDoctor } from "./install/doctor";
+
+const root = fileURLToPath(new URL("..", import.meta.url));
+const mcpPath = join(root, "dist", "mcp.js");
+const bridgePath = join(root, "dist", "bridge.js");
+const skillFile = join(root, "SKILL.md");
+
+const flags = () => {
+  const args = process.argv.slice(2);
+  const command = args.find(arg => !arg.startsWith("--")) ?? "help";
+  const get = (name: string) => {
+    const index = args.indexOf(`--${name}`);
+    if (index !== -1) return args[index + 1];
+    const inline = args.find(arg => arg.startsWith(`--${name}=`));
+    return inline?.slice(name.length + 3);
+  };
+  return { command, get, has: (name: string) => args.includes(`--${name}`) };
+};
+
+const printHelp = () => {
+  process.stdout.write(`st3 - St3 board skill for T3 Code
+
+Usage:
+  st3 install [--jam URL] [--doc ID] [--thread ID] [--project ID]
+              [--t3-endpoint URL] [--jam-token TOKEN] [--jam-cookie COOKIE]
+              [--project-dir DIR] [--no-service]
+  st3 uninstall [--purge] [--project-dir DIR]
+  st3 status
+  st3 doctor
+  st3 start
+  st3 stop
+
+Install writes ~/.config/st3/config.json (0600), copies SKILL.md into
+~/.claude/skills, ~/.agents/skills, ~/.opencode/skills, registers the st3 MCP
+server in ~/.t3/userdata/settings.json and installs the bridge service.
+Restart the agent session in T3 after installing.
+`);
+};
+
+const ensureBuilt = () => {
+  if (!existsSync(mcpPath) || !existsSync(bridgePath)) {
+    throw new Error("dist missing: run `pnpm build` before install");
+  }
+};
+
+const pick = (
+  cli: string | undefined,
+  env: string | undefined,
+  fallback: string,
+) => cli ?? env ?? fallback;
+
+const pickOptional = (cli: string | undefined, env: string | undefined) =>
+  cli ?? env;
+
+const listOf = (value: string | undefined) =>
+  (value ?? "")
+    .split(",")
+    .map(item => item.trim())
+    .filter(Boolean);
+
+const credentialOf = () =>
+  process.env.T3_CREDENTIAL ??
+  process.env.ST3_T3_CREDENTIAL ??
+  issueT3Token() ??
+  undefined;
+
+const installInputs = () => {
+  const { get } = flags();
+  const paths = appPaths();
+  const projectDir = get("project-dir");
+  return {
+    paths,
+    projectDir,
+    credential: credentialOf(),
+    projectId: pickOptional(get("project"), process.env.T3_PROJECT_ID),
+    threadId: pickOptional(get("thread"), process.env.T3_THREAD_ID),
+    t3Endpoint: pick(
+      get("t3-endpoint"),
+      process.env.T3_MCP_ENDPOINT,
+      "http://127.0.0.1:3773/mcp",
+    ),
+    jamUrl: pick(get("jam"), process.env.JAM_API, "http://127.0.0.1:8787"),
+    jamToken: pickOptional(get("jam-token"), process.env.ST3_JAM_TOKEN),
+    jamCookie: pickOptional(get("jam-cookie"), process.env.ST3_JAM_COOKIE),
+    docs: listOf(get("doc") ?? process.env.JAM_DOCS),
+    port: Number(get("port") ?? 8790),
+  };
+};
+
+const writeInstallConfig = (input: ReturnType<typeof installInputs>) => {
+  writeConfigFile(input.paths.config, {
+    jamUrl: input.jamUrl,
+    jamDocs: input.docs,
+    jamToken: input.jamToken,
+    jamCookie: input.jamCookie,
+    t3Endpoint: input.t3Endpoint,
+    t3Credential: input.credential,
+    t3ProjectId: input.projectId || undefined,
+    t3ThreadId: input.threadId || undefined,
+    port: input.port,
+    dbPath: input.paths.db,
+    coalesceMs: 200,
+    pollMs: 300,
+  });
+};
+
+const installFiles = (input: ReturnType<typeof installInputs>) => {
+  const targets = input.projectDir
+    ? projectSkillDirs(input.projectDir)
+    : personalSkillDirs();
+  installSkill(targets, skillFile);
+  const settings = readSettings(input.paths.settings);
+  const next = mergeServer(settings, {
+    name: "st3",
+    projectId: input.projectId,
+    server: {
+      command: process.execPath,
+      args: [mcpPath],
+      env: { ST3_CONFIG: input.paths.config },
+    },
+  });
+  writeSettings(input.paths.settings, next);
+  return { targets };
+};
+
+const startService = (input: ReturnType<typeof installInputs>) => {
+  if (!supportsService()) {
+    return "service: unsupported on this OS; use `st3 start` for a manual bridge";
+  }
+  if (!input.credential) {
+    return "service: skipped (no T3 credential; set T3_CREDENTIAL)";
+  }
+  const service = installService({
+    node: process.execPath,
+    bridge: bridgePath,
+    config: input.paths.config,
+    logDir: join(input.paths.dataDir, "logs"),
+  });
+  if (!service) return "service: unsupported on this OS";
+  try {
+    service.start();
+    return `service: ${service.kind} started (${service.path})`;
+  } catch (error) {
+    return `service: installed, start failed: ${String(error)}`;
+  }
+};
+
+const install = () => {
+  const { has } = flags();
+  ensureBuilt();
+  const input = installInputs();
+  writeInstallConfig(input);
+  process.stdout.write(`config: ${input.paths.config}\n`);
+  const { targets } = installFiles(input);
+  process.stdout.write(`skills: ${targets.join(", ")}\n`);
+  process.stdout.write(`mcp: st3 -> ${mcpPath}\n`);
+  if (!has("no-service")) {
+    process.stdout.write(`${startService(input)}\n`);
+  }
+  process.stdout.write(
+    "\nNext: in T3 run Command Palette -> Restart agent session, then type `$st3`.\n",
+  );
+};
+
+const pidPath = () => join(appPaths().dataDir, "bridge.pid");
+
+const manualStart = () => {
+  const paths = appPaths();
+  mkdirSync(join(paths.dataDir, "logs"), { recursive: true });
+  const out = openSync(join(paths.dataDir, "logs", "bridge.log"), "a");
+  const err = openSync(join(paths.dataDir, "logs", "bridge.err.log"), "a");
+  const child = spawn(
+    process.execPath,
+    [bridgePath, `--config=${paths.config}`],
+    {
+      detached: true,
+      stdio: ["ignore", out, err],
+    },
+  );
+  child.unref();
+  writeFileSync(pidPath(), String(child.pid));
+  process.stdout.write(`bridge started manually (pid ${child.pid})\n`);
+};
+
+const manualStop = () => {
+  const path = pidPath();
+  if (!existsSync(path))
+    throw new Error("no manual bridge pid; nothing to stop");
+  const pid = Number(readFileSync(path, "utf8").trim());
+  try {
+    process.kill(pid, "SIGTERM");
+  } catch {
+    // already gone
+  }
+  unlinkSync(path);
+  process.stdout.write("bridge stopped\n");
+};
+
+const serviceInstalled = () => {
+  const paths = servicePaths();
+  return existsSync(paths.launchd) || existsSync(paths.systemd);
+};
+
+const start = () => {
+  ensureBuilt();
+  const paths = appPaths();
+  if (!existsSync(paths.config))
+    throw new Error("config missing: run `st3 install`");
+  if (supportsService() && serviceInstalled()) {
+    startInstalledService();
+    process.stdout.write("service started\n");
+    return;
+  }
+  manualStart();
+};
+
+const stop = () => {
+  if (supportsService() && serviceInstalled()) {
+    stopInstalledService();
+    process.stdout.write("service stopped\n");
+    return;
+  }
+  manualStop();
+};
+
+const uninstall = () => {
+  const { has, get } = flags();
+  const paths = appPaths();
+  const projectDir = get("project-dir");
+  const targets = projectDir
+    ? projectSkillDirs(projectDir)
+    : personalSkillDirs();
+  removeSkill(targets);
+  const settings = readSettings(paths.settings);
+  const next = removeServer(settings, {
+    name: "st3",
+    keep: server => {
+      const record = server as { args?: unknown } | undefined;
+      return (
+        !Array.isArray(record?.args) ||
+        !record.args.some(arg => String(arg).endsWith("mcp.js"))
+      );
+    },
+  });
+  writeSettings(paths.settings, next);
+  removeService();
+  if (has("purge")) {
+    removeSkill([paths.configDir, paths.dataDir]);
+  }
+  process.stdout.write("st3 uninstalled. Restart the agent session in T3.\n");
+};
+
+const status = async () => {
+  const paths = appPaths();
+  process.stdout.write(
+    `config: ${paths.config} ${existsSync(paths.config) ? "present" : "missing"}\n`,
+  );
+  process.stdout.write(
+    `mcp: ${mcpPath} ${existsSync(mcpPath) ? "built" : "missing"}\n`,
+  );
+  const settings = existsSync(paths.settings)
+    ? readSettings(paths.settings)
+    : {};
+  process.stdout.write(`settings: ${paths.settings}\n`);
+  process.stdout.write(
+    `st3 in settings: ${JSON.stringify(settings).includes('"st3"') ? "yes" : "no"}\n`,
+  );
+  process.stdout.write(
+    `service: ${Object.values(servicePaths()).filter(existsSync).join(", ") || "none"}\n`,
+  );
+  const port = existsSync(paths.config)
+    ? readConfigJson(paths.config).port
+    : 8790;
+  try {
+    const response = await fetch(`http://127.0.0.1:${port}/healthz`);
+    process.stdout.write(`bridge: ${response.status}\n`);
+  } catch {
+    process.stdout.write("bridge: not running\n");
+  }
+};
+
+const main = async () => {
+  const { command } = flags();
+  if (command === "install") return install();
+  if (command === "uninstall") return uninstall();
+  if (command === "status") return status();
+  if (command === "start") return start();
+  if (command === "stop") return stop();
+  if (command === "doctor") {
+    ensureBuilt();
+    const paths = appPaths();
+    const ok = await runDoctor({
+      configPath: paths.config,
+      mcpPath,
+      bridgePort: 8790,
+    });
+    process.exit(ok ? 0 : 1);
+  }
+  printHelp();
+};
+
+main().catch(error => {
+  process.stderr.write(`st3: ${String(error)}\n`);
+  process.exit(1);
+});

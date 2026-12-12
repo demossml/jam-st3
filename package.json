@@ -15,7 +15,9 @@
     "format:check": "oxfmt --check .",
     "dev:api": "turbo run dev --filter=@uikit/api",
     "deploy": "pnpm --filter @uikit/api run deploy",
-    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build"
+    "verify": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test && pnpm build",
+    "st3": "pnpm --filter @uikit/st3-bridge dev",
+    "st3:mcp": "pnpm --filter @uikit/st3-bridge exec tsx bin/st3-mcp.ts"
   },
   "devDependencies": {
     "oxfmt": "^0.81.0",

@@ -1,0 +1,23 @@
+import { createBoardClient } from "../src/board/client";
+import { markPendingWrite, noteOwnWrite, openDb } from "../src/db";
+import { runMcpServer } from "../src/mcp/server";
+import { readConfigFile } from "../src/config";
+
+const configPath = process.env.ST3_CONFIG;
+const config = configPath ? readConfigFile(configPath) : null;
+const api = config?.jamApi ?? process.env.JAM_API ?? "http://127.0.0.1:8787";
+const allowWrite = process.env.ALLOW_WRITE !== "0";
+const dbPath = config?.dbPath ?? process.env.BRIDGE_DB;
+const db = dbPath ? openDb(dbPath) : null;
+
+runMcpServer({
+  board: createBoardClient({
+    api,
+    token: config?.jamToken ?? process.env.JAM_TOKEN,
+    cookie: config?.jamCookie ?? process.env.JAM_COOKIE,
+  }),
+  allowWrite,
+  db: db ?? undefined,
+  noteWrite: db ? (docId, rev) => noteOwnWrite(db, docId, rev) : undefined,
+  beginWrite: db ? docId => markPendingWrite(db, docId) : undefined,
+});
