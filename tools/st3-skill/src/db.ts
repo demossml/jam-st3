@@ -212,6 +212,20 @@ CREATE TABLE IF NOT EXISTS suite_runs (
  name TEXT NOT NULL,
  status TEXT NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS active_tabs (
+ doc_id TEXT PRIMARY KEY,
+ tab_id TEXT,
+ updated_at INTEGER NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS tab_context (
+ doc_id TEXT NOT NULL,
+ tab_id TEXT NOT NULL,
+ board_rev INTEGER NOT NULL,
+ summary_json TEXT NOT NULL,
+ stats_json TEXT NOT NULL,
+ updated_at INTEGER NOT NULL,
+ PRIMARY KEY (doc_id, tab_id)
+ );
  CREATE TABLE IF NOT EXISTS coverage_snapshots (
  id TEXT PRIMARY KEY,
  doc_id TEXT NOT NULL,

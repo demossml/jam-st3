@@ -138,7 +138,7 @@ settings and bridge health.
 
 ## What the agent gets
 
-St3 exposes **41 MCP tools**.
+St3 exposes **45 MCP tools**.
 
 ### Read, plan and draw
 
@@ -151,7 +151,7 @@ St3 exposes **41 MCP tools**.
 | `board_diagram` | Compile a flow diagram from nodes/edges |
 | `board_connect` | Add/update arrows only |
 | `board_align` | Align existing objects only |
-| `board_create_sections` / `board_split_sections` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/size/outline of explicit ids |
+| `board_create_sections` / `board_split_sections` / `board_auto_split_tabs` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/size/outline of explicit ids |
 | `board_delete_parts` | Delete explicit ids |
 | `board_layout` | Re-layout an existing diagram |
 | `board_validate` | Structural, semantic and provenance validation |
@@ -528,3 +528,5 @@ The board canvas remains available for humans. St3 is the part that makes it a
 tool for an external agent.
 
 Code index languages: `.ts`, `.tsx`, `.js`, `.jsx`, `.kt`, `.kts`.
+
+Tab context tools: `board_tabs_list`, `board_tab_context`, `board_tab_activate`, `board_auto_split_tabs`.

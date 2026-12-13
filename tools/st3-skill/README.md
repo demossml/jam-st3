@@ -133,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (41)
+### MCP tools (45)
 
 | Tool | Purpose |
 |---|---|
@@ -144,7 +144,7 @@ st3 uninstall [--purge]
 | `board_diagram` | Compile a flow diagram from a semantic spec |
 | `board_connect` | Add/update arrows only; does not touch blocks |
 | `board_align` | Align existing positions only |
-| `board_create_sections` / `board_split_sections` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/kind/size/outline only |
+| `board_create_sections` / `board_split_sections` / `board_auto_split_tabs` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/kind/size/outline only |
 | `board_delete_parts` | Delete explicit object ids only |
 | `board_layout` | Relayout existing diagram scope |
 | `board_validate` | Structural + semantic validation |
@@ -812,3 +812,5 @@ t3 thread start <project> "<implementation prompt>" \
 
 
 Code index languages: `.ts`, `.tsx`, `.js`, `.jsx`, `.kt`, `.kts`.
+
+Tab context tools: `board_tabs_list`, `board_tab_context`, `board_tab_activate`, `board_auto_split_tabs`.

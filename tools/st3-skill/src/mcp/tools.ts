@@ -70,6 +70,8 @@ import {
   type IValidationIssue,
 } from "../board/validate";
 import { splitSections } from "../board/sections";
+import { clusterTabs, listTabs, tabContext } from "../board/tabs";
+import { getActiveTab, setActiveTab } from "../board/tab-state";
 import {
   applyConnector,
   applyPatch,
@@ -748,6 +750,26 @@ const SCHEMAS: IToolDefinition[] = [
       required: ["docId", "sections"],
       additionalProperties: false,
     },
+  },
+  {
+    name: "board_tabs_list",
+    description: "List section tabs for a board.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_tab_context",
+    description: "Return bounded context for one tab or All.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_tab_activate",
+    description: "Set the active tab for a board.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_auto_split_tabs",
+    description: "Auto-cluster board objects into non-overlapping section tabs.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, maxObjectsPerTab: { type: "number" }, columns: { type: "number" }, gap: { type: "number" }, replaceSectionIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false },
   },
 ];
 
@@ -1895,6 +1917,37 @@ const splitSectionsTool: IHandler = async (context, args) => {
   return { rev: result.rev, sectionIds, moved };
 };
 
+const tabsListTool: IHandler = async (context, args) => {
+  const read = await context.board.read(docIdOf(args));
+  return { tabs: listTabs(read.snapshot ?? emptySnapshot()) };
+};
+const tabContextTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const requested = typeof args.tabId === "string" ? args.tabId : undefined;
+  const tabId = requested === "all" ? null : requested ?? (context.db ? getActiveTab(context.db, docId) : null);
+  return tabContext(read.snapshot ?? emptySnapshot(), tabId);
+};
+const tabActivateTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const docId = docIdOf(args);
+  const tabId = typeof args.tabId === "string" ? args.tabId : null;
+  setActiveTab(context.db, docId, tabId);
+  return { ok: true, docId, tabId };
+};
+const autoSplitTabsTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const groups = clusterTabs(snapshot, typeof args.maxObjectsPerTab === "number" ? args.maxObjectsPerTab : 40);
+  const split = splitSections(snapshot, groups, { columns: typeof args.columns === "number" ? args.columns : undefined, gap: typeof args.gap === "number" ? args.gap : undefined, replaceSectionIds: Array.isArray(args.replaceSectionIds) ? args.replaceSectionIds.filter((id): id is string => typeof id === "string") : undefined });
+  const result = await context.board.write(docId, () => split.snapshot);
+  context.noteWrite?.(docId, result.rev);
+  if (context.db) setActiveTab(context.db, docId, split.sectionIds[0] ?? null);
+  return { rev: result.rev, sectionIds: split.sectionIds, moved: split.moved };
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
   board_plan_read: planRead,
@@ -1906,6 +1959,10 @@ const HANDLERS: Record<string, IHandler> = {
   board_patch_parts: patchPartsTool,
  board_create_sections: createSectionsTool,
  board_split_sections: splitSectionsTool,
+ board_tabs_list: tabsListTool,
+ board_tab_context: tabContextTool,
+ board_tab_activate: tabActivateTool,
+ board_auto_split_tabs: autoSplitTabsTool,
  board_set_code_refs: setCodeRefsTool,
   board_delete_parts: deletePartsTool,
   board_layout: layoutTool,

@@ -4977,6 +4977,25 @@ function BoardSurface({
   user?: BoardUser | null;
 }) {
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
+  const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
+  React.useEffect(() => {
+    if (!docId) return;
+    void fetch(`${bridgeUrl}/st3/active-tab?docId=${encodeURIComponent(docId)}`)
+      .then(response => response.ok ? response.json() : null)
+      .then((data: { tabId?: string | null } | null) => {
+        if (data?.tabId) setActiveSection(data.tabId);
+      })
+      .catch(() => undefined);
+  }, [bridgeUrl, docId]);
+  const selectSection = (tabId: string | null) => {
+    setActiveSection(tabId);
+    if (!docId) return;
+    void fetch(`${bridgeUrl}/st3/active-tab`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ docId, tabId }),
+    }).catch(() => undefined);
+  };
   const [chromeHidden, setChromeHidden] = React.useState(false);
   const readOnly = role === "viewer";
   const [shareOpen, setShareOpen] = React.useState(false);
@@ -6593,7 +6612,7 @@ function BoardSurface({
               setAgentOpen(false);
               setActiveCommentId(null);
             }}
-            sectionTabs={<SectionTabs state={state} active={activeSection} onChange={setActiveSection} />}
+            sectionTabs={<SectionTabs state={state} active={activeSection} onChange={selectSection} />}
             onToggleAgent={() => {
               setAgentOpen(open => !open);
               setCommentsOpen(false);
