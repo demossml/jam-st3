@@ -6,7 +6,7 @@ import { setIssueStatus } from "./board/issues";
 import { emptySnapshot } from "./board/snapshot";
 import { createHash } from "node:crypto";
 import { resolve, relative } from "node:path";
-import { applyExpansion, setExpansionCollapsed } from "./expand/apply";
+import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile } from "./expand/code-index";
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
@@ -353,7 +353,10 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/expand" &&
       url.pathname !== "/st3/collapse" &&
       url.pathname !== "/st3/code-map" &&
-      url.pathname !== "/st3/refresh"
+      url.pathname !== "/st3/refresh" &&
+      url.pathname !== "/st3/expansions/children" &&
+      url.pathname !== "/st3/expansions/complete" &&
+      url.pathname !== "/st3/expansions/fail"
     )
       return false;
     cors(request, response);
@@ -426,12 +429,29 @@ export const createActionHandler = (deps: IActionDeps) => {
         if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
         const level = Number(body.level ?? 2);
         if (level === 1) {
-          await deps.send(
-            docId,
-            `[St3 expand] Разложи блок ${parentId} на логические подблоки через board_expand_block {docId, parentId:"${parentId}", level:1, children}. Работай только с этим блоком.`,
-            "steer",
-          );
-          json(response, 200, { ok: true, queued: true, parentId, level: 1 });
+          let expansionId = "";
+          let anchor: { x: number; y: number } | undefined;
+          let status = "draft";
+          const result = await deps.board.write(docId, current => {
+            const base = current ?? emptySnapshot();
+            const existing = base.doc.objects[parentId]?.expansion;
+            const draft = startDraftExpansion(base, parentId, existing?.mode ?? "logical", existing?.modeInput);
+            expansionId = draft.expansion.id;
+            anchor = draft.expansion.anchor;
+            status = draft.expansion.status;
+            return draft.expansion.collapsed
+              ? setExpansionCollapsedV2(draft.snapshot, parentId, false)
+              : draft.snapshot;
+          });
+          if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, result.rev);
+          if (status === "draft") {
+            await deps.send(
+              docId,
+              `[St3 expand] Разложи блок ${parentId} на логические подблоки. Расширение ${expansionId} уже создано, не создавай новое. Вызови board_expand_block {docId, parentId:"${parentId}", level:1, children}. Работай только с этим блоком.`,
+              "steer",
+            );
+          }
+          json(response, 200, { ok: true, queued: status === "draft", reused: status !== "draft", parentId, level: 1, expansionId, anchor, status });
         } else {
           json(response, 200, { ok: true, ...(await expandFromCode(deps, docId, parentId)) });
         }
@@ -441,7 +461,7 @@ export const createActionHandler = (deps: IActionDeps) => {
         const collapsed = body.collapsed !== false;
         if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
         const result = await deps.board.write(docId, current =>
-          setExpansionCollapsed(current ?? emptySnapshot(), parentId, collapsed),
+          setExpansionCollapsedV2(current ?? emptySnapshot(), parentId, collapsed),
         );
         if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, result.rev);
         json(response, 200, { ok: true, rev: result.rev, parentId, collapsed });
@@ -473,6 +493,35 @@ export const createActionHandler = (deps: IActionDeps) => {
         const refs = parent.provenance?.codeRefs ?? [];
         const files = refs.map(ref => indexFile(safeCodePath(deps.codeRoots!, ref)));
         json(response, 200, { ok: true, files });
+      } else if (url.pathname === "/st3/expansions/children") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        const children = Array.isArray(body.children) ? body.children : [];
+        if (!docId || !parentId || children.length === 0) throw new ActionError(400, "docId, parentId, children required");
+        const result = await deps.board.write(docId, current =>
+          addExpansionChildren(current ?? emptySnapshot(), parentId, children as never).snapshot,
+        );
+        if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, result.rev);
+        json(response, 200, { ok: true, rev: result.rev, parentId });
+      } else if (url.pathname === "/st3/expansions/complete") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
+        const result = await deps.board.write(docId, current =>
+          completeExpansion(current ?? emptySnapshot(), parentId).snapshot,
+        );
+        if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, result.rev);
+        json(response, 200, { ok: true, rev: result.rev, parentId, status: "fresh" });
+      } else if (url.pathname === "/st3/expansions/fail") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        const message = textField(body, "error") || "expansion failed";
+        if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
+        const result = await deps.board.write(docId, current =>
+          failExpansion(current ?? emptySnapshot(), parentId, message),
+        );
+        if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, result.rev);
+        json(response, 200, { ok: true, rev: result.rev, parentId, status: "error" });
       } else if (url.pathname === "/st3/sync") {
         const docId = textField(body, "docId");
         if (!docId) throw new ActionError(400, "docId required");

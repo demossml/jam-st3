@@ -4266,6 +4266,13 @@ const boardPrimitive = definePrimitive({
           tabindex: "0",
           "data-object-id": key,
           "data-kind": object.kind,
+          "data-expansion-status":
+            object.expansionChild?.status ??
+            (object.expansion?.status === "draft"
+              ? "draft"
+              : object.expansion?.status === "error"
+                ? "error"
+                : undefined),
           "data-icon": object.html?.includes('data-icon="true"')
             ? ""
             : undefined,

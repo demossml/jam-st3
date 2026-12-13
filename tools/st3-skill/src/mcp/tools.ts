@@ -52,7 +52,7 @@ import { parsePlan, withStatus, type PlanStatus } from "../board/plan";
 import { focusApi } from "../focus/api";
 import { expandScope } from "../focus/graph";
 import { applyScopedPatch } from "../focus/patch";
-import { applyExpansion, expansionChildren, setExpansionCollapsed, type IExpansionChildSpec } from "../expand/apply";
+import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import {
   validateBoard,
   validateDiagram,
@@ -1488,8 +1488,16 @@ const expandBlockTool: IHandler = async (context, args) => {
   context.beginWrite?.(docId);
   let record: unknown;
   const result = await context.board.write(docId, current => {
+    const snapshot = current ?? emptySnapshot();
+    const existing = snapshot.doc.objects[parentId]?.expansion;
+    if (existing?.status === "draft") {
+      const added = addExpansionChildren(snapshot, parentId, children);
+      const completed = completeExpansion(added.snapshot, parentId);
+      record = completed.expansion;
+      return completed.snapshot;
+    }
     const applied = applyExpansion(
-      current ?? emptySnapshot(),
+      snapshot,
       {
         parentId,
         level,
@@ -1513,7 +1521,7 @@ const collapseBlockTool: IHandler = async (context, args) => {
   const collapsed = args.collapsed !== false;
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, current =>
-    setExpansionCollapsed(current ?? emptySnapshot(), parentId, collapsed),
+    setExpansionCollapsedV2(current ?? emptySnapshot(), parentId, collapsed),
   );
   context.noteWrite?.(docId, result.rev);
   return { rev: result.rev, parentId, collapsed };

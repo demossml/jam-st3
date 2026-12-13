@@ -4456,3 +4456,8 @@
 .board-object.st3-expanding { animation: st3-expanding-pulse 1s ease-in-out infinite; outline: 2px dashed #2563eb; outline-offset: 3px; }
 .board-expand-pending { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 95; pointer-events: none; background: #1f2937; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
 @keyframes st3-expanding-pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }
+
+.board-object[data-expansion-status="draft"] { animation: st3-expansion-pulse 1s ease-in-out infinite; outline: 2px dashed #8b5cf6; outline-offset: 3px; }
+.board-object[data-expansion-status="changed"] { animation: st3-expansion-pulse 1s ease-in-out infinite; outline: 2px dashed #f59e0b; outline-offset: 3px; }
+.board-object[data-expansion-status="error"] { outline: 2px solid #dc2626; outline-offset: 3px; }
+@keyframes st3-expansion-pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }

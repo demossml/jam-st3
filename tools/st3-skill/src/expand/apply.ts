@@ -1,3 +1,5 @@
+/* oxlint-disable max-lines-per-function */
+import { createHash } from "node:crypto";
 import type { IBoardSnapshot, IExpansionRef } from "../protocol/types";
 import {
   assertHierarchy,
@@ -109,4 +111,201 @@ export const expansionChildren = (
   const parent = snapshot.doc.objects[parentId];
   if (!parent?.expansion) throw new Error(`expansion not found: ${parentId}`);
   return [...parent.expansion.childIds];
+};
+
+const draftColor = "#8b5cf6";
+const draftObjectColor = "shape-gray-tint";
+
+export const startDraftExpansion = (
+  snapshot: IBoardSnapshot,
+  parentId: string,
+  mode: "logical" | "code" | "data" | "custom",
+  modeInput?: unknown,
+): { snapshot: IBoardSnapshot; expansion: IExpansionRef } => {
+  const parent = snapshot.doc.objects[parentId];
+  if (!parent) throw new Error(`parent not found: ${parentId}`);
+  if (parent.kind === "ellipse") throw new Error("terminator cannot be expanded");
+  if (parent.expansion) {
+    return { snapshot, expansion: parent.expansion };
+  }
+  const next = structuredClone(snapshot);
+  const base = next.positions[parentId] ?? { x: 0, y: 0 };
+  const size = next.doc.sizes[parentId] ?? { width: 200, height: 80 };
+  const expansionIdValue = createHash("sha1")
+    .update(`${parentId}|${mode}|${Date.now()}`)
+    .digest("hex")
+    .slice(0, 16);
+  const anchor = { x: base.x, y: base.y + size.height + 120 };
+  const placeholderId = `${parentId}/draft-${expansionIdValue.slice(0, 6)}`;
+  const connectorId = `exp-${expansionIdValue}-${parentId}-${placeholderId}`;
+  next.doc.objects[placeholderId] = {
+    id: placeholderId,
+    kind: "rect",
+    text: "Разворачиваю…",
+    color: draftObjectColor,
+    parentId,
+    expansionChild: { status: "draft" },
+  } as IBoardSnapshot["doc"]["objects"][string];
+  next.doc.sizes[placeholderId] = { width: 200, height: 64 };
+  next.positions[placeholderId] = anchor;
+  if (!next.doc.order.includes(placeholderId)) next.doc.order.push(placeholderId);
+  next.doc.connectors.push({
+    id: connectorId,
+    from: { objectId: parentId, side: "s" },
+    to: { objectId: placeholderId, side: "n" },
+    dash: "dashed",
+    color: draftColor,
+  });
+  const expansion: IExpansionRef = {
+    id: expansionIdValue,
+    parentId,
+    level: 1,
+    childIds: [placeholderId],
+    connectorIds: [connectorId],
+    codeHash: "",
+    generatorVersion: 1,
+    mode,
+    modeInput,
+    anchor,
+    placeholderId,
+    status: "draft",
+    collapsed: false,
+    generatedAt: Date.now(),
+  };
+  next.doc.objects[parentId] = {
+    ...next.doc.objects[parentId]!,
+    expansion,
+  };
+  return { snapshot: next, expansion };
+};
+
+export const addExpansionChildren = (
+  snapshot: IBoardSnapshot,
+  parentId: string,
+  children: IExpansionChildSpec[],
+): { snapshot: IBoardSnapshot; added: string[] } => {
+  const parent = snapshot.doc.objects[parentId];
+  if (!parent?.expansion) throw new Error(`expansion not found: ${parentId}`);
+  if (parent.expansion.status !== "draft") throw new Error("expansion is not draft");
+  const next = structuredClone(snapshot);
+  const expansion = parent.expansion;
+  const placeholderId = expansion.placeholderId;
+  if (placeholderId) {
+    delete next.doc.objects[placeholderId];
+    delete next.doc.sizes[placeholderId];
+    delete next.positions[placeholderId];
+    next.doc.order = next.doc.order.filter(id => id !== placeholderId);
+    next.doc.connectors = next.doc.connectors.filter(
+      connector => connector.to.objectId !== placeholderId && connector.from.objectId !== placeholderId,
+    );
+  }
+  const base = expansion.anchor ?? next.positions[parentId] ?? { x: 0, y: 0 };
+  const childIds = children.map(child => child.id);
+  const connectorIds = children.map(child => `exp-${expansion.id}-${parentId}-${child.id}`);
+  children.forEach((child, index) => {
+    const kind = child.kind ?? "rect";
+    next.doc.objects[child.id] = {
+      ...next.doc.objects[child.id],
+      id: child.id,
+      kind,
+      text: child.text,
+      color: draftObjectColor,
+      parentId,
+      expansionChild: { status: "draft" },
+    } as IBoardSnapshot["doc"]["objects"][string];
+    next.doc.sizes[child.id] = { width: 180, height: 64 };
+    next.positions[child.id] = { x: base.x + (index % 4) * 220, y: base.y + Math.floor(index / 4) * 100 };
+    if (!next.doc.order.includes(child.id)) next.doc.order.push(child.id);
+  });
+  for (const [index, child] of children.entries()) {
+    next.doc.connectors.push({
+      id: connectorIds[index]!,
+      from: { objectId: parentId, side: "s" },
+      to: { objectId: child.id, side: "n" },
+      dash: "dashed",
+      color: draftColor,
+    });
+  }
+  next.doc.objects[parentId] = {
+    ...next.doc.objects[parentId]!,
+    expansion: {
+      ...expansion,
+      childIds,
+      connectorIds,
+      placeholderId: undefined,
+      anchor: base,
+      status: "draft",
+    },
+  };
+  return { snapshot: next, added: childIds };
+};
+
+export const completeExpansion = (
+  snapshot: IBoardSnapshot,
+  parentId: string,
+): { snapshot: IBoardSnapshot; expansion: IExpansionRef } => {
+  const parent = snapshot.doc.objects[parentId];
+  if (!parent?.expansion) throw new Error(`expansion not found: ${parentId}`);
+  const next = structuredClone(snapshot);
+  const expansion = parent.expansion;
+  for (const childId of expansion.childIds) {
+    const child = next.doc.objects[childId];
+    if (!child) continue;
+    next.doc.objects[childId] = {
+      ...child,
+      color: colorFor(child.kind),
+      expansionChild: { status: "stable" },
+    } as IBoardSnapshot["doc"]["objects"][string];
+  }
+  for (const connectorId of expansion.connectorIds ?? []) {
+    const connector = next.doc.connectors.find(item => item.id === connectorId);
+    if (connector) {
+      connector.dash = "solid";
+      connector.color = undefined;
+    }
+  }
+  const done: IExpansionRef = { ...expansion, status: "fresh", placeholderId: undefined };
+  next.doc.objects[parentId] = { ...next.doc.objects[parentId]!, expansion: done };
+  return { snapshot: next, expansion: done };
+};
+
+export const failExpansion = (
+  snapshot: IBoardSnapshot,
+  parentId: string,
+  message: string,
+): IBoardSnapshot => {
+  const parent = snapshot.doc.objects[parentId];
+  if (!parent?.expansion) throw new Error(`expansion not found: ${parentId}`);
+  const next = structuredClone(snapshot);
+  const expansion = { ...parent.expansion, status: "error" as const };
+  next.doc.objects[parentId] = { ...next.doc.objects[parentId]!, expansion };
+  if (expansion.placeholderId) {
+    const placeholder = next.doc.objects[expansion.placeholderId];
+    if (placeholder) {
+      next.doc.objects[expansion.placeholderId] = {
+        ...placeholder,
+        text: `Ошибка: ${message}`,
+        expansionChild: { status: "error" },
+      };
+    }
+  }
+  return next;
+};
+
+export const setExpansionCollapsedV2 = (
+  snapshot: IBoardSnapshot,
+  parentId: string,
+  collapsed: boolean,
+): IBoardSnapshot => {
+  const parent = snapshot.doc.objects[parentId];
+  if (!parent?.expansion) throw new Error(`expansion not found: ${parentId}`);
+  const next = structuredClone(snapshot);
+  const expansion = { ...parent.expansion, collapsed };
+  next.doc.objects[parentId] = { ...next.doc.objects[parentId]!, expansion };
+  for (const childId of expansion.childIds) {
+    const child = next.doc.objects[childId];
+    if (!child) continue;
+    next.doc.objects[childId] = { ...child, hidden: collapsed || undefined };
+  }
+  return next;
 };

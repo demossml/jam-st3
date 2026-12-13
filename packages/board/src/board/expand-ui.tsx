@@ -7,7 +7,7 @@ const BRIDGE = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
 
 type Expansion = {
   level: number;
-  status: "fresh" | "stale" | "partial";
+  status: "draft" | "fresh" | "stale" | "partial" | "error";
   childIds: string[];
   collapsed: boolean;
 };

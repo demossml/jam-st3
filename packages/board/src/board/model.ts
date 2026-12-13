@@ -151,6 +151,7 @@ export type BoardObject = {
   provenance?: IProvenance;
   parentId?: string;
   expansion?: import("@uikit/protocol").IExpansionRef;
+  expansionChild?: { status: "draft" | "stable" | "changed" | "removed" | "error" };
 };
 
 const LEGACY_STICKER: Record<string, StickerColorId> = {

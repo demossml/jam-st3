@@ -69,7 +69,7 @@ When the user right-clicks a block and chooses an expansion mode:
 - [x] `parentId` is already optional on board objects.
 - [x] `expansion` is already optional on board objects.
 - [~] Status fields are minimal; need explicit draft/stale/error states.
-- [ ] Add child-level statuses: `draft`, `stable`, `changed`, `removed`, `error`.
+- [x] Add child-level statuses: `draft`, `stable`, `changed`, `removed`, `error`.
 
 Files:
 
@@ -164,8 +164,8 @@ Acceptance:
 ### 2.1 Start expansion
 
 - [~] Current endpoint `/st3/expand` either queues an L1 task or builds L2 children.
-- [ ] Start must return immediately with `expansionId`, `anchor`, and draft metadata.
-- [ ] Add explicit mode `logical | code | data | custom`.
+- [x] Start returns `expansionId`, `anchor`, and draft metadata after the draft parent write.
+- [~] Mode field exists; only logical/code are wired; data/custom remain.
 
 New endpoint:
 
@@ -274,9 +274,9 @@ Acceptance:
 
 ### 2.3 Draft children
 
-- [ ] Add endpoint to append child batches while status is `draft`.
-- [ ] Children get `expansionChild.status = "draft"`.
-- [ ] Parent gets `status: "draft"`.
+- [x] `/st3/expansions/children` appends draft children.
+- [x] Draft children carry `expansionChild.status`.
+- [x] Parent gets `status: "draft"` at start.
 
 Endpoint:
 
@@ -321,7 +321,7 @@ Acceptance:
 
 - [x] Basic collapse exists (`hidden` children).
 - [~] Complete/fail state transitions are not explicit.
-- [ ] Add endpoints and state transitions.
+- [~] complete/fail endpoints exist; explicit collapse/expand fast restore remains.
 
 Endpoints:
 
@@ -350,7 +350,7 @@ Acceptance:
 
 ### 2.5 Finalize parent-child connectors
 
-- [ ] On `complete`, create stable parent-child connectors for the expansion.
+- [x] Complete creates stable parent-child connectors and stores `connectorIds`.
 - [ ] Store their ids in `expansion.connectorIds`.
 - [ ] Do not persist the temporary draft overlay as a normal connector.
 - [ ] On collapse/expand, hide/show expansion-owned connectors with the children.
@@ -578,9 +578,9 @@ Acceptance:
 
 ### 5.2 Draft branch overlay
 
-- [ ] Draw a temporary branch from the parent to the anchor.
-- [ ] Use a distinct draft color.
-- [ ] Keep the branch visible during draft and remove it after completion.
+- [x] Draft placeholder + temporary dashed connector draw the branch.
+- [~] Draft outline/CSS is violet; object fill still normal.
+- [x] Placeholder branch is removed on complete.
 - [ ] Add an arrowhead.
 
 New component:
@@ -625,9 +625,9 @@ Acceptance:
 
 ### 5.3 Draft child cards
 
-- [ ] Show draft placeholders in the free area as children are discovered.
-- [ ] Draft color differs from normal and from proposed blue.
-- [ ] New/changed children pulse; unchanged children do not.
+- [x] Placeholder and draft children appear through board WS.
+- [~] Outline/branch are violet; fill not yet distinct.
+- [~] Draft children pulse via data-expansion-status; changed diff not yet complete.
 - [ ] Parent keeps pulsing while any child is draft/changed.
 
 Suggested colors:
@@ -905,4 +905,5 @@ YYYY-MM-DD — item — commit
 ```
 
 - 2026-12-13 — plan created — 9b917b4
-- 2026-12-13 — logical review and corrections — pending commit
+- 2026-12-13 — logical review and corrections — 032f1ab
+- 2026-12-13 — draft lifecycle, placeholder branch, connector finalization, UI status attrs — pending commit

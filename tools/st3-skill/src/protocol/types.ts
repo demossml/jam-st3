@@ -44,6 +44,7 @@ export type IBoardObject = {
   provenance?: IProvenance;
   parentId?: string;
   expansion?: IExpansionRef;
+  expansionChild?: { status: "draft" | "stable" | "changed" | "removed" | "error" };
   html?: string;
 };
 
@@ -102,10 +103,15 @@ export type IExpansionRef = {
   parentId: string;
   level: 1 | 2 | 3;
   childIds: string[];
+  connectorIds?: string[];
   sectionId?: string;
   codeHash: string;
   generatorVersion: number;
-  status: "fresh" | "stale" | "partial";
+  mode?: "logical" | "code" | "data" | "custom";
+  modeInput?: unknown;
+  anchor?: { x: number; y: number };
+  placeholderId?: string;
+  status: "draft" | "fresh" | "stale" | "partial" | "error";
   collapsed: boolean;
   generatedAt: number;
 };
