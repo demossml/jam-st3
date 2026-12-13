@@ -4,6 +4,8 @@ import { createBridge } from "../src/bridge";
 import { createBoardClient } from "../src/board/client";
 import { createLogger } from "../src/logger";
 import { openDb } from "../src/db";
+import { createDbScopeStore } from "../src/focus/scope";
+import { setFocusStore } from "../src/focus/api";
 import { healthPayload, startHealthServer } from "../src/health";
 import { createMcpClient } from "../src/t3/mcp";
 import { createThreadClient } from "../src/t3/messages";
@@ -12,6 +14,7 @@ import { readConfig, readConfigFile } from "../src/config";
 import { createActionHandler } from "../src/actions";
 import { startCodeWatcher } from "../src/sync-watch";
 import { getSyncSetting } from "../src/db";
+import { recoverBridgeState } from "../src/startup";
 import { runSync } from "../src/sync";
 
 const configPath =
@@ -24,6 +27,7 @@ const startServer = (
   config: ReturnType<typeof readConfig>,
   actions: ReturnType<typeof createActionHandler>,
   startedAt: number,
+  db: import("node:sqlite").DatabaseSync,
 ) =>
   startHealthServer({
     port: config.port,
@@ -33,6 +37,12 @@ const startServer = (
         startedAt,
         now: Date.now(),
         checks: { bridge: true, thread: Boolean(config.t3ThreadId) },
+        details: {
+          tenantId: config.tenantId,
+          docs: config.jamDocs,
+          pendingOutbox: (db.prepare("SELECT COUNT(*) AS count FROM outbox WHERE status='pending'").get() as { count: number }).count,
+          runningJobs: (db.prepare("SELECT COUNT(*) AS count FROM jobs WHERE status IN ('starting','running')").get() as { count: number }).count,
+        },
       }),
   });
 
@@ -42,6 +52,8 @@ const main = async () => {
     : readConfig(process.env);
   const log = createLogger(line => process.stdout.write(`${line}\n`));
   const db = openDb(config.dbPath);
+  setFocusStore(createDbScopeStore(db, config.tenantId));
+  recoverBridgeState(db, (message, data) => log.info(message, data));
   const release = acquireLock(`${config.dbPath}.lock`);
   const board = createBoardClient({
     api: config.jamApi,
@@ -69,7 +81,7 @@ const main = async () => {
     allowedDocs: config.jamDocs,
     codeRoots: config.codeRoots,
   });
-  const server = await startServer(config, actions, startedAt);
+  const server = await startServer(config, actions, startedAt, db);
   await bridge.start();
   const stopWatcher = startCodeWatcher(config.codeRoots, () => {
     for (const docId of bridge.docs()) {

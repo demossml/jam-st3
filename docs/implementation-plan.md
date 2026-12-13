@@ -558,3 +558,11 @@ The board is pilot-ready when:
 - live e2e passes on the real local stack.
 
 Until then it remains a working prototype.
+
+---
+
+## 14. Execution log
+
+- 2026-12-13 - Focus SQLite persistence, bridge recovery, pilot scripts, runbook, live e2e.
+- 2026-12-13 - `scripts/pilot/e2e.mjs` passed with Focus surviving MCP restart.
+- 2026-12-13 - skill tests 201 passed / board 196 passed.

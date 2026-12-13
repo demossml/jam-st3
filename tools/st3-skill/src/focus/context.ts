@@ -12,7 +12,7 @@ export type ICodeContext = {
 const looksTest = (path: string) => /(^|\/)(tests?|__tests__)\//.test(path) || /\.(test|spec)\.[tj]sx?$/.test(path);
 const looksContract = (path: string) =>
   /(^|\/)(protocol|types|contracts|schema)(\/|\.)/i.test(path) ||
-  /\.d\.ts$/.test(path);
+  path.endsWith(".d.ts");
 
 export const collectCodeContext = (objects: IObject[]): ICodeContext => {
   const codeRefs = [

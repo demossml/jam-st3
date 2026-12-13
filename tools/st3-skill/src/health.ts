@@ -5,12 +5,14 @@ export type IHealthPayload = {
   service: string;
   uptimeMs: number;
   checks: Record<string, boolean>;
+  details?: Record<string, unknown>;
 };
 
 export const healthPayload = (input: {
   startedAt: number;
   now: number;
   checks?: Record<string, boolean>;
+  details?: Record<string, unknown>;
 }): IHealthPayload => {
   const checks = input.checks ?? {};
   return {
@@ -18,6 +20,7 @@ export const healthPayload = (input: {
     service: "st3-bridge",
     uptimeMs: Math.max(0, input.now - input.startedAt),
     checks,
+    details: input.details,
   };
 };
 

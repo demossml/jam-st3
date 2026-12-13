@@ -1,3 +1,4 @@
+/* oxlint-disable complexity */
 import type { IBoardSnapshot } from "../protocol/types";
 import { createScopeStore } from "./scope";
 import { expandScope } from "./graph";
@@ -5,7 +6,11 @@ import { collectCodeContext } from "./context";
 import { applyScopedPatch, type IScopedPatch } from "./patch";
 import { scopeSnapshot, validateScope } from "./validate";
 
-const store = createScopeStore();
+let store = createScopeStore();
+
+export const setFocusStore = (next: typeof store) => {
+  store = next;
+};
 
 export const focusApi = {
   create(docId: string, objectIds: string[], edgeIds: string[], depth: number) {

@@ -1,3 +1,4 @@
+/* oxlint-disable complexity */
 type IEdge = { id: string; from: { objectId: string }; to: { objectId: string } };
 
 export const expandScope = (

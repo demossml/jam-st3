@@ -60,6 +60,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   proposal_id TEXT NOT NULL,
   status TEXT NOT NULL,
   current_block_id TEXT,
+  last_prompt_block TEXT,
+  error TEXT,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -120,6 +122,23 @@ CREATE TABLE IF NOT EXISTS analysis_findings (
   code_refs_json TEXT NOT NULL,
   status TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS focus_sessions (
+  focus_id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  doc_id TEXT NOT NULL,
+  depth INTEGER NOT NULL,
+  created_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS focus_objects (
+  focus_id TEXT NOT NULL,
+  object_id TEXT NOT NULL,
+  PRIMARY KEY (focus_id, object_id)
+);
+CREATE TABLE IF NOT EXISTS focus_edges (
+  focus_id TEXT NOT NULL,
+  edge_id TEXT NOT NULL,
+  PRIMARY KEY (focus_id, edge_id)
+);
 CREATE TABLE IF NOT EXISTS tool_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   doc_id TEXT,
@@ -136,6 +155,7 @@ export const openDb = (path: string) => {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new DatabaseSync(path);
   try { db.exec("ALTER TABLE jobs ADD COLUMN last_prompt_block TEXT"); } catch {}
+  try { db.exec("ALTER TABLE jobs ADD COLUMN error TEXT"); } catch {}
 
   db.exec("PRAGMA busy_timeout = 5000");
   db.exec("PRAGMA journal_mode = WAL");

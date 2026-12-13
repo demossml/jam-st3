@@ -1,7 +1,7 @@
 export type IBudgetItem = { id: string; text: string; priority: number };
 
 export const applyBudget = (items: IBudgetItem[], maxChars: number) => {
-  const sorted = [...items].sort((a, b) => b.priority - a.priority);
+  const sorted = [...items].toSorted((a, b) => b.priority - a.priority);
   const kept: IBudgetItem[] = [];
   let used = 0;
   for (const item of sorted) {

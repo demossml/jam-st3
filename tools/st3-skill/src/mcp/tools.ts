@@ -1238,6 +1238,12 @@ const jobProgressTool: IHandler = async (context, args) => {
   }
   const job = context.db.prepare("SELECT * FROM jobs WHERE id=?").get(jobId) as {doc_id:string;status:string}|undefined;
   if (!job) throw new Error("job not found");
+  if (job.doc_id !== docId) throw new Error("job belongs to another doc");
+  const block = context.db.prepare("SELECT status FROM job_blocks WHERE job_id=? AND object_id=?").get(jobId, objectId) as {status:string}|undefined;
+  const target = status === "running" ? "running" : status === "implemented" ? "done" : "failed";
+  if (block?.status === target && (target === "done" || target === "failed")) {
+    return { jobId, objectId, status, reused: true };
+  }
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, current => {
     const next = structuredClone(current ?? emptySnapshot());
@@ -1408,7 +1414,7 @@ const focusCreateTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
   const docId = docIdOf(args);
   const objectIds = parseStringArray(args.objectIds, "objectIds", 200);
-  const edgeIds = Array.isArray(args.edgeIds)
+  const edgeIds = Array.isArray(args.edgeIds) && args.edgeIds.length > 0
     ? parseStringArray(args.edgeIds, "edgeIds", 500)
     : [];
   const depth = typeof args.depth === "number" ? args.depth : 1;
@@ -1657,6 +1663,7 @@ const HANDLERS: Record<string, IHandler> = {
   board_code_resolve: codeResolveTool,
   analysis_cancel: analysisCancelTool,
   analysis_diff: analysisDiffTool,
+ analysis_apply_refs: analysisApplyRefsTool,
   analysis_apply: analysisApplyTool,
   analysis_findings: analysisFindingsTool,
   analysis_start: analysisStartTool,
