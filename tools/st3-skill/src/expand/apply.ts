@@ -1,3 +1,4 @@
+/* oxlint-disable complexity, max-lines-per-function */
 /* oxlint-disable max-lines-per-function */
 import { createHash } from "node:crypto";
 import type { IBoardSnapshot, IExpansionRef } from "../protocol/types";
@@ -116,6 +117,43 @@ export const expansionChildren = (
 const draftColor = "#8b5cf6";
 const draftObjectColor = "shape-gray-tint";
 
+
+const overlaps = (
+  a: { x: number; y: number; width: number; height: number },
+  b: { x: number; y: number; width: number; height: number },
+) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
+
+export const findExpansionAnchor = (
+  snapshot: IBoardSnapshot,
+  parentId: string,
+): { x: number; y: number } => {
+  const parentPos = snapshot.positions[parentId] ?? { x: 0, y: 0 };
+  const parentSize = snapshot.doc.sizes[parentId] ?? { width: 200, height: 80 };
+  const boxes = Object.keys(snapshot.doc.objects)
+    .filter(id => id !== parentId && !snapshot.doc.objects[id]?.hidden)
+    .map(id => {
+      const pos = snapshot.positions[id];
+      const size = snapshot.doc.sizes[id];
+      return pos && size ? { x: pos.x, y: pos.y, width: size.width, height: size.height } : null;
+    })
+    .filter((box): box is { x: number; y: number; width: number; height: number } => Boolean(box));
+  const startY = parentPos.y + parentSize.height + 120;
+  for (let row = 0; row < 8; row += 1) {
+    for (let col = 0; col < 8; col += 1) {
+      const candidate = {
+        x: parentPos.x + col * 220,
+        y: startY + row * 90,
+        width: 180,
+        height: 64,
+      };
+      if (!boxes.some(box => overlaps(candidate, box))) {
+        return { x: candidate.x, y: candidate.y };
+      }
+    }
+  }
+  return { x: parentPos.x, y: startY };
+};
+
 export const startDraftExpansion = (
   snapshot: IBoardSnapshot,
   parentId: string,
@@ -129,13 +167,11 @@ export const startDraftExpansion = (
     return { snapshot, expansion: parent.expansion };
   }
   const next = structuredClone(snapshot);
-  const base = next.positions[parentId] ?? { x: 0, y: 0 };
-  const size = next.doc.sizes[parentId] ?? { width: 200, height: 80 };
   const expansionIdValue = createHash("sha1")
     .update(`${parentId}|${mode}|${Date.now()}`)
     .digest("hex")
     .slice(0, 16);
-  const anchor = { x: base.x, y: base.y + size.height + 120 };
+  const anchor = findExpansionAnchor(next, parentId);
   const placeholderId = `${parentId}/draft-${expansionIdValue.slice(0, 6)}`;
   const connectorId = `exp-${expansionIdValue}-${parentId}-${placeholderId}`;
   next.doc.objects[placeholderId] = {
@@ -306,6 +342,10 @@ export const setExpansionCollapsedV2 = (
     const child = next.doc.objects[childId];
     if (!child) continue;
     next.doc.objects[childId] = { ...child, hidden: collapsed || undefined };
+  }
+  for (const connectorId of expansion.connectorIds ?? []) {
+    const connector = next.doc.connectors.find(item => item.id === connectorId);
+    if (connector) connector.hidden = collapsed || undefined;
   }
   return next;
 };

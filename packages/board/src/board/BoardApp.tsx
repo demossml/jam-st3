@@ -6200,14 +6200,14 @@ function BoardSurface({
                 <path d="M5 0 L10 5 L5 10 L0 5 Z" fill="context-stroke" />
               </marker>
             </defs>
-            {state.doc.connectors.map(connector => (
+            {state.doc.connectors.filter(connector => !connector.hidden).map(connector => (
               <BoardConnector
                 key={connector.id}
                 value={connector.id}
                 className="board-edge"
               />
             ))}
-            {state.doc.connectors.map(connector => (
+            {state.doc.connectors.filter(connector => !connector.hidden).map(connector => (
               <path
                 key={`hit-${connector.id}`}
                 className="board-edge-hit"
@@ -6263,7 +6263,7 @@ function BoardSurface({
             height={3000}
             aria-hidden="true"
           >
-            {state.doc.connectors.map(connector => {
+            {state.doc.connectors.filter(connector => !connector.hidden).map(connector => {
               const style = connectorStyle(connector);
               return (
                 <path
@@ -6354,7 +6354,7 @@ function BoardSurface({
             }
           />
           <ConnectDropMenu state={state} api={api} />
-          {state.doc.connectors.map(connector => {
+          {state.doc.connectors.filter(connector => !connector.hidden).map(connector => {
             if (!connector.label || labelEdit?.id === connector.id) return null;
             const mid = api.connectorLabelPoint(
               state,

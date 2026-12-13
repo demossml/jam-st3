@@ -57,6 +57,7 @@ export type IBoardConnector = {
   start?: IBoardCap;
   end?: IBoardCap;
   dash?: "solid" | "dashed";
+  hidden?: boolean;
   color?: string;
   label?: string;
   provenance?: IProvenance;

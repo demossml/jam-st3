@@ -1,3 +1,4 @@
+/* oxlint-disable complexity, max-lines-per-function */
 import type { IBoardSnapshot } from "../protocol/types";
 
 export type IHierarchyIssue = {
@@ -44,6 +45,27 @@ export const expansionIssues = (
     }
     if (expansion.status === "stale") {
       issues.push(issue("H104", "warning", "Expansion is stale", [id]));
+    }
+    if (expansion.status === "draft" && !expansion.anchor) {
+      issues.push(issue("H109", "error", "Draft expansion has no anchor", [id]));
+    }
+    if (expansion.anchor) {
+      const anchor = { x: expansion.anchor.x, y: expansion.anchor.y, width: 200, height: 64 };
+      for (const otherId of Object.keys(objects)) {
+        if (otherId === id || expansion.childIds.includes(otherId)) continue;
+        const pos = snapshot.positions[otherId];
+        const size = snapshot.doc.sizes[otherId];
+        if (!pos || !size || objects[otherId]?.hidden) continue;
+        const overlap =
+          anchor.x < pos.x + size.width &&
+          anchor.x + anchor.width > pos.x &&
+          anchor.y < pos.y + size.height &&
+          anchor.y + anchor.height > pos.y;
+        if (overlap) {
+          issues.push(issue("H110", "warning", "Draft anchor overlaps a block", [id, otherId]));
+          break;
+        }
+      }
     }
     for (const childId of expansion.childIds) {
       const child = objects[childId];

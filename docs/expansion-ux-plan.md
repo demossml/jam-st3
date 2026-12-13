@@ -353,7 +353,7 @@ Acceptance:
 - [x] Complete creates stable parent-child connectors and stores `connectorIds`.
 - [ ] Store their ids in `expansion.connectorIds`.
 - [ ] Do not persist the temporary draft overlay as a normal connector.
-- [ ] On collapse/expand, hide/show expansion-owned connectors with the children.
+- [x] Collapse hides expansion-owned connectors; expand restores them.
 - [ ] On refresh, update connectors only for added/removed/changed children.
 
 Implementation location: `tools/st3-skill/src/expand/apply.ts`.
@@ -549,7 +549,7 @@ Acceptance:
 - [x] Russian labels and hover titles exist.
 - [x] Terminator guard exists.
 - [~] Only logical and code modes exist.
-- [ ] Add data and custom modes.
+- [~] Data/custom menu and API validation exist; generation is agent-side.
 
 File: `packages/board/src/board/expand-ui.tsx`.
 
@@ -791,8 +791,8 @@ Add H codes in `tools/st3-skill/src/expand/validate.ts` and include in semantics
 - [ ] `H106` depth/child limit;
 - [ ] `H107` draft child without expansion;
 - [ ] `H108` parent status/child status mismatch;
-- [ ] `H109` missing anchor for draft;
-- [ ] `H110` branch anchor overlaps a block.
+- [x] `H109` missing anchor for draft;
+- [x] `H110` branch anchor overlaps a block.
 
 Acceptance:
 
@@ -907,3 +907,4 @@ YYYY-MM-DD — item — commit
 - 2026-12-13 — plan created — 9b917b4
 - 2026-12-13 — logical review and corrections — 032f1ab
 - 2026-12-13 — draft lifecycle, placeholder branch, connector finalization, UI status attrs — e49f489
+- 2026-12-13 — free-space anchor, data/custom modes, collapse connectors, changed diff, H109/H110 — pending commit

@@ -127,6 +127,7 @@ export const zConnector = z.object({
   }),
   join: zConnectorJoin.optional(),
   dash: z.enum(["solid", "dashed"]).optional(),
+  hidden: z.boolean().optional(),
   color: z.string().max(80).optional(),
   start: zConnectorCap.optional(),
   end: zConnectorCap.optional(),

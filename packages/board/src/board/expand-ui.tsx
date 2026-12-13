@@ -245,7 +245,11 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
     return () => window.removeEventListener("contextmenu", handler);
   }, []);
   const current = menu;
-  const run = async (level: number) => {
+  const run = async (
+    level: number,
+    mode: "logical" | "data" | "custom" = "logical",
+    modeInput?: unknown,
+  ) => {
     if (!docId || !current) return;
     const parentId = current.parentId;
     setMenu(null);
@@ -259,7 +263,7 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
       const response = await fetch(`${BRIDGE}/st3/expand`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ docId, parentId, level }),
+        body: JSON.stringify({ docId, parentId, level, mode, modeInput }),
       });
       const data = (await response.json().catch(() => ({}))) as {
         error?: string;

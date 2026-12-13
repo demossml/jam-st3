@@ -428,6 +428,9 @@ export const createActionHandler = (deps: IActionDeps) => {
         const parentId = textField(body, "parentId");
         if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
         const level = Number(body.level ?? 2);
+        const mode = body.mode === "code" || body.mode === "data" || body.mode === "custom" ? body.mode : "logical";
+        if (mode === "data" && body.modeInput == null) throw new ActionError(400, "data mode requires modeInput schema or example");
+        if (mode === "custom" && typeof body.modeInput !== "string") throw new ActionError(400, "custom mode requires a parameter string");
         if (level === 1) {
           let expansionId = "";
           let anchor: { x: number; y: number } | undefined;
@@ -435,7 +438,7 @@ export const createActionHandler = (deps: IActionDeps) => {
           const result = await deps.board.write(docId, current => {
             const base = current ?? emptySnapshot();
             const existing = base.doc.objects[parentId]?.expansion;
-            const draft = startDraftExpansion(base, parentId, existing?.mode ?? "logical", existing?.modeInput);
+            const draft = startDraftExpansion(base, parentId, existing?.mode ?? mode, existing?.modeInput ?? body.modeInput);
             expansionId = draft.expansion.id;
             anchor = draft.expansion.anchor;
             status = draft.expansion.status;
@@ -447,7 +450,7 @@ export const createActionHandler = (deps: IActionDeps) => {
           if (status === "draft") {
             await deps.send(
               docId,
-              `[St3 expand] Разложи блок ${parentId} на логические подблоки. Расширение ${expansionId} уже создано, не создавай новое. Вызови board_expand_block {docId, parentId:"${parentId}", level:1, children}. Работай только с этим блоком.`,
+              `[St3 expand] Разложи блок ${parentId} (mode: ${mode}). Расширение ${expansionId} уже создано, не создавай новое. Параметр: ${JSON.stringify(body.modeInput ?? null)}. Вызови board_expand_block {docId, parentId:"${parentId}", level:1, children}. Работай только с этим блоком.`,
               "steer",
             );
           }
@@ -477,12 +480,22 @@ export const createActionHandler = (deps: IActionDeps) => {
         const indexed = refs.map(ref => indexFile(safeCodePath(deps.codeRoots!, ref)));
         const codeHash = createHash("sha256").update(indexed.map(item => item.hash).join("|")).digest("hex");
         const symbols = indexed.flatMap(item => item.symbols.filter(symbol => symbol.kind !== "class"));
-        const nextIds = symbols.slice(0, 64).map(symbol => `${parentId}/c-${createHash("sha1").update(symbol.id).digest("hex").slice(0, 8)}`);
+        const expected = new Map(
+          symbols.slice(0, 64).map(symbol => [
+            `${parentId}/c-${createHash("sha1").update(symbol.id).digest("hex").slice(0, 8)}`,
+            `${symbol.name}()`,
+          ]),
+        );
+        const nextIds = [...expected.keys()];
         const currentIds = parent.expansion?.childIds ?? [];
         const added = nextIds.filter(id => !currentIds.includes(id));
         const removed = currentIds.filter(id => !nextIds.includes(id));
-        const stale = Boolean(parent.expansion && parent.expansion.codeHash !== codeHash);
-        json(response, 200, { ok: true, stale, added, removed, codeHash, children: nextIds });
+        const changed = currentIds.filter(id => {
+          const object = snapshot.doc.objects[id];
+          return Boolean(object && expected.has(id) && object.text !== expected.get(id));
+        });
+        const stale = Boolean(parent.expansion && parent.expansion.codeHash !== codeHash) || changed.length > 0;
+        json(response, 200, { ok: true, stale, added, removed, changed, codeHash, children: nextIds });
       } else if (url.pathname === "/st3/code-map") {
         const docId = textField(body, "docId");
         const parentId = textField(body, "parentId");

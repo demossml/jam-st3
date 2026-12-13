@@ -111,6 +111,7 @@ export type Connector = {
   to: { objectId: string; side: ConnectorSide };
   join?: ConnectorJoin;
   dash?: "solid" | "dashed";
+  hidden?: boolean;
   color?: ConnectorColor;
   start?: ConnectorCap;
   end?: ConnectorCap;
