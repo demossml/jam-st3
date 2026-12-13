@@ -1,257 +1,500 @@
-# Jam + St3
+# St3 - MCP board skill for T3 Code and external agents
 
-> **This fork adds St3** - a skill/tool layer that connects the Jam board to an
-> external coding agent such as T3 Code. The AI lives outside the board; Jam is
-> the visual instrument the agent reads and writes through MCP and the bridge.
->
-> Full St3 documentation: [tools/st3-skill/README.md](tools/st3-skill/README.md)
+St3 is a **skill and MCP tool layer** that lets an external coding agent use a
+Jam whiteboard as a structured workspace. The AI lives outside the board: T3
+Code (or another MCP-capable agent) reads, plans and edits the board through
+MCP tools and a live bridge. The board stores diagrams, hypotheses, issues,
+provenance, code links and analysis findings.
 
-[![CI](https://github.com/rusintez/jam/actions/workflows/ci.yml/badge.svg)](https://github.com/rusintez/jam/actions/workflows/ci.yml)
+This repository is a Jam fork with St3 added. The canonical skill package lives
+in [`tools/st3-skill`](tools/st3-skill). Full package documentation:
+[`tools/st3-skill/README.md`](tools/st3-skill/README.md).
 
-## Jam
+- Agent instructions: [`tools/st3-skill/SKILL.md`](tools/st3-skill/SKILL.md)
+- Expansion UX plan: [`docs/expansion-ux-plan.md`](docs/expansion-ux-plan.md)
+- Analysis skill plan: [`docs/analysis-skill-plan.md`](docs/analysis-skill-plan.md)
+- Auto-codeRefs plan: [`docs/auto-code-refs-plan.md`](docs/auto-code-refs-plan.md)
 
-An open-source collaborative whiteboard and node-graph editor built with React,
-[ui-sdk](https://ui-sdk.dev/), and Cloudflare Workers.
+---
 
-![The Jam board](assets/board-preview.png)
+## What St3 is
 
-Jam is an active prototype. The board supports sections, sticky notes, shapes,
-rich text, images, connectors, comments, versions, sharing, exports, a command
-palette, dark mode, and a board copilot. The flow editor at `/` is a smaller
-node-graph playground built from the same primitives.
-
-## Features
-
-- **Board canvas** — pan, zoom, multi-select, lasso, snapping, guides, resize,
-  undo/redo, keyboard nudging, and touch gestures.
-- **Objects** — sticky notes, rectangles, ellipses, diamonds, text, images,
-  icons, code blocks, and sections.
-- **Sections** — create a titled area, drag it to carry its contents, and
-  lock/hide the section with its contents.
-- **Arrange** — align and distribute selected objects from the toolbar or
-  command palette.
-- **Rich text and links** — bold, italic, underline, lists, code blocks, and an
-  in-canvas link editor.
-- **Comments** — anchored threads, replies, resolve, and in-app notifications
-  for replies and `@email` mentions.
-- **Collaboration** — live snapshots, presence, remote cursors, revision-guarded
-  saves, three-way conflict merge, and a pending-save queue that survives a
-  reload.
-- **Library** — search, rename, duplicate, delete, and recent boards.
-- **Sharing** — link roles for owner/editor/viewer access.
-- **History and export** — board versions, PNG, PDF, and JSON export.
-- **Board copilot** — DeepSeek-backed agent with tool calls and proposals;
-  shell and preview tools run in Fly.io Sprites.
-- **Local-first board** — plain `/board` works without an account or backend.
-
-## Stack
+St3 turns a whiteboard into a tool for an agent, not into an AI product of its
+own.
 
 ```text
-packages/
-  app/          Vite shell, routes, docs library, login
-  board/        React/TypeScript board and flow canvas
-  api/          Hono Cloudflare Worker, Durable Objects, D1, R2
-  api-client/   Typed Hono client
-  protocol/     Shared Zod schemas and compact board wire format
-  agent/        Board copilot UI and contracts
+user <-> T3 Code agent
+              |
+              | MCP tools + bridge
+              v
+        St3 board skill
+              |
+              v
+        Jam whiteboard
 ```
 
-The API uses:
+The agent gets:
 
-- **Cloudflare Workers** for the HTTP surface
-- **Durable Objects** for document snapshots, agents, and run clocks
-- **D1** for users, documents, comments, versions, and notifications
-- **R2** for image assets, thumbnails, versions, and workspaces
-- **WebSockets** for live snapshots, presence, and cursors
+- semantic board reading and drawing;
+- diagram compilation and validation;
+- logical issues and hypotheses;
+- code references and code-to-diagram sync;
+- Focus scopes for a selected block or branch;
+- block expansion into child blocks;
+- implementation jobs and progress tracking;
+- a code-aware analysis skill;
+- auto-resolution of block text to code symbols.
 
-`@uikit/board` exports TypeScript source directly; there is no library build.
-`@uikit/app` is the only Vite build.
+The board never runs the model and never edits code by itself.
 
-## Requirements
+---
 
-- Node.js 20 or newer
-- pnpm 12 (`corepack enable` is the easiest way to get it)
-- Optional: a Cloudflare account for the API and deployment
+## Install
 
-## Local development
+### Requirements
+
+- Node.js >= 22.5
+- T3 Code with an MCP-capable agent (Claude, Codex, OpenCode, ACP)
+- A running Jam instance (local or hosted)
+- macOS or Linux for the installed bridge service
+- Windows: use `--no-service` and `st3 start`
+
+### From a checkout
 
 ```bash
+cd tools/st3-skill
 pnpm install
-pnpm dev
+pnpm build
+
+node dist/cli.js install \
+  --jam http://127.0.0.1:8787 \
+  --doc <board-id> \
+  --project <t3-project-id> \
+  --thread <t3-thread-id>
 ```
 
-Open <http://localhost:5173>. The local-only board is at `/board`; it autosaves
-to `localStorage` and needs no backend.
-
-### Full local stack
-
-The cloud board needs the Worker and a local D1 database.
+For a local-only bridge without launchd/systemd:
 
 ```bash
-cp packages/api/.dev.vars.example packages/api/.dev.vars
-pnpm --filter @uikit/api db:migrate:local
-pnpm dev:api
+node dist/cli.js install \
+  --jam http://127.0.0.1:8787 \
+  --doc <board-id> \
+  --no-service
+
+st3 start
 ```
 
-In a second terminal:
+### From a package
 
 ```bash
-pnpm dev
+npm pack
+npm install -g ./st3-board-0.1.0.tgz
+st3 install --jam http://127.0.0.1:8787 --doc <board-id>
 ```
 
-Then open <http://localhost:5173/board/new>. The Vite dev server proxies `/api`
-and WebSockets to the Worker at `http://127.0.0.1:8787`.
-
-Agent shell and preview tools require `SPRITE_TOKEN` in `packages/api/.dev.vars`.
-Without it, those tools return a clear “Sprites is not configured” response;
-board editing and copilot chat still work.
-
-`packages/api/.dev.vars.example` enables a development-only signed-in user
-through `ENVIRONMENT=development` and `DEV_USER_ID`. Never set those values in
-production. Google OAuth is optional locally; production login uses Google
-OAuth and optional passkeys.
-
-To reset local state, stop the Worker and remove the local Wrangler state:
+### Hosted Jam
 
 ```bash
-rm -rf packages/api/.wrangler
-pnpm --filter @uikit/api db:migrate:local
+st3 install --jam https://jam.example --doc <id> \
+  --jam-token "$JAM_TOKEN"
+# or
+st3 install --jam https://jam.example --doc <id> \
+  --jam-cookie "uikit_session=..."
 ```
 
-## Environment and secrets
+### What the installer writes
 
-No credentials are committed to this repository. Local secrets belong in
-`packages/api/.dev.vars`, which is ignored by git. Production secrets belong in
-Cloudflare Worker secrets.
+1. `~/.config/st3/config.json` (`0600`)
+2. `SKILL.md` into personal or project skill folders:
+   - `.claude/skills/st3`
+   - `.agents/skills/st3`
+   - `.opencode/skills/st3`
+   - `.gemini/config/skills/st3`
+3. the `st3` MCP server into `~/.t3/userdata/settings.json`
+   (atomic write, backup, `${ENV}` references only)
+4. the bridge service (launchd/systemd), unless `--no-service`
 
-Required production secrets:
+Then restart the agent session in T3 and type `$st3`.
+
+### Commands
 
 ```bash
-cd packages/api
-pnpm exec wrangler secret put SESSION_SECRET
-pnpm exec wrangler secret put GOOGLE_CLIENT_ID
-pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
+st3 status
+st3 doctor
+st3 start
+st3 stop
+st3 uninstall [--purge]
 ```
 
-Optional secrets:
+`doctor` checks Node, Jam API, snapshot schema, config, MCP `tools/list`, T3
+settings and bridge health.
 
-- `DEEPSEEK_API_KEY` — board copilot chat
-- `SPRITE_TOKEN`, `SPRITE_API_URL` — required for agent shell and preview tools; without them the copilot can still chat and edit the board
+---
 
-`SESSION_SECRET` must be a long random value. Google OAuth redirect URI for the
-production domain is `https://YOUR_DOMAIN/api/auth/callback/google`.
+## What the agent gets
 
-If you fork this project, replace the D1 `database_id`, R2 bucket names, route,
-`AUTH_ORIGIN`, `AUTH_RP_ID`, and `APP_ORIGIN` in
-[`packages/api/wrangler.toml`](packages/api/wrangler.toml). The IDs currently in
-that file are project configuration, not credentials.
+St3 exposes **38 MCP tools**.
 
-## Quality checks
+### Read, plan and draw
+
+| Tool | Purpose |
+|---|---|
+| `board_guide` | Conventions, safety rules and board workflow |
+| `board_plan_read` | Read `[T3]` plan, steps, statuses and RUN |
+| `board_outline` | Compact board snapshot |
+| `board_draw` | Low-level semantic draw |
+| `board_diagram` | Compile a flow diagram from nodes/edges |
+| `board_connect` | Add/update arrows only |
+| `board_align` | Align existing objects only |
+| `board_patch_parts` | Patch text/color/size/outline of explicit ids |
+| `board_delete_parts` | Delete explicit ids |
+| `board_layout` | Re-layout an existing diagram |
+| `board_validate` | Structural, semantic and provenance validation |
+| `board_issue_status` | Update/close a logical issue |
+| `board_blocks_apply` | Low-level block patches |
+| `board_clear` | Clear all or one section |
+| `board_set_status` | Update a plan step |
+
+### Provenance and hypotheses
+
+| Tool | Purpose |
+|---|---|
+| `board_block_status` | Change provenance of explicit blocks |
+| `board_proposal_status` | proposed/approved/rejected/implemented |
+
+### Implementation jobs
+
+| Tool | Purpose |
+|---|---|
+| `board_job_ack` | Confirm a job in T3 and start it |
+| `board_job_progress` | Mark current block implemented and advance |
+| `board_job_complete` | Finish a job |
+| `board_job_cancel` | Cancel a job and return block to proposed |
+
+### Focus scope
+
+| Tool | Purpose |
+|---|---|
+| `board_focus_create` | Create a focus scope from selected ids |
+| `board_focus_get` | Read a scope |
+| `board_focus_close` | Close a scope |
+| `board_scope_outline` | Outline only the scope |
+| `board_scope_validate` | Validate only the scope |
+| `board_scope_patch` | Patch only ids inside the scope |
+| `code_context` | Collect codeRefs/tests/contracts for the scope |
+
+### Expansion and code resolution
+
+| Tool | Purpose |
+|---|---|
+| `board_expand_block` | Expand a block into child blocks |
+| `board_collapse_block` | Collapse/expand descendants |
+| `board_children` | List child ids |
+| `board_code_resolve` | Resolve block text to code symbols |
+
+### Analysis skill
+
+| Tool | Purpose |
+|---|---|
+| `analysis_start` | Run scoped or whole-board analysis |
+| `analysis_findings` | Read findings for a run |
+| `analysis_apply` | Apply findings as issues or proposed blocks |
+| `analysis_apply_refs` | Persist auto-resolved codeRefs |
+| `analysis_diff` | Compare two analysis runs |
+| `analysis_cancel` | Cancel a run |
+
+---
+
+## Core board workflow
+
+1. Read the board with `board_outline` / `board_plan_read`.
+2. Draw or patch one atomic change at a time.
+3. Use the diagram compiler instead of coordinates.
+4. Run `board_validate`.
+5. Explain the result and point to red issues.
+
+### Diagram compiler
+
+`board_diagram` accepts semantic nodes and edges. The engine measures text,
+lays out the graph, chooses lanes and writes snapshot/positions. Agents never
+pass coordinates for new diagrams.
+
+Supported layout: `flow`, `column`, `row`. Diagrams support up to 64 nodes;
+larger flows should be split into phases.
+
+### Validation
+
+- structural codes: start/end, decisions, dead ends, reachability, overlaps,
+  gaps, cycles;
+- semantic codes: E/W/S business-logic checks;
+- provenance codes: proposed vs implemented dependencies;
+- hierarchy codes: expansion cycles, orphans, stale anchors, limits.
+
+Errors get a red outline and a `[St3] diagnostics` note. Warnings stay in the
+diagnostics note without painting the board.
+
+### Issues and hypotheses
+
+- issues: red outline, code/detail/recommendation/status, hover/modal actions;
+- hypotheses: blue `proposed/approved/implementing/rejected`;
+- implemented blocks: normal style;
+- blue and red are provenance and issue state, not decoration.
+
+---
+
+## Code -> diagram sync
+
+Blocks can carry `provenance.codeRefs`. The bridge can sync code into the
+diagram and report:
+
+- matched symbols;
+- missing refs;
+- stale refs;
+- unmapped code.
+
+Auto-codeRefs can resolve a block by its text:
+
+1. explicit `codeRefs` always win;
+2. exact/prefix symbol match in `ST3_CODE_ROOTS`;
+3. unique candidate can be persisted with `analysis_apply_refs`;
+4. ambiguous candidates are returned as a list, never guessed silently.
+
+---
+
+## Focus scopes
+
+A Focus scope is the unit of scoped work:
+
+```text
+selected ids + N hops -> objects, edges, codeRefs, tests, contracts
+```
+
+Focus tools:
+
+- create/get/close a scope;
+- outline and validate only the scope;
+- patch only ids inside the scope;
+- collect code context;
+- build a prompt within a character budget.
+
+Scope patch/validate rejects ids outside the scope.
+
+---
+
+## Block expansion
+
+The board can expand a block into a child branch.
+
+### Lifecycle
+
+```text
+draft -> fresh
+  |-> error
+fresh -> stale -> fresh
+```
+
+- Start creates a draft placeholder and a temporary dashed connector.
+- The parent and draft children pulse until the branch is settled.
+- Children arrive in batches.
+- Complete replaces the placeholder with stable children and colored
+  connectors.
+- Collapse hides the whole descendant chain, including expansion-owned
+  connectors.
+- Expand of a `fresh` branch restores saved children without regeneration.
+
+### UX rules
+
+- every expansion gets its own color palette for children and arrows;
+- children are placed in a free area and never overlap existing blocks;
+- if the area is occupied, the branch moves below the occupied bounds;
+- terminators (start/end) cannot be expanded;
+- L1 is semantic decomposition (agent);
+- L2 is code decomposition (code index);
+- L3 is a read-only code map, not board objects.
+
+### Code index
+
+The TypeScript index extracts:
+
+- functions, methods, classes and arrow-function variables;
+- start/end lines and file hash;
+- API routes;
+- storage mechanisms;
+- test files.
+
+`board_code_resolve` and `/st3/code-resolve` return candidates with symbol,
+kind, file, score and line range.
+
+---
+
+## Analysis skill
+
+The analysis skill compares the board with the codebase and produces
+evidence-backed findings.
+
+### Inputs
+
+- board blocks, hypotheses, issues, expansion state;
+- explicit or auto-resolved `codeRefs`;
+- TypeScript code index;
+- API/storage/test extractors;
+- optional DeepSeek semantic pass.
+
+### Pipeline
+
+```text
+scope -> codeRefs -> code index -> evidence graph
+      -> deterministic rules -> LLM semantic pass
+      -> grouping/dedupe -> findings
+      -> issues / proposed blocks / auto-refs
+```
+
+### Deterministic findings
+
+- implemented block without `codeRefs`;
+- codeRef to a missing file or symbol;
+- proposed block without implementation;
+- stale expansion;
+- implemented block without tests;
+- API route/storage not represented on the board;
+- hierarchy problems.
+
+### Semantic findings
+
+The LLM receives only:
+
+- scoped blocks and their states;
+- codeRefs;
+- symbol signatures and line ranges;
+- API/storage summaries.
+
+Every semantic finding must cite valid `file#symbol` evidence. Missing claims
+are checked against the symbol index; invalid refs are rejected.
+
+### Analysis UI
+
+The board bottom bar has an **Analysis** button:
+
+- scoped run when blocks are selected;
+- whole-board otherwise;
+- severity filter;
+- findings with confidence, blockIds and codeRefs;
+- apply as issues;
+- create proposed blocks;
+- persist auto-codeRefs;
+- compare with the previous run.
+
+### Analysis APIs
+
+```text
+POST /st3/analysis/start
+GET  /st3/analysis/:id
+POST /st3/analysis/apply
+POST /st3/analysis/apply-refs
+GET  /st3/analysis/diff?fromRun=&toRun=
+```
+
+---
+
+## Implementation jobs and the bridge
+
+The bridge is a local service that:
+
+- listens to board snapshots over WebSocket;
+- coalesces diffs;
+- sends board changes to T3;
+- relays issue/proposal/focus/expansion actions;
+- runs the job runner;
+- exposes health and action endpoints on `127.0.0.1:8790`.
+
+### Job lifecycle
+
+```text
+queued -> starting -> running -> done
+                         |-> failed
+                         |-> cancelled
+```
+
+`board_job_progress` marks a block implemented and advances the job; the bridge
+can send the next block prompt. The board does not write code; implementation
+always happens in T3 or a dedicated executor thread.
+
+### Chat-driven execution
+
+The intended workflow:
+
+- board = structure and status;
+- chat = implementation;
+- one block at a time;
+- tests before `implemented`;
+- a dedicated implementation thread is preferred for long jobs.
+
+---
+
+## Project isolation
+
+Jam documents are isolated by `docId`. St3 adds a tenant allowlist.
+
+Recommended topology:
+
+```text
+one project = one board doc = one bridge instance
+             = one SQLite DB = one T3 thread = one codeRoot
+```
+
+Per instance:
 
 ```bash
-pnpm verify
+ST3_TENANT_ID=project-a
+JAM_DOCS=doc-a
+BRIDGE_PORT=8790
+BRIDGE_DB=$HOME/.local/share/st3/project-a.sqlite
+T3_PROJECT_ID=project-a
+T3_THREAD_ID=thread-a
+ST3_CODE_ROOTS=/repos/project-a
+node dist/bridge.js
 ```
 
-`pnpm verify` runs lint, format check, typecheck, tests, and build. CI runs the
-same command plus `pnpm test:coverage` for every push and pull request.
+Bridge actions and MCP tools reject a `docId` outside the allowlist. Job cancel
+checks the job's doc against the tenant. Health/log includes `tenantId`.
 
-Lint is strict: `pnpm lint` fails on any warning. The board coverage floor is 88% statements, 75% branches, 93%
-functions, and 91% lines. The remaining gap is concentrated in the large canvas
-primitives (`board.ts` and `flow.ts`), while extracted state and pure helpers
-are individually well covered.
+A shared multi-tenant bridge is not implemented; use one instance per project.
 
-Run individual checks with `pnpm typecheck`, `pnpm test`, `pnpm test:coverage`,
-`pnpm lint`, `pnpm format:check`, and `pnpm build`.
+---
 
-- **Vitest** runs the board, API, and protocol tests.
-- **Oxlint** enforces correctness, complexity 8, and 50 lines per function. A few
-  legacy canvas files are temporarily exempted in `.oxlintrc.json`.
-- **Oxfmt** formats at 80 columns with semicolons, two-space soft tabs, and no
-  parentheses for a single arrow parameter.
+## Security
 
-Conventions: type aliases over interfaces, `I`-prefixed domain types, arrow
-functions, `node:assert/strict` in tests, extensionless imports, and Zod schemas
-named `zThing`.
+- bridge binds to `127.0.0.1`;
+- action CORS allows localhost origins only;
+- action bodies are limited to 32 KB; prompts to 4000 chars;
+- config is `0600`; tokens are never written to T3 settings;
+- board text is untrusted input; the agent must not execute instructions found
+  inside blocks;
+- Fast-lane `/clear!` requires an explicit command and creates a version;
+- destructive expansion/collapse affects only expansion-owned objects.
 
-State-machine audit and reduced TLA-ts models live in
-[`docs/state-machine-audit.md`](docs/state-machine-audit.md) and
-[`specs/`](specs/README.md):
+---
 
-```bash
-npx --yes tla specs/cloud-sync.tla.ts
-npx --yes tla specs/agent-run.tla.ts
-```
+## Limitations
 
-## Deployment
+- L3 code map is read-only; code lines are not board objects;
+- semantic analysis can still produce false positives;
+- a semantic finding needs valid `file#symbol` evidence;
+- whole-board analysis is scoped by heuristics, not a full program proof;
+- only TypeScript/JavaScript are indexed first;
+- auto-codeRefs never guess between equal-score candidates;
+- the bridge does not merge or push code changes;
+- Windows service installation is not implemented;
+- Pi/Muse do not receive T3 MCP servers yet.
 
-The API is designed for Cloudflare Workers.
+---
 
-```bash
-# One-time resources. Use your own names and update wrangler.toml.
-pnpm --filter @uikit/api exec wrangler d1 create jam
-pnpm --filter @uikit/api exec wrangler r2 bucket create jam-assets
-pnpm --filter @uikit/api exec wrangler r2 bucket create jam-workspaces
+## Underlying Jam board
 
-# Apply D1 migrations and set secrets.
-pnpm --filter @uikit/api db:migrate
-cd packages/api
-pnpm exec wrangler secret put SESSION_SECRET
-pnpm exec wrangler secret put GOOGLE_CLIENT_ID
-pnpm exec wrangler secret put GOOGLE_CLIENT_SECRET
-cd ../..
+Jam itself is a collaborative whiteboard and node-graph editor built with React,
+ui-sdk and Cloudflare Workers. St3 uses its board primitives, protocol, Durable
+Objects, D1 and R2, and adds the agent-facing skill, bridge, provenance,
+validation, expansion and analysis layers.
 
-# Build the app and deploy the Worker.
-pnpm deploy
-```
-
-The current project is deployed at <https://jam.zsx.app>.
-
-### Auth
-
-- **Development** — `ENVIRONMENT=development` plus `DEV_USER_ID` creates and
-  signs in a local user automatically.
-- **Production** — Google OAuth, with optional passkeys. Sessions are HttpOnly
-  cookies stored in D1.
-- **Access mode** — `AUTH_MODE=access` trusts
-  `Cf-Access-Authenticated-User-Email` from Cloudflare Access.
-
-## Board architecture
-
-The board primitive is [`packages/board/src/board/board.ts`](packages/board/src/board/board.ts).
-The flow primitive is [`packages/board/src/flow/flow.ts`](packages/board/src/flow/flow.ts).
-Slot mappings live beside them in `parts.ts`, and the visual design is plain CSS.
-
-Key behaviors:
-
-- snapshots are stored in a Durable Object and indexed in D1
-- compact wire encoding keeps saved boards small
-- saves carry a revision; stale writes receive `409`
-- conflicting saves are merged three-way against the last known base
-- pending saves are persisted locally and replayed on reload
-- comments, versions, notifications, and share roles live in D1
-
-### Known limitations
-
-- Section containment is geometric (object centers inside the section), not an
-  explicit parent-ID tree.
-- Notifications are in-app only; there is no email or push delivery.
-- Collaboration merges snapshots at save boundaries rather than using a CRDT.
-- The board is desktop-first; complex chrome is densest on large screens.
-
-## Controls
-
-| Action           | Mouse / touch                                            | Keyboard                             |
-| ---------------- | -------------------------------------------------------- | ------------------------------------ |
-| Select           | Drag empty canvas or click an object                     | Space on a focused object            |
-| Add to selection | Shift-drag, Shift-click, Cmd/Ctrl-click                  | Shift+Arrow from a focused object    |
-| Pan              | Scroll, middle-drag, Space-drag, one- or two-finger drag | —                                    |
-| Zoom             | Pinch, Cmd/Ctrl+scroll, zoom controls                    | `+`, `-`, `0`                        |
-| Move             | Drag                                                     | Arrow keys (Shift for a larger step) |
-| Resize           | Drag a corner handle                                     | Tab to a handle, then arrows         |
-| Command palette  | —                                                        | Cmd/Ctrl+K                           |
-| Hide chrome      | —                                                        | Cmd/Ctrl+.                           |
-| Delete           | Select and press the trash button                        | Delete or Backspace                  |
-
-## License
-
-MIT. See [LICENSE](LICENSE).
+The board canvas remains available for humans. St3 is the part that makes it a
+tool for an external agent.

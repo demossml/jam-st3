@@ -133,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (31)
+### MCP tools (38)
 
 | Tool | Purpose |
 |---|---|
@@ -684,9 +684,67 @@ New service layer: `src/focus/`:
 - `code_context` (codeRefs/tests/contracts);
 - `dispatch`, with unknown actions returning an error.
 
-The service layer is implemented and tested. MCP wrappers for
-`board_focus_*`, `board_scope_*` and `code_context` are the next integration
-step; until they are registered, the module is internal.
+The service layer is implemented and tested. Its MCP wrappers are registered:
+`board_focus_create/get/close`, `board_scope_outline/validate/patch` and
+`code_context`. `board_scope_patch` rejects ids outside the scope.
+
+## Block expansion
+
+Expansion turns a block into a child branch with an explicit lifecycle:
+
+```text
+draft -> fresh -> stale -> fresh
+  |-> error
+```
+
+- Start creates a draft placeholder and a temporary dashed connector.
+- The parent pulses while `status = draft`.
+- Children arrive in batches; the placeholder is replaced by stable children.
+- Complete creates colored parent-child connectors and stores `connectorIds`.
+- Collapse hides the whole descendant chain, including expansion-owned
+  connectors.
+- Expand of a `fresh` branch restores saved children without regeneration.
+- Every branch gets its own fill/stroke palette for children and arrows.
+- Children are placed in a free area and never overlap existing blocks.
+- Terminators (start/end ellipses) cannot be expanded.
+
+MCP tools: `board_expand_block`, `board_collapse_block`, `board_children`.
+Code resolution: `board_code_resolve`. HTTP bridge endpoints:
+`/st3/expand`, `/st3/collapse`, `/st3/code-map`, `/st3/refresh`,
+`/st3/expansions/*`, `/st3/code-resolve`.
+
+The TypeScript code index extracts functions, methods, classes, arrow-function
+variables, line ranges, API routes, storage mechanisms and test files.
+
+## Analysis skill
+
+`analysis_start` compares the board with `ST3_CODE_ROOTS` and stores findings.
+
+Pipeline:
+
+```text
+scope -> codeRefs/auto-refs -> code index -> deterministic rules
+      -> DeepSeek semantic pass -> grouping -> findings
+```
+
+Deterministic checks cover:
+
+- implemented blocks without codeRefs;
+- refs to missing files/symbols;
+- proposed blocks without implementation;
+- stale expansions;
+- implemented blocks without matching tests;
+- API/storage not represented on the board.
+
+Semantic findings must cite a valid `file#symbol`; invalid refs and
+low-confidence file-mismatch claims are dropped. Findings can be applied as:
+
+- issues;
+- proposed blocks;
+- auto-resolved `codeRefs` (`analysis_apply_refs`).
+
+`analysis_diff` compares two runs. The board UI has an Analysis panel with
+severity filtering, codeRefs evidence and previous-run diff.
 
 ## Provenance and visual states
 
