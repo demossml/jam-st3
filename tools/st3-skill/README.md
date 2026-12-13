@@ -720,6 +720,11 @@ variables, line ranges, API routes, storage mechanisms and test files.
 
 `analysis_start` compares the board with `ST3_CODE_ROOTS` and stores findings.
 
+Important: analysis uses only explicit `provenance.codeRefs` by default.
+Auto-refs are opt-in with `ST3_ANALYSIS_AUTO_REFS=on`; even then they require a
+unique score >=95. This prevents false findings caused by a generic word
+matching an unrelated symbol.
+
 Pipeline:
 
 ```text
@@ -745,6 +750,19 @@ low-confidence file-mismatch claims are dropped. Findings can be applied as:
 
 `analysis_diff` compares two runs. The board UI has an Analysis panel with
 severity filtering, codeRefs evidence and previous-run diff.
+
+Test index notes:
+
+- `it.each(...)` is indexed;
+- duplicate test names get unique `test_id` suffixes (`#2`, `#3`, ...);
+- after test changes, refresh the index:
+  `POST /st3/tests/refresh`;
+- if business-rule extraction reports `UNIQUE constraint failed: test_index.test_id`,
+  rebuild the index and retry.
+
+Recommended workflow: add exact `file#symbol` refs to high-value blocks, refresh
+the test index, then run analysis by scope. Do not apply old findings produced
+by fallback auto-refs.
 
 ## Provenance and visual states
 

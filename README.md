@@ -265,12 +265,18 @@ diagram and report:
 - stale refs;
 - unmapped code.
 
-Auto-codeRefs can resolve a block by its text:
+Auto-codeRefs can resolve a block by its text, but they are **not used as
+evidence by analysis by default**:
 
-1. explicit `codeRefs` always win;
-2. exact/prefix symbol match in `ST3_CODE_ROOTS`;
-3. unique candidate can be persisted with `analysis_apply_refs`;
-4. ambiguous candidates are returned as a list, never guessed silently.
+1. explicit `provenance.codeRefs` always win;
+2. analysis auto-refs are disabled unless `ST3_ANALYSIS_AUTO_REFS=on`;
+3. when enabled, only exact/prefix matches with score >=95 and no equal-score
+tie are accepted;
+4. a unique candidate can be persisted manually with `analysis_apply_refs`;
+5. ambiguous candidates are returned as a list, never guessed silently.
+
+For useful analysis, attach exact refs such as
+`backend/src/loyalty/phone.ts#normalizePhoneRu` to the relevant blocks.
 
 ---
 
