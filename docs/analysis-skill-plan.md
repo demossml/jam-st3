@@ -529,4 +529,5 @@ Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no 
 - 2026-12-13 — whole-board auto-refs with exact/prefix threshold, cache v8, findings 43 -> 11 — c6e63d8
 - 2026-12-13 — filter low-confidence file-mismatch semantic findings, cache v9, findings 11 -> 9 — 353883f
 - 2026-12-13 — e2e analysis/issues/proposals/cache/diff test, codeRefs evidence in panel, cache v10 — 192d32c
-- 2026-12-13 — persist auto codeRefs with unique-candidate guard, UI button, e2e — pending commit
+- 2026-12-13 — persist auto codeRefs with unique-candidate guard, UI button, e2e — 5e43d59
+- 2026-12-13 — strict semantic evidence validation, cache v13 — pending commit

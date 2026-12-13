@@ -35,6 +35,13 @@ const normalizeFinding = (
   const blockIds = (finding.blockIds ?? []).filter(id => Boolean(snapshot.doc.objects[id]));
   const codeRefs = (finding.codeRefs ?? []).filter(ref => allowedRefs.has(ref.split("#")[0]!));
   if (blockIds.length === 0 && codeRefs.length === 0) return null;
+  const validSymbolRefs = codeRefs.filter(ref => {
+    const [file, symbol] = ref.split("#");
+    if (!file || !symbol) return false;
+    return symbolsByRef.get(file)?.has(symbol) ?? false;
+  });
+  if (codeRefs.length > 0 && validSymbolRefs.length === 0) return null;
+  if (/(не подтвержд|not confirmed|unconfirmed)/i.test(`${finding.title} ${finding.detail}`) && codeRefs.length === 0) return null;
   if (missingClaim(finding)) {
     const verified = codeRefs.filter(ref => {
       const [file, symbol] = ref.split("#");
