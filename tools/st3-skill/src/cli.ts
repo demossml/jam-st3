@@ -315,6 +315,16 @@ const status = async () => {
 };
 
 
+
+const writeReport = (file: string, data: unknown, html = false) => {
+  const json = JSON.stringify(data, null, 2);
+  if (html || file.endsWith(".html")) {
+    writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>St3 report</title><style>body{font:13px/1.5 ui-monospace,monospace;padding:24px;background:#0b1020;color:#e5e7eb}pre{white-space:pre-wrap}</style><h1>St3 report</h1><pre>${json.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`);
+  } else {
+    writeFileSync(file, json);
+  }
+};
+
 const runAnalysis = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
   const docId = get("doc") ?? process.env.JAM_DOCS?.split(",")[0]?.trim();
   const port = get("port") ?? process.env.BRIDGE_PORT ?? "8790";
@@ -327,8 +337,8 @@ const runAnalysis = async (get: (name: string) => string | undefined, has: (name
   const data = await response.json() as { findings?: Array<{ severity?: string; title?: string }>; error?: string };
   if (!response.ok) throw new Error(data.error ?? `analysis HTTP ${response.status}`);
   const findings = data.findings ?? [];
-  const out = get("out");
-  if (out) writeFileSync(out, JSON.stringify(data, null, 2));
+  const out = get("out") ?? get("html");
+  if (out) writeReport(out, data, Boolean(get("html")));
   if (has("json")) process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
   else for (const finding of findings) process.stdout.write(`${finding.severity ?? "?"} ${finding.title ?? ""}\n`);
   const failOn = get("fail-on") ?? "blocker";
@@ -350,8 +360,8 @@ const runRules = async (get: (name: string) => string | undefined, has: (name: s
     });
     const data = await response.json() as Record<string, unknown>;
     if (!response.ok) throw new Error(String(data.error ?? `compare HTTP ${response.status}`));
-    const out = get("out");
-    if (out) writeFileSync(out, JSON.stringify(data, null, 2));
+    const out = get("out") ?? get("html");
+    if (out) writeReport(out, data, Boolean(get("html")));
     process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
     const diff = data as { onlyA?: unknown[]; onlyB?: unknown[] };
     process.exit((diff.onlyA?.length ?? 0) + (diff.onlyB?.length ?? 0) > 0 ? 1 : 0);
@@ -364,8 +374,8 @@ const runRules = async (get: (name: string) => string | undefined, has: (name: s
   });
   const data = await response.json() as { results?: Array<{ rule?: { status?: string; title?: string } }>; error?: string };
   if (!response.ok) throw new Error(data.error ?? `rules HTTP ${response.status}`);
-  const out = get("out");
-  if (out) writeFileSync(out, JSON.stringify(data, null, 2));
+  const out = get("out") ?? get("html");
+  if (out) writeReport(out, data, Boolean(get("html")));
   if (has("json")) process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
   else for (const result of data.results ?? []) process.stdout.write(`${result.rule?.status ?? "?"} ${result.rule?.title ?? ""}\n`);
   const failed = (data.results ?? []).some(result => result.rule?.status === "failing" || result.rule?.status === "unknown");

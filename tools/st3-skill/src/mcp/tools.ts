@@ -55,7 +55,7 @@ import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import { searchSymbols } from "../expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
-import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listRules, reopenRule, upsertRule , suiteCoverage } from "../analysis/rule-store";
+import { approveRule, dismissRule, getRule, listAllRules, listRuleRuns, listRuleTests, listRules, reopenRule, suiteCoverage, upsertRule } from "../analysis/rule-store";
 import { compareRules } from "../analysis/rule-compare";
 import { extractRules } from "../analysis/rules-extract";
 import { extractLlmRules } from "../analysis/llm-rules";
@@ -1660,7 +1660,8 @@ const ruleRunTool: IHandler = async (context, args) => {
 const testIndexRefreshTool: IHandler = async (context) => {
   if (!context.db || !context.codeRoots?.length) throw new Error("db and codeRoots required");
   const tests = refreshTestIndex(context.db, context.codeRoots);
-  return { tests: tests.length };
+  const linked = linkRulesToTests(context.db, listAllRules(context.db));
+  return { tests: tests.length, linked };
 };
 
 const testResultsTool: IHandler = async (context, args) => {

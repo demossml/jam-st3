@@ -9,7 +9,7 @@ import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
-import { approveRule, dismissRule, getRule, listRuleTests, listRules, listTestIndex, reopenRule, suiteCoverage, upsertRule } from "./analysis/rule-store";
+import { approveRule, dismissRule, getRule, listRuleTests, listAllRules, listRules, listTestIndex, reopenRule, suiteCoverage, upsertRule } from "./analysis/rule-store";
 import { compareRules } from "./analysis/rule-compare";
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
@@ -656,7 +656,7 @@ export const createActionHandler = (deps: IActionDeps) => {
       } else if (url.pathname === "/st3/tests/refresh") {
         if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
         const tests = refreshTestIndex(deps.db, deps.codeRoots);
-        const linked = linkRulesToTests(deps.db, listRules(deps.db, textField(body, "docId") ?? ""));
+        const linked = linkRulesToTests(deps.db, listAllRules(deps.db));
         json(response, 200, { ok: true, tests: tests.length, linked });
       } else if (url.pathname === "/st3/rules/compare") {
         if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");

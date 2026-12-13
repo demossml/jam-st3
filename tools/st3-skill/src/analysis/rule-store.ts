@@ -224,3 +224,8 @@ export const suiteCoverage = (db: DatabaseSync, docId: string) => {
    rules: Object.fromEntries(rules.map(row => [row.status, Number(row.count)])),
  };
 };
+
+export const listAllRules = (db: DatabaseSync): IBusinessRule[] => {
+  const rows = db.prepare("SELECT * FROM business_rules").all() as Array<Record<string, unknown>>;
+  return rows.map(rowToRule);
+};
