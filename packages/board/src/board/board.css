@@ -4382,3 +4382,51 @@
   font: inherit;
   cursor: pointer;
 }
+
+.board-expansion-badge {
+  position: absolute;
+  z-index: 5;
+  transform: translate(-50%, -50%) scale(var(--board-inv, 1));
+  border: 1px solid #2563eb;
+  border-radius: 999px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 10px;
+  line-height: 1;
+  padding: 4px 6px;
+  cursor: pointer;
+}
+.board-expansion-badge[data-stale] {
+  border-color: #d97706;
+  background: #fffbeb;
+  color: #b45309;
+}
+.board-codemap-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  place-items: center;
+  background: rgba(20, 18, 12, 0.28);
+}
+.board-codemap {
+  width: min(760px, calc(100vw - 32px));
+  max-height: min(640px, calc(100vh - 32px));
+  overflow: auto;
+  border: 1px solid var(--b-line);
+  border-radius: 12px;
+  background: var(--b-panel);
+  box-shadow: 0 24px 60px rgba(20, 18, 12, 0.25);
+  padding: 14px;
+}
+.board-codemap header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+  font-weight: 600;
+}
+.board-codemap ul {
+  margin: 6px 0 12px;
+  padding-left: 20px;
+}

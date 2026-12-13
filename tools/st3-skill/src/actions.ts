@@ -423,7 +423,17 @@ export const createActionHandler = (deps: IActionDeps) => {
         const docId = textField(body, "docId");
         const parentId = textField(body, "parentId");
         if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
-        json(response, 200, { ok: true, ...(await expandFromCode(deps, docId, parentId)) });
+        const level = Number(body.level ?? 2);
+        if (level === 1) {
+          await deps.send(
+            docId,
+            `[St3 expand] Разложи блок ${parentId} на логические подблоки через board_expand_block {docId, parentId:"${parentId}", level:1, children}. Работай только с этим блоком.`,
+            "steer",
+          );
+          json(response, 200, { ok: true, queued: true, parentId, level: 1 });
+        } else {
+          json(response, 200, { ok: true, ...(await expandFromCode(deps, docId, parentId)) });
+        }
       } else if (url.pathname === "/st3/collapse") {
         const docId = textField(body, "docId");
         const parentId = textField(body, "parentId");

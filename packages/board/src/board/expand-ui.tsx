@@ -1,0 +1,142 @@
+import * as React from "react";
+import { createPortal } from "react-dom";
+
+const BRIDGE = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
+
+type Expansion = {
+  level: number;
+  status: "fresh" | "stale" | "partial";
+  childIds: string[];
+  collapsed: boolean;
+};
+
+type ExpandState = {
+  doc: {
+    objects: Record<string, { expansion?: Expansion }>;
+    sizes: Record<string, { width: number; height: number }>;
+  };
+  positions: Record<string, { x: number; y: number }>;
+};
+
+export function ExpansionBadges({
+  state,
+  docId,
+  onOpen,
+}: {
+  state: ExpandState;
+  docId?: string;
+  onOpen: (parentId: string) => void;
+}) {
+  return (
+    <>
+      {Object.entries(state.doc.objects).map(([id, object]) => {
+        const expansion = object.expansion;
+        const position = state.positions[id];
+        const size = state.doc.sizes[id];
+        if (!expansion || !position || !size) return null;
+        return (
+          <button
+            key={`exp-${id}`}
+            type="button"
+            className="board-expansion-badge"
+            data-stale={expansion.status === "stale" ? "" : undefined}
+            style={{ left: position.x, top: position.y }}
+            title={`L${expansion.level} · ${expansion.status}`}
+            onClick={() => docId && onOpen(id)}
+          >
+            L{expansion.level}
+            {expansion.status === "stale" ? "!" : ""}
+          </button>
+        );
+      })}
+    </>
+  );
+}
+
+function CodeMapBody({
+  data,
+}: {
+  data: {
+    files?: Array<{
+      file: string;
+      symbols: Array<{
+        name: string;
+        kind: string;
+        startLine: number;
+        endLine: number;
+      }>;
+    }>;
+    error?: string;
+  } | null;
+}) {
+  if (data?.error) return <p>{data.error}</p>;
+  if (!data?.files?.length) return <p>Нет codeRefs или symbols.</p>;
+  return (
+    <>
+      {data.files.map(file => (
+        <section key={file.file}>
+          <strong>{file.file}</strong>
+          <ul>
+            {file.symbols.map(symbol => (
+              <li key={`${file.file}:${symbol.name}`}>
+                {symbol.kind} {symbol.name} · L{symbol.startLine}–
+                {symbol.endLine}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ))}
+    </>
+  );
+}
+
+export function CodeMapPanel({
+  docId,
+  parentId,
+  onClose,
+}: {
+  docId?: string;
+  parentId: string;
+  onClose: () => void;
+}) {
+  const [data, setData] = React.useState<{
+    files?: Array<{
+      file: string;
+      symbols: Array<{
+        name: string;
+        kind: string;
+        startLine: number;
+        endLine: number;
+      }>;
+    }>;
+    error?: string;
+  } | null>(null);
+  React.useEffect(() => {
+    if (!docId) return;
+    fetch(`${BRIDGE}/st3/code-map`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ docId, parentId }),
+    })
+      .then(response => response.json())
+      .then(setData)
+      .catch(error => setData({ error: String(error) }));
+  }, [docId, parentId]);
+  return createPortal(
+    <div className="board-codemap-backdrop" onPointerDown={onClose}>
+      <div
+        className="board-codemap"
+        onPointerDown={event => event.stopPropagation()}
+      >
+        <header>
+          <span>Code map · {parentId}</span>
+          <button type="button" onClick={onClose}>
+            ×
+          </button>
+        </header>
+        <CodeMapBody data={data} />
+      </div>
+    </div>,
+    document.body,
+  );
+}

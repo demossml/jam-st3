@@ -58,6 +58,7 @@ import { toggleToolbarMenu, type ToolbarMenu } from "./toolbar-menu";
 import { AgentErrorBoundary } from "./agent-boundary";
 import { IssueBadges } from "./issues";
 import { ProposalBadges, ProposalFilter, hasOpenProposals } from "./proposals";
+import { CodeMapPanel, ExpansionBadges } from "./expand-ui";
 import { SyncBar } from "./sync-bar";
 import { withTimeout } from "./with-timeout";
 import { shouldSkipCloudSave } from "./save-guard";
@@ -1080,10 +1081,12 @@ function SelectionView({
   api,
   docId,
   onFocus,
+  onCodeMap,
 }: {
   state: BoardState;
   api: BoardApi;
   docId?: string;
+  onCodeMap: (parentId: string) => void;
   onFocus: () => void;
 }) {
   const [inCode, setInCode] = React.useState(false);
@@ -1792,11 +1795,28 @@ function SelectionView({
             void fetch("http://127.0.0.1:8790/st3/expand", {
               method: "POST",
               headers: { "content-type": "application/json" },
-              body: JSON.stringify({ docId, parentId: state.selected[0] }),
+              body: JSON.stringify({
+                docId,
+                parentId: state.selected[0],
+                level: 1,
+              }),
             });
           }}
         >
           +
+        </button>
+        <button
+          type="button"
+          className="board-sel-action"
+          aria-label="Open code map"
+          title="Code map"
+          disabled={!docId || state.selected.length !== 1}
+          onClick={() => {
+            if (docId && state.selected.length === 1)
+              onCodeMap(state.selected[0]);
+          }}
+        >
+          C
         </button>
         <button
           type="button"
@@ -4952,6 +4972,7 @@ function BoardSurface({
     "all" | "implemented" | "proposed"
   >("all");
   const focusKey = `st3:focus:${docId ?? "local"}`;
+  const [codeMapParent, setCodeMapParent] = React.useState<string | null>(null);
   const [focusIds, setFocusIds] = React.useState<string[]>(() => {
     try {
       const raw = window.localStorage.getItem(focusKey);
@@ -6429,6 +6450,7 @@ function BoardSurface({
                   api={api}
                   docId={docId}
                   onFocus={() => setFocus(state.selected)}
+                  onCodeMap={setCodeMapParent}
                 />
               )}
               <ConnectorMenu state={state} api={api} />
