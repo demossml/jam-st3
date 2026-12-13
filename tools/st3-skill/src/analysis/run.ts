@@ -48,13 +48,39 @@ const saveFinding = (db: DatabaseSync, finding: AnalysisFinding) => {
   );
 };
 
+const parseRun = (row: Record<string, unknown>): AnalysisRun => ({
+  id: String(row.id),
+  docId: String(row.doc_id),
+  focusId: row.focus_id ? String(row.focus_id) : undefined,
+  status: row.status as AnalysisRun["status"],
+  scopeHash: String(row.scope_hash),
+  codeHash: String(row.code_hash),
+  stats: JSON.parse(String(row.stats_json ?? "{}")),
+  createdAt: Number(row.created_at),
+  finishedAt: row.finished_at ? Number(row.finished_at) : undefined,
+});
+
+const parseFinding = (row: Record<string, unknown>): AnalysisFinding => ({
+  id: String(row.id),
+  runId: String(row.run_id),
+  category: row.category as AnalysisFinding["category"],
+  severity: row.severity as AnalysisFinding["severity"],
+  confidence: Number(row.confidence),
+  title: String(row.title),
+  detail: String(row.detail),
+  recommendation: String(row.recommendation),
+  evidence: JSON.parse(String(row.evidence_json ?? "[]")),
+  blockIds: JSON.parse(String(row.block_ids_json ?? "[]")),
+  codeRefs: JSON.parse(String(row.code_refs_json ?? "[]")),
+  status: row.status as AnalysisFinding["status"],
+});
+
 export const runAnalysis = async (deps: {
   board: IBoardClient;
   db: DatabaseSync;
   codeRoots: string[];
   input: AnalysisInput;
 }): Promise<AnalysisResult> => {
-  const runId = `analysis-${randomUUID()}`;
   const read = await deps.board.read(deps.input.docId);
   const snapshot = read.snapshot ?? emptySnapshot();
   const ids = scopeIds(snapshot, deps.input.rootObjectIds);
@@ -70,6 +96,14 @@ export const runAnalysis = async (deps: {
     : allFiles;
   const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
   const scopeHash = hash(ids.join("|"));
+  const cached = deps.db
+    .prepare("SELECT * FROM analysis_runs WHERE doc_id=? AND scope_hash=? AND code_hash=? AND status='done' ORDER BY created_at DESC LIMIT 1")
+    .get(deps.input.docId, scopeHash, codeHash) as Record<string, unknown> | undefined;
+  if (cached) {
+    const rows = deps.db.prepare("SELECT * FROM analysis_findings WHERE run_id=?").all(String(cached.id)) as Record<string, unknown>[];
+    return { run: { ...parseRun(cached), stats: { ...JSON.parse(String(cached.stats_json ?? "{}")), cached: 1 } }, findings: rows.map(parseFinding) };
+  }
+  const runId = `analysis-${randomUUID()}`;
   const createdAt = Date.now();
   const run: AnalysisRun = {
     id: runId,

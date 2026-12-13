@@ -57,6 +57,8 @@ describe("analysis", () => {
     assert.ok(result.findings.some(finding => finding.category === "tests"));
     const stored = getAnalysis(db, result.run.id);
     assert.equal(stored?.findings.length, result.findings.length);
+    const again = await runAnalysis({ board, db, codeRoots: [root], input: { docId: "d", codeRoots: [root] } });
+    assert.equal(again.run.stats.cached, 1);
   });
 
   it("applies findings as issue metadata without changing code", async () => {

@@ -64,6 +64,7 @@ import {
   ObjectExpansionMenu,
 } from "./expand-ui";
 import { SyncBar } from "./sync-bar";
+import { AnalysisPanel } from "./analysis-ui";
 import { withTimeout } from "./with-timeout";
 import { shouldSkipCloudSave } from "./save-guard";
 import { mergeSnapshots } from "./merge";
@@ -6200,34 +6201,38 @@ function BoardSurface({
                 <path d="M5 0 L10 5 L5 10 L0 5 Z" fill="context-stroke" />
               </marker>
             </defs>
-            {state.doc.connectors.filter(connector => !connector.hidden).map(connector => (
-              <BoardConnector
-                key={connector.id}
-                value={connector.id}
-                className="board-edge"
-              />
-            ))}
-            {state.doc.connectors.filter(connector => !connector.hidden).map(connector => (
-              <path
-                key={`hit-${connector.id}`}
-                className="board-edge-hit"
-                d={api.connectorPath(state, connector.id)}
-                fill="none"
-                onPointerDown={event => {
-                  event.stopPropagation();
-                  api.selectConnector(connector.id);
-                }}
-                onDoubleClick={event => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  labelCanceled.current = false;
-                  setLabelEdit({
-                    id: connector.id,
-                    value: connector.label ?? "",
-                  });
-                }}
-              />
-            ))}
+            {state.doc.connectors
+              .filter(connector => !connector.hidden)
+              .map(connector => (
+                <BoardConnector
+                  key={connector.id}
+                  value={connector.id}
+                  className="board-edge"
+                />
+              ))}
+            {state.doc.connectors
+              .filter(connector => !connector.hidden)
+              .map(connector => (
+                <path
+                  key={`hit-${connector.id}`}
+                  className="board-edge-hit"
+                  d={api.connectorPath(state, connector.id)}
+                  fill="none"
+                  onPointerDown={event => {
+                    event.stopPropagation();
+                    api.selectConnector(connector.id);
+                  }}
+                  onDoubleClick={event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    labelCanceled.current = false;
+                    setLabelEdit({
+                      id: connector.id,
+                      value: connector.label ?? "",
+                    });
+                  }}
+                />
+              ))}
             {state.connecting ? (
               <path
                 className="board-edge-draft"
@@ -6263,29 +6268,31 @@ function BoardSurface({
             height={3000}
             aria-hidden="true"
           >
-            {state.doc.connectors.filter(connector => !connector.hidden).map(connector => {
-              const style = connectorStyle(connector);
-              return (
-                <path
-                  key={`cap-${connector.id}`}
-                  d={api.connectorPath(state, connector.id)}
-                  fill="none"
-                  stroke={EDGE_COLORS[style.color].stroke}
-                  strokeOpacity={0}
-                  strokeWidth={2}
-                  markerStart={
-                    style.start === "none"
-                      ? undefined
-                      : `url(#board-cap-${style.start})`
-                  }
-                  markerEnd={
-                    style.end === "none"
-                      ? undefined
-                      : `url(#board-cap-${style.end})`
-                  }
-                />
-              );
-            })}
+            {state.doc.connectors
+              .filter(connector => !connector.hidden)
+              .map(connector => {
+                const style = connectorStyle(connector);
+                return (
+                  <path
+                    key={`cap-${connector.id}`}
+                    d={api.connectorPath(state, connector.id)}
+                    fill="none"
+                    stroke={EDGE_COLORS[style.color].stroke}
+                    strokeOpacity={0}
+                    strokeWidth={2}
+                    markerStart={
+                      style.start === "none"
+                        ? undefined
+                        : `url(#board-cap-${style.start})`
+                    }
+                    markerEnd={
+                      style.end === "none"
+                        ? undefined
+                        : `url(#board-cap-${style.end})`
+                    }
+                  />
+                );
+              })}
           </svg>
           {remoteEdits.map(edit => (
             <div
@@ -6354,37 +6361,40 @@ function BoardSurface({
             }
           />
           <ConnectDropMenu state={state} api={api} />
-          {state.doc.connectors.filter(connector => !connector.hidden).map(connector => {
-            if (!connector.label || labelEdit?.id === connector.id) return null;
-            const mid = api.connectorLabelPoint(
-              state,
-              connector.id,
-              connector.labelAt ?? 0.5,
-            );
-            if (!mid) return null;
-            return (
-              <div
-                key={`label-${connector.id}`}
-                className="board-edge-label"
-                style={{ left: mid.x, top: mid.y }}
-                title="Drag to reposition · Double-click to edit"
-                onPointerDown={event =>
-                  api.dragConnectorLabel(connector.id, event.nativeEvent)
-                }
-                onDoubleClick={event => {
-                  event.preventDefault();
-                  event.stopPropagation();
-                  labelCanceled.current = false;
-                  setLabelEdit({
-                    id: connector.id,
-                    value: connector.label ?? "",
-                  });
-                }}
-              >
-                {connector.label}
-              </div>
-            );
-          })}
+          {state.doc.connectors
+            .filter(connector => !connector.hidden)
+            .map(connector => {
+              if (!connector.label || labelEdit?.id === connector.id)
+                return null;
+              const mid = api.connectorLabelPoint(
+                state,
+                connector.id,
+                connector.labelAt ?? 0.5,
+              );
+              if (!mid) return null;
+              return (
+                <div
+                  key={`label-${connector.id}`}
+                  className="board-edge-label"
+                  style={{ left: mid.x, top: mid.y }}
+                  title="Drag to reposition · Double-click to edit"
+                  onPointerDown={event =>
+                    api.dragConnectorLabel(connector.id, event.nativeEvent)
+                  }
+                  onDoubleClick={event => {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    labelCanceled.current = false;
+                    setLabelEdit({
+                      id: connector.id,
+                      value: connector.label ?? "",
+                    });
+                  }}
+                >
+                  {connector.label}
+                </div>
+              );
+            })}
           {labelEdit && labelMid ? (
             <input
               className="board-edge-label board-edge-label-input"
@@ -6626,6 +6636,7 @@ function BoardSurface({
               onExitComment={() => setCommentMode(false)}
             />
             <SyncBar docId={docId} implementing={implementingProposals} />
+            <AnalysisPanel docId={docId} selected={state.selected} />
             {hasOpenProposals(state) ? (
               <ProposalFilter
                 filter={provenanceFilter}
