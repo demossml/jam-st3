@@ -1,5 +1,5 @@
-/* oxlint-disable complexity */
 #!/usr/bin/env node
+/* oxlint-disable complexity */
 import {
   existsSync,
   mkdirSync,
