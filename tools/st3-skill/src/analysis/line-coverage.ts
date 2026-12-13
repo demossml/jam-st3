@@ -6,6 +6,8 @@ type FileCoverage = {
   path?: string;
   statementMap?: Record<string, { start: { line: number }; end: { line: number } }>;
   s?: Record<string, number>;
+  branchMap?: Record<string, { locations: Array<{ start: { line: number }; end: { line: number } }> }>;
+  b?: Record<string, number[]>;
 };
 
 const candidates = (root: string) => [
@@ -29,7 +31,13 @@ export const readLineCoverage = (root: string) => {
     }
     const total = lines.size;
     const covered = [...lines.values()].filter(Boolean).length;
-    return [{ file: value.path ?? key, covered, total, percent: total ? Math.round((covered / total) * 100) : 0 }];
+    const branches = Object.values(value.b ?? {}).flat();
+    const branchTotal = branches.length;
+    const branchCovered = branches.filter(count => count > 0).length;
+    return [{
+      file: value.path ?? key, covered, total, percent: total ? Math.round((covered / total) * 100) : 0,
+      branchCovered, branchTotal, branchPercent: branchTotal ? Math.round((branchCovered / branchTotal) * 100) : null,
+    }];
   });
   return { file, files };
 };
