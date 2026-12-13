@@ -150,9 +150,17 @@ const stripMetadata = (snapshot: IBoardSnapshot) => {
     delete clean.doc.sizes[id];
     delete clean.positions[id];
   }
-  clean.doc.order = clean.doc.order.filter(id => !isDiagnosticId(id));
+  clean.doc.order = clean.doc.order.filter(
+    id => !isDiagnosticId(id) && !id.startsWith("pilot-e2e-"),
+  );
   clean.doc.connectors = clean.doc.connectors
-    .filter(connector => !isDiagnosticId(connector.id))
+    .filter(
+      connector =>
+        !isDiagnosticId(connector.id) &&
+        !connector.id.startsWith("pilot-e2e-") &&
+        !connector.from.objectId.startsWith("pilot-e2e-") &&
+        !connector.to.objectId.startsWith("pilot-e2e-"),
+    )
     .map(connector => {
       delete connector.provenance;
       delete connector.hidden;
