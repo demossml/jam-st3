@@ -6,6 +6,7 @@ import { emptySnapshot } from "../board/snapshot";
 import { noteOwnWrite } from "../db";
 import { scanCodeRoots } from "./extract";
 import { runRules, type FindingDraft } from "./rules";
+import { llmFindings } from "./llm";
 import type { AnalysisFinding, AnalysisInput, AnalysisResult, AnalysisRun } from "./types";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -95,7 +96,7 @@ export const runAnalysis = async (deps: {
     ? allFiles.filter(file => refs.has(file.rel) || refs.has(file.path))
     : allFiles;
   const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
-  const scopeHash = hash(`v2:${ids.join("|")}`);
+  const scopeHash = hash(`v3:${ids.join("|")}`);
   const cached = deps.db
     .prepare("SELECT * FROM analysis_runs WHERE doc_id=? AND scope_hash=? AND code_hash=? AND status='done' ORDER BY created_at DESC LIMIT 1")
     .get(deps.input.docId, scopeHash, codeHash) as Record<string, unknown> | undefined;
@@ -124,7 +125,16 @@ export const runAnalysis = async (deps: {
   try {
     const severityRank = { low: 0, medium: 1, high: 2, blocker: 3 } as const;
     const grouped = new Map<string, FindingDraft>();
-    const raw = runRules(snapshot, ids, files);
+    const deterministic = runRules(snapshot, ids, files);
+    let semantic: FindingDraft[] = [];
+    if (deps.input.useLlm !== false) {
+      try {
+        semantic = await llmFindings(snapshot, ids, files);
+      } catch {
+        semantic = [];
+      }
+    }
+    const raw = [...deterministic, ...semantic];
     for (const draft of raw) {
       const key = `${draft.category}:${draft.title}`;
       const current = grouped.get(key);
@@ -151,7 +161,7 @@ export const runAnalysis = async (deps: {
       "UPDATE analysis_runs SET status='done', finished_at=?, stats_json=? WHERE id=?",
     ).run(finishedAt, JSON.stringify({ ...run.stats, findings: findings.length }), runId);
     return {
-      run: { ...run, status: "done", finishedAt, stats: { ...run.stats, findings: findings.length } },
+      run: { ...run, status: "done", finishedAt, stats: { ...run.stats, findings: findings.length, semantic: semantic.length } },
       findings,
     };
   } catch (error) {

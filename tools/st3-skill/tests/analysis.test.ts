@@ -48,7 +48,7 @@ describe("analysis", () => {
       board,
       db,
       codeRoots: [root],
-      input: { docId: "d", codeRoots: [root] },
+      input: { docId: "d", codeRoots: [root], useLlm: false },
     });
     const titles = result.findings.map(finding => finding.title);
     assert.ok(titles.includes("Implemented block has no codeRefs"));
@@ -57,7 +57,7 @@ describe("analysis", () => {
     assert.ok(result.findings.some(finding => finding.category === "tests"));
     const stored = getAnalysis(db, result.run.id);
     assert.equal(stored?.findings.length, result.findings.length);
-    const again = await runAnalysis({ board, db, codeRoots: [root], input: { docId: "d", codeRoots: [root] } });
+    const again = await runAnalysis({ board, db, codeRoots: [root], input: { docId: "d", codeRoots: [root], useLlm: false } });
     assert.equal(again.run.stats.cached, 1);
   });
 
@@ -69,7 +69,7 @@ describe("analysis", () => {
       board,
       db,
       codeRoots: [root],
-      input: { docId: "d", codeRoots: [root] },
+      input: { docId: "d", codeRoots: [root], useLlm: false },
     });
     const applied = await applyFindings({ board, db, docId: "d", findings: result.findings });
     assert.ok(applied.applied > 0);
@@ -113,7 +113,7 @@ describe("analysis apply and diff", () => {
     const root = mkdtempSync(join(tmpdir(), "st3-analysis-"));
     const { board } = fakeBoard();
     const db = openDb(":memory:");
-    const result = await runAnalysis({ board, db, codeRoots: [root], input: { docId: "d", codeRoots: [root] } });
+    const result = await runAnalysis({ board, db, codeRoots: [root], input: { docId: "d", codeRoots: [root], useLlm: false } });
     const diff = diffAnalysis(db, result.run.id, result.run.id);
     assert.equal(diff.added.length, 0);
     assert.equal(diff.removed.length, 0);

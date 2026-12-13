@@ -52,6 +52,7 @@ export type AnalysisInput = {
   depth?: number;
   codeRoots: string[];
   includeTests?: boolean;
+  useLlm?: boolean;
 };
 
 export type AnalysisResult = {
