@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { IBusinessRule, IRuleRun, IRuleTest } from "./rule-types";
-import { clearRuleTests, insertRuleRun, linkRuleTest, listRuleTests, listTestIndex, setRuleCoverage, setRuleStatus, updateRuleRunMeta } from "./rule-store";
+import { clearRuleTests, insertRuleRun, linkRuleTest, listRuleTests, listTestIndex, recordSuiteRun, setRuleCoverage, setRuleStatus, updateRuleRunMeta } from "./rule-store";
 import { mapRuleTests } from "./test-index";
 import { parseVitestJson, runTestCommand } from "./test-runner";
 import { withIsolatedWorktree } from "./worktree";
@@ -72,6 +72,7 @@ export const runRule = async (deps: {
       : runTestCommand({ cwd, command }),
   );
   const parsed = parseVitestJson(result.output);
+  recordSuiteRun(deps.db, deps.rule.docId, parsed);
   const runs: IRuleRun[] = [];
   for (const link of authoritative) {
     const matched = parsed.find(item =>

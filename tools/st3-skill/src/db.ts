@@ -194,7 +194,17 @@ CREATE TABLE IF NOT EXISTS rule_runs (
 CREATE INDEX IF NOT EXISTS idx_rules_doc ON business_rules(doc_id);
 CREATE INDEX IF NOT EXISTS idx_rule_tests_rule ON rule_tests(rule_id);
 CREATE INDEX IF NOT EXISTS idx_rule_runs_rule ON rule_runs(rule_id, started_at);
-CREATE TABLE IF NOT EXISTS rule_coverage (
+CREATE TABLE IF NOT EXISTS suite_runs (
+ id TEXT PRIMARY KEY,
+ doc_id TEXT NOT NULL,
+ total INTEGER NOT NULL,
+ passed INTEGER NOT NULL,
+ failed INTEGER NOT NULL,
+ skipped INTEGER NOT NULL,
+ errored INTEGER NOT NULL,
+ created_at INTEGER NOT NULL
+ );
+ CREATE TABLE IF NOT EXISTS rule_coverage (
   rule_id TEXT PRIMARY KEY,
   linked_tests INTEGER NOT NULL,
   authoritative_tests INTEGER NOT NULL,

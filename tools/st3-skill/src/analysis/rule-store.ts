@@ -191,3 +191,36 @@ export const setRuleCoverage = (db: DatabaseSync, input: {
       passed=excluded.passed, failed=excluded.failed, skipped=excluded.skipped, errored=excluded.errored, updated_at=excluded.updated_at`)
     .run(input.ruleId, input.linked, input.authoritative, input.passed, input.failed, input.skipped, input.errored, Date.now());
 };
+
+export const recordSuiteRun = (db: DatabaseSync, docId: string, results: Array<{ status: string }>) => {
+ const counts = { total: results.length, passed: 0, failed: 0, skipped: 0, errored: 0 };
+ for (const result of results) {
+   if (result.status === "pass") counts.passed += 1;
+   else if (result.status === "fail") counts.failed += 1;
+   else if (result.status === "skip") counts.skipped += 1;
+   else counts.errored += 1;
+ }
+ const id = `suite-${randomUUID()}`;
+ db.prepare("INSERT INTO suite_runs (id, doc_id, total, passed, failed, skipped, errored, created_at) VALUES (?,?,?,?,?,?,?,?)")
+   .run(id, docId, counts.total, counts.passed, counts.failed, counts.skipped, counts.errored, Date.now());
+ db.prepare("DELETE FROM suite_runs WHERE id NOT IN (SELECT id FROM suite_runs ORDER BY created_at DESC LIMIT 50)").run();
+ return { id, ...counts };
+};
+
+export const suiteCoverage = (db: DatabaseSync, docId: string) => {
+ const latest = db.prepare("SELECT * FROM suite_runs WHERE doc_id = ? ORDER BY created_at DESC LIMIT 1").get(docId) as Record<string, unknown> | undefined;
+ const tests = Number((db.prepare("SELECT COUNT(*) AS count FROM test_index").get() as { count: number }).count);
+ const rules = db.prepare("SELECT status, COUNT(*) AS count FROM business_rules WHERE doc_id = ? GROUP BY status").all(docId) as Array<{ status: string; count: number }>;
+ const linked = Number((db.prepare("SELECT COUNT(DISTINCT test_id) AS count FROM rule_tests rt JOIN business_rules br ON br.id = rt.rule_id WHERE br.doc_id = ?").get(docId) as { count: number }).count);
+ return {
+   latest: latest ? {
+     id: String(latest.id), total: Number(latest.total), passed: Number(latest.passed),
+     failed: Number(latest.failed), skipped: Number(latest.skipped), errored: Number(latest.errored),
+     at: Number(latest.created_at),
+   } : null,
+   tests,
+   linkedTests: linked,
+   unlinkedTests: Math.max(0, tests - linked),
+   rules: Object.fromEntries(rules.map(row => [row.status, Number(row.count)])),
+ };
+};

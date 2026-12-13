@@ -9,7 +9,8 @@ import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
-import { approveRule, dismissRule, getRule, listRuleTests, listRules, listTestIndex, reopenRule, upsertRule } from "./analysis/rule-store";
+import { approveRule, dismissRule, getRule, listRuleTests, listRules, listTestIndex, reopenRule, suiteCoverage, upsertRule } from "./analysis/rule-store";
+import { compareRules } from "./analysis/rule-compare";
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "./analysis/rule-proposals";
@@ -426,6 +427,13 @@ export const createActionHandler = (deps: IActionDeps) => {
       json(response, 200, { tests: listTestIndex(deps.db) });
       return true;
     }
+    if (request.method === "GET" && url.pathname === "/st3/tests/coverage") {
+      if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
+      const docId = url.searchParams.get("docId") ?? "";
+      if (!docId) { json(response, 400, { error: "docId required" }); return true; }
+      json(response, 200, suiteCoverage(deps.db, docId));
+      return true;
+    }
     if (request.method === "GET" && url.pathname === "/st3/analysis/diff") {
       if (!deps.db) {
         json(response, 400, { error: "BRIDGE_DB required" });
@@ -650,6 +658,12 @@ export const createActionHandler = (deps: IActionDeps) => {
         const tests = refreshTestIndex(deps.db, deps.codeRoots);
         const linked = linkRulesToTests(deps.db, listRules(deps.db, textField(body, "docId") ?? ""));
         json(response, 200, { ok: true, tests: tests.length, linked });
+      } else if (url.pathname === "/st3/rules/compare") {
+        if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+        const docA = textField(body, "docA");
+        const docB = textField(body, "docB");
+        if (!docA || !docB) throw new ActionError(400, "docA and docB required");
+        json(response, 200, compareRules(deps.db, docA, docB));
       } else if (url.pathname === "/st3/rules/extract") {
         if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
         const docId = textField(body, "docId");

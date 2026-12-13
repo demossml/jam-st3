@@ -55,7 +55,8 @@ import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import { searchSymbols } from "../expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
-import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listRules, reopenRule, upsertRule } from "../analysis/rule-store";
+import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listRules, reopenRule, upsertRule , suiteCoverage } from "../analysis/rule-store";
+import { compareRules } from "../analysis/rule-compare";
 import { extractRules } from "../analysis/rules-extract";
 import { extractLlmRules } from "../analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "../analysis/rule-proposals";
@@ -1715,7 +1716,20 @@ const ruleApplyTestTool: IHandler = async (context, args) => {
   return applyTestProposal(context.db, proposal, context.codeRoots[0], args.approve === true);
 };
 
+const businessRuleCompareTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const docA = str(args, "docA");
+  const docB = str(args, "docB");
+  return compareRules(context.db, docA, docB);
+};
+const testCoverageTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return suiteCoverage(context.db, docIdOf(args));
+};
+
 const RULE_SCHEMAS: IToolDefinition[] = [
+ { name: "business_rule_compare", description: "Compare business rules between two documents.", inputSchema: { type: "object", properties: { docA: { type: "string" }, docB: { type: "string" } }, required: ["docA", "docB"], additionalProperties: false } },
+ { name: "test_coverage", description: "Return suite and linked-test coverage.", inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false } },
   { name: "business_rule_list", description: "List business rules for a board.", inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false } },
   { name: "business_rule_extract", description: "Extract explicit business rules from blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
   { name: "business_rule_approve", description: "Approve a business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
@@ -1762,6 +1776,8 @@ const HANDLERS: Record<string, IHandler> = {
   board_children: childrenTool,
   board_code_resolve: codeResolveTool,
  test_results: testResultsTool,
+ business_rule_compare: businessRuleCompareTool,
+ test_coverage: testCoverageTool,
  business_rule_apply_test: ruleApplyTestTool,
  business_rule_generate_test: ruleGenerateTestTool,
  test_index_refresh: testIndexRefreshTool,

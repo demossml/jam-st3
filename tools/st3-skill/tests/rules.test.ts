@@ -3,7 +3,8 @@ import { describe, it } from "vitest";
 import { openDb } from "../src/db";
 import type { IBoardSnapshot } from "../src/protocol/types";
 import { extractRules } from "../src/analysis/rules-extract";
-import { approveRule, getRule, linkRuleTest, listRuleTests, listRules, replaceTestIndex, upsertRule } from "../src/analysis/rule-store";
+import { approveRule, getRule, linkRuleTest, listRuleTests, listRules, recordSuiteRun, replaceTestIndex, suiteCoverage, upsertRule } from "../src/analysis/rule-store";
+import { compareRules } from "../src/analysis/rule-compare";
 import { markRuleStale, ruleInputHashes } from "../src/analysis/rule-engine";
 import { applyTestProposal, generateTestProposal } from "../src/analysis/rule-proposals";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -138,5 +139,24 @@ describe("rule staleness", () => {
     writeFileSync(join(root, "tests", "value.test.ts"), "changed test code\n");
     const changed = markRuleStale(db, current, root);
     assert.equal(changed.status, "stale");
+  });
+});
+
+describe("rule compare and suite coverage", () => {
+  it("matches rules across documents and reports coverage", () => {
+    const db = openDb(":memory:");
+    const [draft] = extractRules(snapshot(), ["a"], "doc-a");
+    const a = upsertRule(db, draft!, "default");
+    const b = upsertRule(db, { ...draft!, docId: "doc-b" }, "default");
+    const diff = compareRules(db, "doc-a", "doc-b");
+    assert.equal(diff.matched.length, 1);
+    assert.equal(diff.onlyA.length, 0);
+    assert.equal(diff.onlyB.length, 0);
+    assert.equal(diff.matched[0]?.a.id, a.id);
+    assert.equal(diff.matched[0]?.b.id, b.id);
+    recordSuiteRun(db, "doc-a", [{ status: "pass" }, { status: "fail" }]);
+    const coverage = suiteCoverage(db, "doc-a");
+    assert.equal(coverage.latest?.total, 2);
+    assert.equal(coverage.latest?.failed, 1);
   });
 });

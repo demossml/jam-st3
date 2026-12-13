@@ -87,6 +87,7 @@ export function RulesSection({ docId }: { docId?: string }) {
   const [detail, setDetail] = React.useState<{ rule: Rule; tests: Array<{ testId: string; authoritative: boolean; source: string }> } | null>(null);
   const [proposal, setProposal] = React.useState<{ id: string; testPath: string; patch: string } | null>(null);
   const [filter, setFilter] = React.useState<string>("all");
+  const [coverage, setCoverage] = React.useState<{ tests: number; linkedTests: number; unlinkedTests: number; latest: { passed: number; failed: number; total: number } | null } | null>(null);
   const [sort, setSort] = React.useState<"severity" | "status" | "updated">("severity");
   const load = React.useCallback(async () => {
     if (!docId) return;
@@ -94,6 +95,8 @@ export function RulesSection({ docId }: { docId?: string }) {
     const data = (await response.json().catch(() => ({}))) as { rules?: Rule[]; error?: string };
     if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
     setRules(data.rules ?? []);
+    const coverageResponse = await fetch(`${BRIDGE}/st3/tests/coverage?docId=${encodeURIComponent(docId)}`);
+    if (coverageResponse.ok) setCoverage(await coverageResponse.json() as typeof coverage);
   }, [docId]);
   React.useEffect(() => {
     void load().catch(() => undefined);
@@ -165,6 +168,7 @@ export function RulesSection({ docId }: { docId?: string }) {
     <section className="board-rules-section">
       <header>
         <strong>Business rules</strong>
+        <small>{coverage ? `${coverage.tests} tests · ${coverage.linkedTests} linked · ${coverage.unlinkedTests} unlinked${coverage.latest ? ` · ${coverage.latest.passed}/${coverage.latest.total} pass` : ""}` : ""}</small>
         <span>
           <select value={filter} onChange={event => setFilter(event.target.value)} aria-label="Rule filter">
             <option value="all">all</option>
