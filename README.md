@@ -17,6 +17,7 @@ in [`tools/st3-skill`](tools/st3-skill). Full package documentation:
 - MVP/pilot plan: [`docs/mvp-plan.md`](docs/mvp-plan.md)
 - Master implementation plan: [`docs/implementation-plan.md`](docs/implementation-plan.md)
 - Business-logic testing plan: [`docs/business-logic-testing-plan.md`](docs/business-logic-testing-plan.md)
+- Remaining hardened business-logic plan: [`docs/business-logic-testing-remaining-plan.md`](docs/business-logic-testing-remaining-plan.md)
 - Pilot runbook: [`docs/pilot-runbook.md`](docs/pilot-runbook.md)
 
 ---
