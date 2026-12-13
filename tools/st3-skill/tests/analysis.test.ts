@@ -95,6 +95,20 @@ describe("analysis apply and diff", () => {
     assert.ok(Object.keys(current.value.doc.objects).some(id => id.startsWith("st3/analysis/")));
   });
 
+  it("creates proposed blocks in proposals mode", async () => {
+    const { board, current } = fakeBoard();
+    const db = openDb(":memory:");
+    await applyFindings({
+      board, db, docId: "d", mode: "proposals",
+      findings: [{
+        id: "finding-p", runId: "run", category: "data", severity: "low", confidence: 0.6,
+        title: "Storage not represented", detail: "d", recommendation: "r", evidence: [], blockIds: [], codeRefs: [], status: "open",
+      }],
+    });
+    const proposal = Object.values(current.value.doc.objects).find(object => object.id.startsWith("st3/proposal/"));
+    assert.equal(proposal?.provenance?.state, "proposed");
+  });
+
   it("reports persisting findings for the same run", async () => {
     const root = mkdtempSync(join(tmpdir(), "st3-analysis-"));
     const { board } = fakeBoard();

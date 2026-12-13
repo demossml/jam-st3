@@ -27,6 +27,9 @@ export function AnalysisPanel({
   const [runId, setRunId] = React.useState<string | null>(null);
   const [findings, setFindings] = React.useState<Finding[]>([]);
   const [error, setError] = React.useState<string | null>(null);
+  const [filter, setFilter] = React.useState<
+    "all" | "blocker" | "high" | "medium" | "low"
+  >("all");
   const run = async () => {
     if (!docId) return;
     setBusy(true);
@@ -57,14 +60,14 @@ export function AnalysisPanel({
       setBusy(false);
     }
   };
-  const apply = async () => {
+  const apply = async (mode: "issues" | "proposals" | "both") => {
     if (!docId || !runId) return;
     setBusy(true);
     try {
       const response = await fetch(`${BRIDGE}/st3/analysis/apply`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ docId, runId }),
+        body: JSON.stringify({ docId, runId, mode }),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
     } catch (caught) {
@@ -73,6 +76,9 @@ export function AnalysisPanel({
       setBusy(false);
     }
   };
+  const visible = findings.filter(
+    finding => filter === "all" || finding.severity === filter,
+  );
   return (
     <>
       <button
@@ -109,10 +115,25 @@ export function AnalysisPanel({
                   </button>
                 </header>
                 {error ? <p className="board-analysis-error">{error}</p> : null}
+                <label className="board-analysis-filter">
+                  Severity:{" "}
+                  <select
+                    value={filter}
+                    onChange={event =>
+                      setFilter(event.target.value as typeof filter)
+                    }
+                  >
+                    <option value="all">all</option>
+                    <option value="blocker">blocker</option>
+                    <option value="high">high</option>
+                    <option value="medium">medium</option>
+                    <option value="low">low</option>
+                  </select>
+                </label>
                 {findings.length === 0 && !busy ? <p>Findings нет.</p> : null}
                 {findings.length > 0 ? (
                   <ul className="board-analysis-list">
-                    {findings.map(finding => (
+                    {visible.map(finding => (
                       <li key={finding.id} data-severity={finding.severity}>
                         <strong>
                           {finding.severity} · {finding.category}
@@ -138,10 +159,17 @@ export function AnalysisPanel({
                   </button>
                   <button
                     type="button"
-                    onClick={() => void apply()}
+                    onClick={() => void apply("issues")}
                     disabled={busy || !runId || findings.length === 0}
                   >
                     Применить issues
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void apply("proposals")}
+                    disabled={busy || !runId || findings.length === 0}
+                  >
+                    Создать proposals
                   </button>
                 </footer>
               </div>

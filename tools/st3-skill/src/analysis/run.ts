@@ -166,7 +166,9 @@ export const applyFindings = async (deps: {
   db: DatabaseSync;
   docId: string;
   findings: AnalysisFinding[];
+  mode?: "issues" | "proposals" | "both";
 }) => {
+  const mode = deps.mode ?? "issues";
   if (deps.findings.length === 0) return { rev: 0, applied: 0 };
   let applied = 0;
   const result = await deps.board.write(deps.docId, current => {
@@ -188,7 +190,7 @@ export const applyFindings = async (deps: {
         status: "open" as const,
         updatedAt: Date.now(),
       };
-      if (finding.blockIds.length > 0) {
+      if (finding.blockIds.length > 0 && mode !== "proposals") {
         for (const blockId of finding.blockIds) {
           const object = next.doc.objects[blockId];
           if (!object) continue;
@@ -196,23 +198,48 @@ export const applyFindings = async (deps: {
           if (issue.severity === "error") object.outline = "red";
           applied += 1;
         }
-        continue;
+      } else if (finding.blockIds.length === 0 && mode !== "proposals") {
+        const id = `st3/analysis/${finding.id}`;
+        if (!next.doc.objects[id]) {
+          next.doc.objects[id] = {
+            id,
+            kind: "rect",
+            text: `[analysis] ${finding.title}`,
+            color: issue.severity === "error" ? "shape-red-tint" : "shape-yellow-tint",
+            issue,
+            outline: issue.severity === "error" ? "red" : "amber",
+          };
+          next.doc.sizes[id] = { width: 300, height: 80 };
+          next.positions[id] = { x: 0, y: maxY + 120 + index * 100 };
+          next.doc.order.push(id);
+          index += 1;
+          applied += 1;
+        }
       }
-      const id = `st3/analysis/${finding.id}`;
-      if (!next.doc.objects[id]) {
-        next.doc.objects[id] = {
-          id,
-          kind: "rect",
-          text: `[analysis] ${finding.title}`,
-          color: issue.severity === "error" ? "shape-red-tint" : "shape-yellow-tint",
-          issue,
-          outline: issue.severity === "error" ? "red" : "amber",
-        };
-        next.doc.sizes[id] = { width: 300, height: 80 };
-        next.positions[id] = { x: 0, y: maxY + 120 + index * 100 };
-        next.doc.order.push(id);
-        index += 1;
-        applied += 1;
+      if (mode !== "issues") {
+        const id = `st3/proposal/${finding.id}`;
+        if (!next.doc.objects[id]) {
+          next.doc.objects[id] = {
+            id,
+            kind: "rect",
+            text: `[proposal] ${finding.title}`,
+            color: "shape-blue-tint",
+            provenance: {
+              state: "proposed",
+              proposalId: `analysis-${finding.id}`,
+              title: finding.title,
+              note: `${finding.detail}\n${finding.recommendation}`,
+              source: "agent",
+              updatedAt: Date.now(),
+              codeRefs: finding.codeRefs,
+            },
+          };
+          next.doc.sizes[id] = { width: 320, height: 90 };
+          next.positions[id] = { x: 360, y: maxY + 120 + index * 110 };
+          next.doc.order.push(id);
+          index += 1;
+          applied += 1;
+        }
       }
     }
     return next;

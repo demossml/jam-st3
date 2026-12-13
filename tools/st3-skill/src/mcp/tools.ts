@@ -1584,7 +1584,7 @@ const analysisApplyTool: IHandler = async (context, args) => {
     codeRefs: JSON.parse(String(row.code_refs_json ?? "[]")),
     status: "open" as const,
   }));
-  return applyFindings({ board: context.board, db: context.db, docId, findings });
+  return applyFindings({ board: context.board, db: context.db, docId, findings, mode: (typeof args.mode === "string" ? args.mode : "issues") as "issues" | "proposals" | "both" });
 };
 const analysisCancelTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");

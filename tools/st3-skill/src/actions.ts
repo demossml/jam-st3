@@ -620,7 +620,8 @@ export const createActionHandler = (deps: IActionDeps) => {
           confidence: Number(row.confidence), title: String(row.title), detail: String(row.detail), recommendation: String(row.recommendation),
           evidence: JSON.parse(String(row.evidence_json ?? "[]")), blockIds: JSON.parse(String(row.block_ids_json ?? "[]")), codeRefs: JSON.parse(String(row.code_refs_json ?? "[]")), status: "open" as const,
         }));
-        const result = await applyFindings({ board: deps.board, db: deps.db, docId, findings });
+        const mode = body.mode === "proposals" || body.mode === "both" ? body.mode : "issues";
+        const result = await applyFindings({ board: deps.board, db: deps.db, docId, findings, mode });
         json(response, 200, { ok: true, ...result });
       } else if (url.pathname === "/st3/expansions/children") {
         const docId = textField(body, "docId");
