@@ -4,6 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "vitest";
 import { readLineCoverage, ruleLineCoverage } from "../src/analysis/line-coverage";
+import { openDb } from "../src/db";
+import { listCoverageHistory, recordCoverageSnapshot } from "../src/analysis/rule-store";
 
 describe("line coverage", () => {
   it("computes covered lines from coverage-final", () => {
@@ -36,5 +38,16 @@ describe("rule line coverage", () => {
     delete process.env.ST3_COVERAGE_FILE;
     assert.equal(result.total, 3);
     assert.equal(result.covered, 3);
+  });
+});
+
+describe("coverage snapshots", () => {
+  it("stores and returns line history", () => {
+    const db = openDb(":memory:");
+    recordCoverageSnapshot(db, "doc", [{ file: "a.ts", covered: 2, total: 4, percent: 50 }]);
+    recordCoverageSnapshot(db, "doc", [{ file: "a.ts", covered: 3, total: 4, percent: 75 }]);
+    const history = listCoverageHistory(db, "doc");
+    assert.equal(history[0]?.percent, 75);
+    assert.equal(history[1]?.percent, 50);
   });
 });

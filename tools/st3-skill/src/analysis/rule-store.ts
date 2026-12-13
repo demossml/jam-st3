@@ -227,6 +227,7 @@ export const suiteCoverage = (db: DatabaseSync, docId: string) => {
     "SELECT file, SUM(status = 'pass') AS passed, SUM(status = 'fail') AS failed, SUM(status = 'skip') AS skipped, COUNT(*) AS total FROM suite_test_results WHERE suite_id = ? AND file IS NOT NULL GROUP BY file ORDER BY file",
   ).all(String(latest.id)) as Array<Record<string, unknown>> : [];
   return {
+    lineHistory: listCoverageHistory(db, docId),
     history: historyRows.map(row => ({ id: String(row.id), total: Number(row.total), passed: Number(row.passed), failed: Number(row.failed), skipped: Number(row.skipped), at: Number(row.created_at) })),
     files: files.map(row => ({ file: String(row.file), total: Number(row.total), passed: Number(row.passed), failed: Number(row.failed), skipped: Number(row.skipped) })),
     latest: latest ? {
@@ -244,4 +245,20 @@ export const suiteCoverage = (db: DatabaseSync, docId: string) => {
 export const listAllRules = (db: DatabaseSync): IBusinessRule[] => {
   const rows = db.prepare("SELECT * FROM business_rules").all() as Array<Record<string, unknown>>;
   return rows.map(rowToRule);
+};
+
+export const recordCoverageSnapshot = (db: DatabaseSync, docId: string, files: Array<{ file: string; covered: number; total: number; percent: number }>) => {
+  const total = files.reduce((sum, item) => sum + item.total, 0);
+  const covered = files.reduce((sum, item) => sum + item.covered, 0);
+  const percent = total ? Math.round((covered / total) * 100) : 0;
+  const id = `cov-${randomUUID()}`;
+  db.prepare("INSERT INTO coverage_snapshots (id, doc_id, percent, files_json, created_at) VALUES (?,?,?,?,?)")
+    .run(id, docId, percent, JSON.stringify(files), Date.now());
+  db.prepare("DELETE FROM coverage_snapshots WHERE id NOT IN (SELECT id FROM coverage_snapshots ORDER BY created_at DESC LIMIT 50)").run();
+  return { id, percent, covered, total };
+};
+
+export const listCoverageHistory = (db: DatabaseSync, docId: string, limit = 20) => {
+  const rows = db.prepare("SELECT percent, created_at FROM coverage_snapshots WHERE doc_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?").all(docId, limit) as Array<{ percent: number; created_at: number }>;
+  return rows.map(row => ({ percent: Number(row.percent), at: Number(row.created_at) }));
 };

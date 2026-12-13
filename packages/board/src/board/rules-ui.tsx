@@ -90,7 +90,8 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
   const [filter, setFilter] = React.useState<string>("all");
   const [compareDoc, setCompareDoc] = React.useState("");
   const [compare, setCompare] = React.useState<{ matched?: unknown[]; onlyA?: unknown[]; onlyB?: unknown[] } | null>(null);
-  const [coverage, setCoverage] = React.useState<{ tests: number; linkedTests: number; unlinkedTests: number; latest: { passed: number; failed: number; total: number } | null; files?: Array<{ file: string; total: number; passed: number; failed: number; skipped: number }>; history?: Array<{ at: number; passed: number; failed: number; total: number }>; lines?: { file: string | null; files: Array<{ file: string; covered: number; total: number; percent: number }> } } | null>(null);
+  const [coverage, setCoverage] = React.useState<{ tests: number; linkedTests: number; unlinkedTests: number; latest: { passed: number; failed: number; total: number } | null; files?: Array<{ file: string; total: number; passed: number; failed: number; skipped: number }>; history?: Array<{ at: number; passed: number; failed: number; total: number }>;
+    lineHistory?: Array<{ at: number; percent: number }>; lines?: { file: string | null; files: Array<{ file: string; covered: number; total: number; percent: number }> } } | null>(null);
   const [sort, setSort] = React.useState<"severity" | "status" | "updated">("severity");
   const load = React.useCallback(async () => {
     if (!docId) return;
@@ -183,6 +184,9 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
       <header>
         <strong>Business rules</strong>
         <small>{coverage ? `${coverage.tests} tests · ${coverage.linkedTests} linked · ${coverage.unlinkedTests} unlinked${coverage.latest ? ` · ${coverage.latest.passed}/${coverage.latest.total} pass` : ""}` : ""}</small>
+        {coverage?.lineHistory?.length ? (
+          <small className="board-rule-coverage-history">line trend: {coverage.lineHistory.slice(0, 5).map(item => `${item.percent}%`).join(" → ")}</small>
+        ) : null}
         {coverage?.history?.length ? (
           <small className="board-rule-coverage-history">history: {coverage.history.slice(0, 5).map(item => `${item.passed}/${item.total}`).join(" → ")}</small>
         ) : null}

@@ -212,6 +212,13 @@ CREATE TABLE IF NOT EXISTS suite_runs (
  name TEXT NOT NULL,
  status TEXT NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS coverage_snapshots (
+ id TEXT PRIMARY KEY,
+ doc_id TEXT NOT NULL,
+ percent INTEGER NOT NULL,
+ files_json TEXT NOT NULL,
+ created_at INTEGER NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS rule_coverage (
   rule_id TEXT PRIMARY KEY,
   linked_tests INTEGER NOT NULL,

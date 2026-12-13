@@ -9,6 +9,8 @@ import { mapRuleTests } from "./test-index";
 import { parseVitestJson, runTestCommand } from "./test-runner";
 import { withIsolatedWorktree } from "./worktree";
 import { readTestConfig } from "./test-config";
+import { readLineCoverage } from "./line-coverage";
+import { recordCoverageSnapshot } from "./rule-store";
 
 export const linkRulesToTests = (db: DatabaseSync, rules: IBusinessRule[]) => {
   const tests = listTestIndex(db);
@@ -73,6 +75,8 @@ export const runRule = async (deps: {
   );
   const parsed = parseVitestJson(result.output);
   recordSuiteRun(deps.db, deps.rule.docId, parsed);
+  const lines = readLineCoverage(deps.cwd);
+  if (lines.files.length) recordCoverageSnapshot(deps.db, deps.rule.docId, lines.files);
   const runs: IRuleRun[] = [];
   for (const link of authoritative) {
     const matched = parsed.find(item =>
