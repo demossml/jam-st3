@@ -223,6 +223,16 @@ export const styleExpansion = (snapshot: IBoardSnapshot, parentId: string): IBoa
     }
     connectorIds.add(connectorId);
   }
+  const childSet = new Set(parent.expansion.childIds);
+  for (const connector of next.doc.connectors) {
+    if (
+      connector.from.objectId === parentId &&
+      childSet.has(connector.to.objectId)
+    ) {
+      connector.color = palette.stroke;
+      connectorIds.add(connector.id);
+    }
+  }
   for (const connectorId of connectorIds) {
     const connector = next.doc.connectors.find(item => item.id === connectorId);
     if (connector) connector.color = palette.stroke;
