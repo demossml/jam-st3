@@ -35,6 +35,8 @@ export type IObjectSpec = IRect & {
   autoWidth?: boolean;
   outline?: "red" | "amber" | null;
   provenance?: IProvenance;
+ parentId?: string;
+ expansion?: import("../protocol/types").IExpansionRef;
 };
 
 export type IConnectorSpec = {

@@ -34,6 +34,8 @@ export type IObjectPatch = {
   width?: number;
   height?: number;
   outline?: "red" | "amber" | null;
+ parentId?: string;
+ expansion?: import("../protocol/types").IExpansionRef | null;
 };
 
 const outlineOf = (

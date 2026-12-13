@@ -68,6 +68,11 @@ Focus:
 - `board_scope_patch` - patch only ids inside the scope;
 - `code_context` - collect codeRefs/tests/contracts for the scope.
 
+Expansion:
+- `board_expand_block` - expand a block into child blocks;
+- `board_collapse_block` - hide/show children;
+- `board_children` - list child ids.
+
 Diagrams support up to 64 nodes; larger flows should be split into phases.
 
 ## Rules

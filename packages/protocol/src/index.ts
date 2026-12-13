@@ -77,6 +77,20 @@ export const zBoardIssue = z.object({
     .optional(),
 });
 
+export const zExpansionRef = z.object({
+  id: z.string().min(1).max(120),
+  parentId: z.string().min(1).max(120),
+  level: z.number().int().min(1).max(3),
+  childIds: z.array(z.string().min(1).max(120)).max(64),
+  sectionId: z.string().max(120).optional(),
+  codeHash: z.string().max(200),
+  generatorVersion: z.number().int().nonnegative(),
+  status: z.enum(["fresh", "stale", "partial"]),
+  collapsed: z.boolean(),
+  generatedAt: z.number(),
+});
+export type IExpansionRef = z.infer<typeof zExpansionRef>;
+
 export const zBoardObject = z.object({
   id: z.string().min(1).max(120),
   kind: zObjectKind,
@@ -92,6 +106,8 @@ export const zBoardObject = z.object({
   outline: z.enum(["red", "amber"]).optional(),
   issue: zBoardIssue.optional(),
   provenance: zProvenance.optional(),
+ parentId: z.string().min(1).max(120).optional(),
+ expansion: zExpansionRef.optional(),
 });
 
 export const zConnector = z.object({

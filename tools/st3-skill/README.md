@@ -133,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (28)
+### MCP tools (31)
 
 | Tool | Purpose |
 |---|---|
@@ -165,6 +165,9 @@ st3 uninstall [--purge]
 | `board_scope_validate` | Validate only the focus scope |
 | `board_scope_patch` | Patch only ids inside scope |
 | `code_context` | Collect codeRefs/tests/contracts for scope |
+| `board_expand_block` | Expand a block into child blocks |
+| `board_collapse_block` | Hide/show expanded children |
+| `board_children` | List child ids of an expanded block |
 
 Mutating tools validate their result and never recreate blocks implicitly.
 Layout/diagram tools use a nonce; issue/proposal status tools target explicit

@@ -52,6 +52,7 @@ import { parsePlan, withStatus, type PlanStatus } from "../board/plan";
 import { focusApi } from "../focus/api";
 import { expandScope } from "../focus/graph";
 import { applyScopedPatch } from "../focus/patch";
+import { applyExpansion, expansionChildren, setExpansionCollapsed, type IExpansionChildSpec } from "../expand/apply";
 import {
   validateBoard,
   validateDiagram,
@@ -669,7 +670,7 @@ const SCHEMAS: IToolDefinition[] = [
   },
 ];
 
-export const toolDefinitions = () => [...SCHEMAS, ...FOCUS_SCHEMAS];
+export const toolDefinitions = () => [...SCHEMAS, ...FOCUS_SCHEMAS, ...EXPAND_SCHEMAS];
 
 type IHandler = (
   context: IToolContext,
@@ -1467,6 +1468,61 @@ const FOCUS_SCHEMAS: IToolDefinition[] = [
   { name: "code_context", description: "Collect codeRefs/tests/contracts for a focus scope.", inputSchema: { type: "object", properties: { focusId: { type: "string" } }, required: ["focusId"], additionalProperties: false } },
 ];
 
+const expandBlockTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const parentId = str(args, "parentId");
+  const level = Number(args.level ?? 1);
+  if (level !== 1 && level !== 2 && level !== 3) throw new Error("level must be 1..3");
+  const children = (Array.isArray(args.children) ? args.children : []) as IExpansionChildSpec[];
+  if (children.length === 0) throw new Error("children required");
+  context.beginWrite?.(docId);
+  let record: unknown;
+  const result = await context.board.write(docId, current => {
+    const applied = applyExpansion(
+      current ?? emptySnapshot(),
+      {
+        parentId,
+        level,
+        codeHash: typeof args.codeHash === "string" ? args.codeHash : "manual",
+        generatorVersion: typeof args.generatorVersion === "number" ? args.generatorVersion : 1,
+        children: children.map(child => ({ id: child.id })),
+      },
+      children,
+    );
+    record = applied.record;
+    return applied.snapshot;
+  });
+  context.noteWrite?.(docId, result.rev);
+  return { rev: result.rev, parentId, record };
+};
+
+const collapseBlockTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const parentId = str(args, "parentId");
+  const collapsed = args.collapsed !== false;
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, current =>
+    setExpansionCollapsed(current ?? emptySnapshot(), parentId, collapsed),
+  );
+  context.noteWrite?.(docId, result.rev);
+  return { rev: result.rev, parentId, collapsed };
+};
+
+const childrenTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const parentId = str(args, "parentId");
+  const read = await context.board.read(docId);
+  return { parentId, childIds: expansionChildren(read.snapshot ?? emptySnapshot(), parentId) };
+};
+
+const EXPAND_SCHEMAS: IToolDefinition[] = [
+  { name: "board_expand_block", description: "Expand a block into child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, level: { type: "number" }, codeHash: { type: "string" }, generatorVersion: { type: "number" }, children: { type: "array", items: { type: "object" } } }, required: ["docId", "parentId", "children"], additionalProperties: false } },
+  { name: "board_collapse_block", description: "Collapse or expand child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, collapsed: { type: "boolean" } }, required: ["docId", "parentId"], additionalProperties: false } },
+  { name: "board_children", description: "List child ids of an expanded block.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
+];
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
   board_plan_read: planRead,
@@ -1496,6 +1552,9 @@ const HANDLERS: Record<string, IHandler> = {
   board_scope_validate: scopeValidateTool,
   board_scope_patch: scopePatchTool,
   code_context: codeContextTool,
+  board_expand_block: expandBlockTool,
+  board_collapse_block: collapseBlockTool,
+  board_children: childrenTool,
 };
 
 export const callTool = async (

@@ -75,6 +75,9 @@ describe("mcp tools", () => {
       "board_scope_validate",
       "board_scope_patch",
       "code_context",
+      "board_expand_block",
+      "board_collapse_block",
+      "board_children",
     ]);
   });
 
@@ -241,5 +244,32 @@ describe("error reporting", () => {
       'write failed with 400: {"error":"bad kind"}',
     );
     assert.equal(errorMessage("boom"), "boom");
+  });
+});
+
+describe("expansion tools", () => {
+  it("expands and collapses child blocks", async () => {
+    const board = fakeBoard();
+    await callTool({ board, allowWrite: true }, "board_expand_block", {
+      docId: "d",
+      parentId: "s1",
+      level: 1,
+      children: [
+        { id: "child-a", text: "child a" },
+        { id: "child-b", text: "child b" },
+      ],
+    });
+    const children = (await callTool({ board, allowWrite: true }, "board_children", {
+      docId: "d",
+      parentId: "s1",
+    })) as { childIds: string[] };
+    assert.deepEqual(children.childIds, ["child-a", "child-b"]);
+    await callTool({ board, allowWrite: true }, "board_collapse_block", {
+      docId: "d",
+      parentId: "s1",
+      collapsed: true,
+    });
+    const snap = (await board.read("d")).snapshot!;
+    assert.equal(snap.doc.objects["child-a"]?.hidden, true);
   });
 });

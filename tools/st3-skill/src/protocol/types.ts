@@ -42,6 +42,8 @@ export type IBoardObject = {
   outline?: "red" | "amber";
   issue?: IBoardIssue;
   provenance?: IProvenance;
+  parentId?: string;
+  expansion?: IExpansionRef;
   html?: string;
 };
 
@@ -93,4 +95,17 @@ export type IProvenance = {
   source?: "user" | "agent";
   updatedAt?: number;
   codeRefs?: string[];
+};
+
+export type IExpansionRef = {
+  id: string;
+  parentId: string;
+  level: 1 | 2 | 3;
+  childIds: string[];
+  sectionId?: string;
+  codeHash: string;
+  generatorVersion: number;
+  status: "fresh" | "stale" | "partial";
+  collapsed: boolean;
+  generatedAt: number;
 };
