@@ -220,3 +220,91 @@ export function CodeMapPortal({ docId }: { docId?: string }) {
     />
   ) : null;
 }
+
+export function ObjectExpansionMenu({ docId }: { docId?: string }) {
+  const [menu, setMenu] = React.useState<{
+    parentId: string;
+    x: number;
+    y: number;
+  } | null>(null);
+  const [codeMap, setCodeMap] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const handler = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const object = target?.closest?.(
+        "[data-object-id]",
+      ) as HTMLElement | null;
+      const parentId = object?.getAttribute("data-object-id");
+      if (!parentId) return;
+      event.preventDefault();
+      setMenu({ parentId, x: event.clientX, y: event.clientY });
+    };
+    window.addEventListener("contextmenu", handler);
+    return () => window.removeEventListener("contextmenu", handler);
+  }, []);
+  const current = menu;
+  const run = (level: number) => {
+    if (!docId || !current) return;
+    void fetch(`${BRIDGE}/st3/expand`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ docId, parentId: current.parentId, level }),
+    });
+    setMenu(null);
+  };
+  return (
+    <>
+      {current ? (
+        <div
+          className="board-object-menu"
+          style={{ left: current.x, top: current.y }}
+          onPointerDown={event => event.stopPropagation()}
+        >
+          <button type="button" onClick={() => run(1)}>
+            Expand L1
+          </button>
+          <button type="button" onClick={() => run(2)}>
+            Expand code L2
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!docId) return;
+              void fetch(`${BRIDGE}/st3/collapse`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                  docId,
+                  parentId: current.parentId,
+                  collapsed: true,
+                }),
+              });
+              setMenu(null);
+            }}
+          >
+            Collapse
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setCodeMap(current.parentId);
+              setMenu(null);
+            }}
+          >
+            Code map
+          </button>
+          <button type="button" onClick={() => setMenu(null)}>
+            Close
+          </button>
+        </div>
+      ) : null}
+      {codeMap ? (
+        <CodeMapPanel
+          docId={docId}
+          parentId={codeMap}
+          onClose={() => setCodeMap(null)}
+        />
+      ) : null}
+    </>
+  );
+}

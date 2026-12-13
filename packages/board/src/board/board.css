@@ -4430,3 +4430,25 @@
   margin: 6px 0 12px;
   padding-left: 20px;
 }
+.board-object-menu {
+  position: fixed;
+  z-index: 90;
+  display: grid;
+  min-width: 150px;
+  padding: 4px;
+  border: 1px solid var(--b-line);
+  border-radius: 8px;
+  background: var(--b-panel);
+  box-shadow: 0 12px 30px rgba(20,18,12,.2);
+}
+.board-object-menu button {
+  border: 0;
+  background: transparent;
+  color: var(--b-ink);
+  text-align: left;
+  padding: 7px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  font: inherit;
+}
+.board-object-menu button:hover { background: var(--b-hover); }

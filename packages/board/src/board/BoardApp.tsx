@@ -58,7 +58,11 @@ import { toggleToolbarMenu, type ToolbarMenu } from "./toolbar-menu";
 import { AgentErrorBoundary } from "./agent-boundary";
 import { IssueBadges } from "./issues";
 import { ProposalBadges, ProposalFilter, hasOpenProposals } from "./proposals";
-import { CodeMapPortal, ExpansionBadges } from "./expand-ui";
+import {
+  CodeMapPortal,
+  ExpansionBadges,
+  ObjectExpansionMenu,
+} from "./expand-ui";
 import { SyncBar } from "./sync-bar";
 import { withTimeout } from "./with-timeout";
 import { shouldSkipCloudSave } from "./save-guard";
@@ -6481,6 +6485,7 @@ function BoardSurface({
           )}
         </BoardWorld>
         <CodeMapPortal docId={docId} />
+        <ObjectExpansionMenu docId={docId} />
         {commentMode && canComment ? (
           <div
             className="board-comment-placer"
