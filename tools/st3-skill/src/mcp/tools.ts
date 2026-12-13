@@ -1630,6 +1630,7 @@ const ruleListTool: IHandler = async (context, args) => {
   const rules = listRules(context.db, docId).map(rule =>
     context.codeRoots?.[0] ? markRuleStale(context.db!, rule, context.codeRoots[0]) : rule,
   );
+  linkRulesToTests(context.db, rules);
   return { rules };
 };
 

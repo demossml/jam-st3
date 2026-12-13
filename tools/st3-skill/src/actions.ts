@@ -403,6 +403,7 @@ export const createActionHandler = (deps: IActionDeps) => {
       const rules = listRules(deps.db, docId).map(rule =>
         deps.codeRoots?.[0] ? markRuleStale(deps.db!, rule, deps.codeRoots[0]) : rule,
       );
+      linkRulesToTests(deps.db, rules);
       json(response, 200, { rules });
       return true;
     }

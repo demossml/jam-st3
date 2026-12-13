@@ -221,7 +221,16 @@ export function RulesSection({ docId }: { docId?: string }) {
           ))}
         </ul>
       )}
-      {compare ? <p className="board-rule-compare">A/B: matched {compare.matched?.length ?? 0} · onlyA {compare.onlyA?.length ?? 0} · onlyB {compare.onlyB?.length ?? 0}</p> : null}
+      {compare ? (
+        <div className="board-rule-compare">
+          <strong>A/B: matched {compare.matched?.length ?? 0} · onlyA {compare.onlyA?.length ?? 0} · onlyB {compare.onlyB?.length ?? 0}</strong>
+          <ul>
+            {(compare.matched as Array<{ a?: { title?: string }; b?: { title?: string } }> | undefined)?.map((item, index) => <li key={`m-${index}`}>matched: {item.a?.title ?? "?"} / {item.b?.title ?? "?"}</li>)}
+            {(compare.onlyA as Array<{ title?: string }> | undefined)?.map((item, index) => <li key={`a-${index}`}>only A: {item.title ?? "?"}</li>)}
+            {(compare.onlyB as Array<{ title?: string }> | undefined)?.map((item, index) => <li key={`b-${index}`}>only B: {item.title ?? "?"}</li>)}
+          </ul>
+        </div>
+      ) : null}
       {detail ? (
         <div className="board-rule-detail">
           <header><strong>{detail.rule.title}</strong><button type="button" onClick={() => setDetail(null)}>Close</button></header>
