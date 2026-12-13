@@ -60,6 +60,7 @@ Usage:
   st3 start
   st3 stop
   st3 analysis --doc ID [--root OBJECT_ID] [--json] [--fail-on high]
+  st3 rules [--doc ID] [--json]
 
 Install writes ~/.config/st3/config.json (0600), copies SKILL.md into
 ~/.claude/skills, ~/.agents/skills, ~/.opencode/skills, registers the st3 MCP
@@ -334,6 +335,22 @@ const runAnalysis = async (get: (name: string) => string | undefined, has: (name
   process.exit(failed ? 1 : 0);
 };
 
+
+const runRules = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
+  const docId = get("doc") ?? process.env.JAM_DOCS?.split(",")[0]?.trim();
+  const port = get("port") ?? process.env.BRIDGE_PORT ?? "8790";
+  if (!docId) throw new Error("--doc or JAM_DOCS required");
+  const response = await fetch(`http://127.0.0.1:${port}/st3/rules/run`, {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId }),
+  });
+  const data = await response.json() as { results?: Array<{ rule?: { status?: string; title?: string } }>; error?: string };
+  if (!response.ok) throw new Error(data.error ?? `rules HTTP ${response.status}`);
+  if (has("json")) process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
+  else for (const result of data.results ?? []) process.stdout.write(`${result.rule?.status ?? "?"} ${result.rule?.title ?? ""}\n`);
+  const failed = (data.results ?? []).some(result => result.rule?.status === "failing" || result.rule?.status === "unknown");
+  process.exit(failed ? 1 : 0);
+};
+
 const main = async () => {
   const { command, get, has } = flags();
   if (command === "install") return install();
@@ -342,6 +359,7 @@ const main = async () => {
   if (command === "start") return start();
   if (command === "stop") return stop();
   if (command === "analysis") return runAnalysis(get, has);
+  if (command === "rules") return runRules(get, has);
   if (command === "doctor") {
     ensureBuilt();
     const paths = appPaths();

@@ -4,6 +4,10 @@ import { openDb } from "../src/db";
 import type { IBoardSnapshot } from "../src/protocol/types";
 import { extractRules } from "../src/analysis/rules-extract";
 import { approveRule, getRule, linkRuleTest, listRules, replaceTestIndex, upsertRule } from "../src/analysis/rule-store";
+import { applyTestProposal, generateTestProposal } from "../src/analysis/rule-proposals";
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { mapRuleTests } from "../src/analysis/test-index";
 import { runRule } from "../src/analysis/rule-engine";
 
@@ -94,4 +98,17 @@ describe("business rules", () => {
     const result = await runRule({ db, rule: approved, cwd: process.cwd(), boardRev: 1, command });
     assert.equal(result.rule.status, "failing");
     assert.equal(result.runs[0]?.status, "fail");
+  });
+
+  it("generates and applies a test proposal only with approval", () => {
+    const db = openDb(":memory:");
+    const rule = upsertRule(db, extractRules(snapshot(), ["a"], "doc")[0]!);
+    const proposal = generateTestProposal(db, rule);
+    assert.match(proposal.patch, /tests\//);
+    const root = mkdtempSync(join(tmpdir(), "st3-proposal-"));
+    assert.equal(applyTestProposal(db, proposal, root, false).applied, false);
+    const result = applyTestProposal(db, proposal, root, true);
+    assert.equal(result.applied, true);
+    assert.ok(existsSync(join(root, proposal.testPath)));
+    assert.match(readFileSync(join(root, proposal.testPath), "utf8"), /describe/);
   });

@@ -92,6 +92,8 @@ describe("mcp tools", () => {
  "business_rule_reopen",
  "business_rule_run",
  "test_index_refresh",
+ "business_rule_generate_test",
+ "business_rule_apply_test",
  "test_results",
     ]);
   });

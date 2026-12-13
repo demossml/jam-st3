@@ -4632,3 +4632,7 @@
 .board-rules-section li { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; font-size: 12px; }
 .board-rules-section li small { grid-column: 2; color: #6b7280; }
 .board-rules-section li > span { font-family: ui-monospace, monospace; font-size: 10px; }
+
+.board-rule-proposal { margin-top: 10px; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; }
+.board-rule-proposal header { display: flex; justify-content: space-between; gap: 8px; }
+.board-rule-proposal pre { max-height: 160px; overflow: auto; font-size: 10px; white-space: pre-wrap; }

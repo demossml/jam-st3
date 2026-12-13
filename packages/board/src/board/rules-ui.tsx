@@ -83,6 +83,7 @@ export function RulesSection({ docId }: { docId?: string }) {
   const [rules, setRules] = React.useState<Rule[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [proposal, setProposal] = React.useState<{ id: string; testPath: string; patch: string } | null>(null);
   const load = React.useCallback(async () => {
     if (!docId) return;
     const response = await fetch(`${BRIDGE}/st3/rules?docId=${encodeURIComponent(docId)}`);
@@ -124,6 +125,28 @@ export function RulesSection({ docId }: { docId?: string }) {
     } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
   };
 
+  const generate = async (ruleId: string) => {
+    setBusy(true); setError(null);
+    try {
+      const response = await fetch(`${BRIDGE}/st3/rules/${ruleId}/generate-test`, { method: "POST" });
+      const data = (await response.json().catch(() => ({}))) as { proposal?: { id: string; testPath: string; patch: string }; error?: string };
+      if (!response.ok || !data.proposal) throw new Error(data.error ?? `HTTP ${response.status}`);
+      setProposal(data.proposal);
+    } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
+  };
+  const applyProposal = async () => {
+    if (!proposal) return;
+    setBusy(true); setError(null);
+    try {
+      const response = await fetch(`${BRIDGE}/st3/rules/proposals/${proposal.id}/apply`, {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ approve: true }),
+      });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+      setProposal(null);
+    } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
+  };
+
   return (
     <section className="board-rules-section">
       <header>
@@ -143,11 +166,18 @@ export function RulesSection({ docId }: { docId?: string }) {
               <small>{rule.severity} · {rule.blockIds.join(", ")}</small>
               <button type="button" onClick={() => void act(rule.id, "approve")} disabled={busy}>Approve</button>
               <button type="button" onClick={() => void act(rule.id, "dismiss")} disabled={busy}>Dismiss</button>
+              <button type="button" onClick={() => void generate(rule.id)} disabled={busy}>Test patch</button>
               <button type="button" onClick={() => void run("run", rule.id)} disabled={busy}>Run</button>
             </li>
           ))}
         </ul>
       )}
+      {proposal ? (
+        <div className="board-rule-proposal">
+          <header><strong>{proposal.testPath}</strong><button type="button" onClick={() => void applyProposal()} disabled={busy}>Apply</button></header>
+          <pre>{proposal.patch}</pre>
+        </div>
+      ) : null}
     </section>
   );
 }

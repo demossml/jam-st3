@@ -12,6 +12,7 @@ import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } 
 import { approveRule, dismissRule, getRule, listRuleTests, listRules, listTestIndex, reopenRule, upsertRule } from "./analysis/rule-store";
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
+import { applyTestProposal, generateTestProposal, getTestProposal } from "./analysis/rule-proposals";
 import { linkRulesToTests, runRule } from "./analysis/rule-engine";
 import { refreshTestIndex } from "./analysis/test-index";
 
@@ -401,6 +402,14 @@ export const createActionHandler = (deps: IActionDeps) => {
       json(response, 200, { rules: listRules(deps.db, docId) });
       return true;
     }
+    if (request.method === "GET" && url.pathname.startsWith("/st3/rules/proposals/")) {
+      if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
+      const id = url.pathname.split("/").pop() ?? "";
+      const proposal = getTestProposal(deps.db, id);
+      if (!proposal) { json(response, 404, { error: "proposal not found" }); return true; }
+      json(response, 200, proposal);
+      return true;
+    }
     if (request.method === "GET" && url.pathname.startsWith("/st3/rules/")) {
       if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
       const id = url.pathname.split("/").pop() ?? "";
@@ -661,6 +670,29 @@ export const createActionHandler = (deps: IActionDeps) => {
         else if (action === "dismiss") dismissRule(deps.db, id);
         else reopenRule(deps.db, id);
         json(response, 200, { ok: true, rule: getRule(deps.db, id) });
+      } else if (url.pathname.startsWith("/st3/rules/") && url.pathname.endsWith("/generate-test")) {
+        if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+        const id = url.pathname.split("/")[3] ?? "";
+        const rule = getRule(deps.db, id);
+        if (!rule) throw new ActionError(404, "rule not found");
+        json(response, 200, { proposal: generateTestProposal(deps.db, rule) });
+      } else if (url.pathname.startsWith("/st3/rules/proposals/") && url.pathname.endsWith("/apply")) {
+        if (!deps.db || !deps.codeRoots?.[0]) throw new ActionError(400, "db and codeRoots required");
+        const id = url.pathname.split("/")[4] ?? "";
+        const proposal = getTestProposal(deps.db, id);
+        if (!proposal) throw new ActionError(404, "proposal not found");
+        json(response, 200, applyTestProposal(deps.db, proposal, deps.codeRoots[0], body.approve === true));
+      } else if (url.pathname === "/st3/rules/run") {
+        if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
+        const docId = textField(body, "docId");
+        if (!docId) throw new ActionError(400, "docId required");
+        const read = await deps.board.read(docId);
+        const rules = listRules(deps.db, docId).filter(rule => rule.status === "approved" || rule.status === "active");
+        const results = [];
+        for (const rule of rules) {
+          results.push(await runRule({ db: deps.db, rule, cwd: deps.codeRoots[0]!, boardRev: read.rev, command: process.env.ST3_TEST_COMMAND }));
+        }
+        json(response, 200, { ok: true, results });
       } else if (url.pathname.startsWith("/st3/rules/") && url.pathname.endsWith("/run")) {
         if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
         const id = url.pathname.split("/")[3] ?? "";

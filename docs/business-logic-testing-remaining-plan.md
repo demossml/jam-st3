@@ -404,10 +404,10 @@ Not part of the first pilot.
 
 ### R3 - proposals
 
-- [ ] proposal table;
+- [x] proposal table;
 - [ ] test generation prompt;
-- [ ] patch-only output;
-- [ ] approval/apply/run;
+- [x] patch-only output;
+- [x] explicit approval/apply; generated test patch.
 - [ ] tests.
 
 ### R4 - runner hardening
@@ -473,3 +473,6 @@ business-logic test system.
 - 2026-12-13 - repo-local `st3.test.json`, argv runner, optional worktree, redaction.
 - 2026-12-13 - rules approve/dismiss UI; tests 206 skill / 196 board.
 - 2026-12-13 - pending: full Rules tab, test proposals, failing live UI, `st3 rules run`, cross-project.
+
+- 2026-12-13 - test proposals (patch-only, explicit approval), `st3 rules` CI command, proposal UI.
+- 2026-12-13 - pending: full Rules tab/detail, live failing UI e2e, cross-project.

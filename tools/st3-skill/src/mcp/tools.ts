@@ -58,6 +58,7 @@ import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } 
 import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listRules, reopenRule, upsertRule } from "../analysis/rule-store";
 import { extractRules } from "../analysis/rules-extract";
 import { extractLlmRules } from "../analysis/llm-rules";
+import { applyTestProposal, generateTestProposal, getTestProposal } from "../analysis/rule-proposals";
 import { linkRulesToTests, runRule } from "../analysis/rule-engine";
 import { refreshTestIndex } from "../analysis/test-index";
 
@@ -1696,6 +1697,20 @@ const ruleReopenTool: IHandler = async (context, args) => {
   return { rule: getRule(context.db, ruleId) };
 };
 
+
+const ruleGenerateTestTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const rule = getRule(context.db, str(args, "ruleId"));
+  if (!rule) throw new Error("rule not found");
+  return { proposal: generateTestProposal(context.db, rule) };
+};
+const ruleApplyTestTool: IHandler = async (context, args) => {
+  if (!context.db || !context.codeRoots?.[0]) throw new Error("db and codeRoots required");
+  const proposal = getTestProposal(context.db, str(args, "proposalId"));
+  if (!proposal) throw new Error("proposal not found");
+  return applyTestProposal(context.db, proposal, context.codeRoots[0], args.approve === true);
+};
+
 const RULE_SCHEMAS: IToolDefinition[] = [
   { name: "business_rule_list", description: "List business rules for a board.", inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false } },
   { name: "business_rule_extract", description: "Extract explicit business rules from blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
@@ -1704,6 +1719,8 @@ const RULE_SCHEMAS: IToolDefinition[] = [
   { name: "business_rule_reopen", description: "Reopen an approved business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
   { name: "business_rule_run", description: "Run linked tests for a business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
   { name: "test_index_refresh", description: "Refresh the test index from code roots.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "business_rule_generate_test", description: "Generate a Vitest test proposal for a rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
+  { name: "business_rule_apply_test", description: "Apply a test proposal only when explicitly approved.", inputSchema: { type: "object", properties: { proposalId: { type: "string" }, approve: { type: "boolean" } }, required: ["proposalId"], additionalProperties: false } },
   { name: "test_results", description: "List test links and runs for a rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
 ];
 
@@ -1741,6 +1758,8 @@ const HANDLERS: Record<string, IHandler> = {
   board_children: childrenTool,
   board_code_resolve: codeResolveTool,
  test_results: testResultsTool,
+ business_rule_apply_test: ruleApplyTestTool,
+ business_rule_generate_test: ruleGenerateTestTool,
  test_index_refresh: testIndexRefreshTool,
  business_rule_run: ruleRunTool,
  business_rule_reopen: ruleReopenTool,
