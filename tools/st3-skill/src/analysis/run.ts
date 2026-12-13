@@ -135,7 +135,7 @@ export const runAnalysis = async (deps: {
     ? allFiles.filter(file => refs.has(file.rel) || refs.has(file.path))
     : allFiles;
   const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
-  const scopeHash = hash(`v9:${ids.join("|")}`);
+  const scopeHash = hash(`v10:${ids.join("|")}`);
   const cached = deps.db
     .prepare("SELECT * FROM analysis_runs WHERE doc_id=? AND scope_hash=? AND code_hash=? AND status='done' ORDER BY created_at DESC LIMIT 1")
     .get(deps.input.docId, scopeHash, codeHash) as Record<string, unknown> | undefined;

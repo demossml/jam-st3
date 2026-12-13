@@ -4474,3 +4474,11 @@
 .board-analysis footer { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
 .board-analysis-error { color:#dc2626; }
 .board-analysis-diff { color: var(--b-muted); font-size: 12px; margin: 0 0 8px; }
+
+.board-analysis-refs {
+  margin-top: 4px;
+  font-family: ui-monospace, SFMono-Regular, monospace;
+  font-size: 10px;
+  color: #6b7280;
+  overflow-wrap: anywhere;
+}

@@ -13,6 +13,7 @@ type Finding = {
   detail: string;
   recommendation: string;
   blockIds: string[];
+  codeRefs?: string[];
 };
 
 export function AnalysisPanel({
@@ -176,6 +177,11 @@ export function AnalysisPanel({
                         </small>
                         <p>{finding.detail}</p>
                         <em>{finding.recommendation}</em>
+                        {finding.codeRefs?.length ? (
+                          <div className="board-analysis-refs">
+                            {finding.codeRefs.slice(0, 4).join(" · ")}
+                          </div>
+                        ) : null}
                       </li>
                     ))}
                   </ul>
