@@ -54,7 +54,7 @@ import { expandScope } from "../focus/graph";
 import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import { searchSymbols } from "../expand/code-index";
-import { applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
+import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
 import {
   validateBoard,
   validateDiagram,
@@ -1594,6 +1594,16 @@ const analysisCancelTool: IHandler = async (context, args) => {
 };
 
 
+const analysisApplyRefsTool: IHandler = async (context, args) => {
+ if (!context.codeRoots?.length) throw new Error("codeRoots not configured");
+ return applyAutoRefs({
+ board: context.board,
+ codeRoots: context.codeRoots,
+ docId: str(args, "docId"),
+ rootObjectIds: Array.isArray(args.rootObjectIds) ? args.rootObjectIds.map(String) : undefined,
+ });
+};
+
 const analysisDiffTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   return diffAnalysis(context.db, str(args, "fromRun"), str(args, "toRun"));
@@ -1606,7 +1616,8 @@ const EXPAND_SCHEMAS: IToolDefinition[] = [
   { name: "analysis_start", description: "Analyze board scope against code and hypotheses.", inputSchema: { type: "object", properties: { docId: { type: "string" }, focusId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
   { name: "analysis_findings", description: "Read findings for an analysis run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false } },
   { name: "analysis_apply", description: "Write analysis findings to the board as issues.", inputSchema: { type: "object", properties: { docId: { type: "string" }, runId: { type: "string" } }, required: ["docId", "runId"], additionalProperties: false } },
-  { name: "analysis_diff", description: "Compare findings between two analysis runs.", inputSchema: { type: "object", properties: { fromRun: { type: "string" }, toRun: { type: "string" } }, required: ["fromRun", "toRun"], additionalProperties: false } },
+  { name: "analysis_apply_refs", description: "Auto-resolve and persist codeRefs for analyzed blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
+ { name: "analysis_diff", description: "Compare findings between two analysis runs.", inputSchema: { type: "object", properties: { fromRun: { type: "string" }, toRun: { type: "string" } }, required: ["fromRun", "toRun"], additionalProperties: false } },
   { name: "analysis_cancel", description: "Cancel an analysis run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false } },
   { name: "board_code_resolve", description: "Resolve a block text to code symbol candidates.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, query: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
 ];

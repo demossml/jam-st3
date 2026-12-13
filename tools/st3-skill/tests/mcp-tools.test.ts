@@ -81,6 +81,7 @@ describe("mcp tools", () => {
  "analysis_start",
  "analysis_findings",
  "analysis_apply",
+ "analysis_apply_refs",
  "analysis_diff",
  "analysis_cancel",
  "board_code_resolve",

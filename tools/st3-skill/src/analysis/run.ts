@@ -327,3 +327,36 @@ export const diffAnalysis = (db: DatabaseSync, fromRun: string, toRun: string) =
     persisting: after.filter(item => beforeKeys.has(item.key)),
   };
 };
+
+export const applyAutoRefs = async (deps: {
+  board: IBoardClient;
+  codeRoots: string[];
+  docId: string;
+  rootObjectIds?: string[];
+}): Promise<{ rev: number; updated: string[] }> => {
+  const read = await deps.board.read(deps.docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const ids = scopeIds(snapshot, deps.rootObjectIds);
+  const updated: string[] = [];
+  const result = await deps.board.write(deps.docId, current => {
+    const next = structuredClone(current ?? snapshot);
+    for (const id of ids) {
+      const object = next.doc.objects[id];
+      if (!object?.text || !object.provenance) continue;
+      if ((object.provenance.codeRefs ?? []).length > 0) continue;
+      const candidates = searchSymbols(deps.codeRoots, object.text, 2);
+      const top = candidates[0];
+      const runnerUp = candidates[1];
+      if (!top || top.score < 80) continue;
+      if (runnerUp && runnerUp.score === top.score) continue;
+      object.provenance = {
+        ...object.provenance,
+        codeRefs: [top.codeRef],
+        updatedAt: Date.now(),
+      };
+      updated.push(id);
+    }
+    return next;
+  });
+  return { rev: result.rev, updated };
+};

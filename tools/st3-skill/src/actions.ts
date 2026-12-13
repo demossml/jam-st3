@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
-import { applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
+import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
 import { createJob } from "./jobs";
@@ -609,7 +609,16 @@ export const createActionHandler = (deps: IActionDeps) => {
         const rootObjectIds = Array.isArray(body.rootObjectIds) ? body.rootObjectIds.filter((id): id is string => typeof id === "string") : undefined;
         const result = await runAnalysis({ board: deps.board, db: deps.db, codeRoots: deps.codeRoots, input: { docId, rootObjectIds, focusId: textField(body, "focusId") || undefined, codeRoots: deps.codeRoots } });
         json(response, 200, { ok: true, runId: result.run.id, run: result.run, findings: result.findings });
-      } else if (url.pathname === "/st3/analysis/apply") {
+      } else if (url.pathname === "/st3/analysis/apply-refs") {
+    const docId = textField(body, "docId");
+    if (!docId || !deps.codeRoots) throw new ActionError(400, "docId and codeRoots required");
+    const result = await applyAutoRefs({
+      board: deps.board,
+      codeRoots: deps.codeRoots,
+      docId,
+      rootObjectIds: Array.isArray(body.rootObjectIds) ? body.rootObjectIds.map(String) : undefined,
+    });
+    json(response, 200, { ok: true, ...result }); } else if (url.pathname === "/st3/analysis/apply") {
         const docId = textField(body, "docId");
         const runId = textField(body, "runId");
         if (!docId || !runId || !deps.db) throw new ActionError(400, "docId, runId, db required");

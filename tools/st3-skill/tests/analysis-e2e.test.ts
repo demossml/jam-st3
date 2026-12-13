@@ -6,7 +6,7 @@ import { describe, it } from "vitest";
 import { openDb } from "../src/db";
 import type { IBoardClient } from "../src/board/client";
 import type { IBoardSnapshot } from "../src/protocol/types";
-import { applyFindings, diffAnalysis, runAnalysis } from "../src/analysis/run";
+import { applyAutoRefs, applyFindings, diffAnalysis, runAnalysis } from "../src/analysis/run";
 
 const snapshot = (): IBoardSnapshot => ({
   doc: {
@@ -48,6 +48,9 @@ describe("analysis e2e", () => {
       input: { docId: "doc", codeRoots: [root], useLlm: false },
     });
     assert.ok(result.findings.length > 0);
+    const refs = await applyAutoRefs({ board: client, codeRoots: [root], docId: "doc" });
+    assert.deepEqual(refs.updated, ["a"]);
+    assert.ok(current.value.doc.objects.a?.provenance?.codeRefs?.length);
     await applyFindings({ board: client, db, docId: "doc", findings: result.findings, mode: "issues" });
     assert.equal(current.value.doc.objects.a?.issue?.status, "open");
     await applyFindings({ board: client, db, docId: "doc", findings: result.findings, mode: "proposals" });
