@@ -140,6 +140,10 @@ const stripMetadata = (snapshot: IBoardSnapshot) => {
       delete clean.doc.objects[id]?.provenance;
       delete clean.doc.objects[id]?.outline;
       delete clean.doc.objects[id]?.issue;
+      delete clean.doc.objects[id]?.expansion;
+      delete clean.doc.objects[id]?.expansionChild;
+      delete clean.doc.objects[id]?.parentId;
+      delete clean.doc.objects[id]?.hidden;
       continue;
     }
     delete clean.doc.objects[id];
@@ -151,6 +155,9 @@ const stripMetadata = (snapshot: IBoardSnapshot) => {
     .filter(connector => !isDiagnosticId(connector.id))
     .map(connector => {
       delete connector.provenance;
+      delete connector.hidden;
+      delete connector.color;
+      delete connector.dash;
       return connector;
     });
   return JSON.stringify(clean);
