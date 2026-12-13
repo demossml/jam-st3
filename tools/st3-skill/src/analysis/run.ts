@@ -167,26 +167,51 @@ export const applyFindings = async (deps: {
   docId: string;
   findings: AnalysisFinding[];
 }) => {
-  const selected = deps.findings.filter(finding => finding.blockIds.length > 0);
-  if (selected.length === 0) return { rev: 0, applied: 0 };
+  if (deps.findings.length === 0) return { rev: 0, applied: 0 };
   let applied = 0;
   const result = await deps.board.write(deps.docId, current => {
     const next = structuredClone(current ?? emptySnapshot());
-    for (const finding of selected) {
-      for (const blockId of finding.blockIds) {
-        const object = next.doc.objects[blockId];
-        if (!object) continue;
-        object.issue = {
-          id: `analysis-${finding.id}`,
-          code: finding.category.toUpperCase(),
-          severity: finding.severity === "blocker" ? "error" : finding.severity === "high" ? "error" : "warning",
-          title: finding.title,
-          detail: finding.detail,
-          recommendation: finding.recommendation,
-          status: "open",
-          updatedAt: Date.now(),
+    const maxY = Math.max(0, ...Object.keys(next.doc.objects).map(id => {
+      const pos = next.positions[id];
+      const size = next.doc.sizes[id];
+      return pos && size ? pos.y + size.height : 0;
+    }));
+    let index = 0;
+    for (const finding of deps.findings) {
+      const issue = {
+        id: `analysis-${finding.id}`,
+        code: finding.category.toUpperCase(),
+        severity: finding.severity === "blocker" || finding.severity === "high" ? "error" as const : "warning" as const,
+        title: finding.title,
+        detail: finding.detail,
+        recommendation: finding.recommendation,
+        status: "open" as const,
+        updatedAt: Date.now(),
+      };
+      if (finding.blockIds.length > 0) {
+        for (const blockId of finding.blockIds) {
+          const object = next.doc.objects[blockId];
+          if (!object) continue;
+          object.issue = issue;
+          if (issue.severity === "error") object.outline = "red";
+          applied += 1;
+        }
+        continue;
+      }
+      const id = `st3/analysis/${finding.id}`;
+      if (!next.doc.objects[id]) {
+        next.doc.objects[id] = {
+          id,
+          kind: "rect",
+          text: `[analysis] ${finding.title}`,
+          color: issue.severity === "error" ? "shape-red-tint" : "shape-yellow-tint",
+          issue,
+          outline: issue.severity === "error" ? "red" : "amber",
         };
-        if (finding.severity === "blocker" || finding.severity === "high") object.outline = "red";
+        next.doc.sizes[id] = { width: 300, height: 80 };
+        next.positions[id] = { x: 0, y: maxY + 120 + index * 100 };
+        next.doc.order.push(id);
+        index += 1;
         applied += 1;
       }
     }
@@ -194,4 +219,25 @@ export const applyFindings = async (deps: {
   });
   noteOwnWrite(deps.db, deps.docId, result.rev);
   return { rev: result.rev, applied };
+};
+
+export const diffAnalysis = (db: DatabaseSync, fromRun: string, toRun: string) => {
+  const load = (runId: string) => {
+    const result = getAnalysis(db, runId);
+    if (!result) throw new Error(`analysis run not found: ${runId}`);
+    return (result.findings as Record<string, unknown>[]).map(row => ({
+      key: `${row.category}:${row.title}:${row.block_ids_json}:${row.code_refs_json}`,
+      title: String(row.title),
+      severity: String(row.severity),
+    }));
+  };
+  const before = load(fromRun);
+  const after = load(toRun);
+  const beforeKeys = new Set(before.map(item => item.key));
+  const afterKeys = new Set(after.map(item => item.key));
+  return {
+    added: after.filter(item => !beforeKeys.has(item.key)),
+    removed: before.filter(item => !afterKeys.has(item.key)),
+    persisting: after.filter(item => beforeKeys.has(item.key)),
+  };
 };

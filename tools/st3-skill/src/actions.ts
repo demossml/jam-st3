@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
-import { applyFindings, getAnalysis, runAnalysis } from "./analysis/run";
+import { applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
 import { createJob } from "./jobs";
@@ -383,6 +383,20 @@ export const createActionHandler = (deps: IActionDeps) => {
     cors(request, response);
     if (request.method === "OPTIONS") {
       response.writeHead(204).end();
+      return true;
+    }
+    if (request.method === "GET" && url.pathname === "/st3/analysis/diff") {
+      if (!deps.db) {
+        json(response, 400, { error: "BRIDGE_DB required" });
+        return true;
+      }
+      const fromRun = url.searchParams.get("fromRun") ?? "";
+      const toRun = url.searchParams.get("toRun") ?? "";
+      if (!fromRun || !toRun) {
+        json(response, 400, { error: "fromRun and toRun required" });
+        return true;
+      }
+      json(response, 200, diffAnalysis(deps.db, fromRun, toRun));
       return true;
     }
     if (request.method === "GET" && url.pathname.startsWith("/st3/analysis/")) {

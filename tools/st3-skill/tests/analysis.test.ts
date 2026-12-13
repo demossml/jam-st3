@@ -6,7 +6,7 @@ import { describe, it } from "vitest";
 import type { IBoardClient } from "../src/board/client";
 import type { IBoardSnapshot } from "../src/protocol/types";
 import { openDb } from "../src/db";
-import { runAnalysis, applyFindings, getAnalysis } from "../src/analysis/run";
+import { runAnalysis, applyFindings, diffAnalysis, getAnalysis } from "../src/analysis/run";
 
 const snapshot = (): IBoardSnapshot => ({
   doc: {
@@ -75,5 +75,34 @@ describe("analysis", () => {
     assert.ok(applied.applied > 0);
     assert.ok(current.value.doc.objects.a?.issue);
     assert.equal(current.value.doc.objects.a?.issue?.status, "open");
+  });
+});
+
+describe("analysis apply and diff", () => {
+  it("creates a board issue block for blockless findings", async () => {
+    const { board, current } = fakeBoard();
+    const db = openDb(":memory:");
+    const result = await applyFindings({
+      board,
+      db,
+      docId: "d",
+      findings: [{
+        id: "finding-x", runId: "run", category: "data", severity: "low", confidence: 0.6,
+        title: "Storage not represented", detail: "d", recommendation: "r", evidence: [], blockIds: [], codeRefs: [], status: "open",
+      }],
+    });
+    assert.equal(result.applied, 1);
+    assert.ok(Object.keys(current.value.doc.objects).some(id => id.startsWith("st3/analysis/")));
+  });
+
+  it("reports persisting findings for the same run", async () => {
+    const root = mkdtempSync(join(tmpdir(), "st3-analysis-"));
+    const { board } = fakeBoard();
+    const db = openDb(":memory:");
+    const result = await runAnalysis({ board, db, codeRoots: [root], input: { docId: "d", codeRoots: [root] } });
+    const diff = diffAnalysis(db, result.run.id, result.run.id);
+    assert.equal(diff.added.length, 0);
+    assert.equal(diff.removed.length, 0);
+    assert.equal(diff.persisting.length, result.findings.length);
   });
 });

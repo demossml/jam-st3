@@ -508,8 +508,8 @@ Rules:
 - [x] P3 API/storage/test extractors.
 - [~] P3 type extractors (basic via TypeScript symbol index; no field-level comparison yet).
 - [ ] P4 LLM semantic pass.
-- [x] P5 findings -> board issues (`analysis_apply`) + analysis panel on the board; blockless proposals still pending.
-- [~] P6 same scope/codeHash cache implemented; finding diff between runs still pending.
+- [x] P5 findings -> board issues (`analysis_apply`) + analysis panel; blockless findings create analysis issue blocks.
+- [x] P6 same scope/codeHash cache + `analysis_diff` between runs.
 - [~] P7 unit tests for analysis/rules/apply; full UI e2e pending.
 
 Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no matching test`).
@@ -517,4 +517,5 @@ Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no 
 ## 17. Execution log
 
 - 2026-12-13 — analysis backend, rules, extractors, MCP/HTTP, tests — d0b7fd3
-- 2026-12-13 — analysis UI panel, apply issues, run cache — pending commit
+- 2026-12-13 — analysis UI panel, apply issues, run cache — 0792fe0
+- 2026-12-13 — blockless findings blocks and analysis diff — pending commit

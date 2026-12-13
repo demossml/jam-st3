@@ -54,7 +54,7 @@ import { expandScope } from "../focus/graph";
 import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import { searchSymbols } from "../expand/code-index";
-import { applyFindings, getAnalysis, runAnalysis } from "../analysis/run";
+import { applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
 import {
   validateBoard,
   validateDiagram,
@@ -1593,6 +1593,12 @@ const analysisCancelTool: IHandler = async (context, args) => {
   return { runId, status: "cancelled" };
 };
 
+
+const analysisDiffTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return diffAnalysis(context.db, str(args, "fromRun"), str(args, "toRun"));
+};
+
 const EXPAND_SCHEMAS: IToolDefinition[] = [
   { name: "board_expand_block", description: "Expand a block into child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, level: { type: "number" }, codeHash: { type: "string" }, generatorVersion: { type: "number" }, children: { type: "array", items: { type: "object" } } }, required: ["docId", "parentId", "children"], additionalProperties: false } },
   { name: "board_collapse_block", description: "Collapse or expand child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, collapsed: { type: "boolean" } }, required: ["docId", "parentId"], additionalProperties: false } },
@@ -1600,6 +1606,7 @@ const EXPAND_SCHEMAS: IToolDefinition[] = [
   { name: "analysis_start", description: "Analyze board scope against code and hypotheses.", inputSchema: { type: "object", properties: { docId: { type: "string" }, focusId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
   { name: "analysis_findings", description: "Read findings for an analysis run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false } },
   { name: "analysis_apply", description: "Write analysis findings to the board as issues.", inputSchema: { type: "object", properties: { docId: { type: "string" }, runId: { type: "string" } }, required: ["docId", "runId"], additionalProperties: false } },
+  { name: "analysis_diff", description: "Compare findings between two analysis runs.", inputSchema: { type: "object", properties: { fromRun: { type: "string" }, toRun: { type: "string" } }, required: ["fromRun", "toRun"], additionalProperties: false } },
   { name: "analysis_cancel", description: "Cancel an analysis run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false } },
   { name: "board_code_resolve", description: "Resolve a block text to code symbol candidates.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, query: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
 ];
@@ -1638,6 +1645,7 @@ const HANDLERS: Record<string, IHandler> = {
   board_children: childrenTool,
   board_code_resolve: codeResolveTool,
   analysis_cancel: analysisCancelTool,
+  analysis_diff: analysisDiffTool,
   analysis_apply: analysisApplyTool,
   analysis_findings: analysisFindingsTool,
   analysis_start: analysisStartTool,
