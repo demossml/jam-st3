@@ -523,4 +523,5 @@ Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no 
 - 2026-12-13 — UI diff between analysis runs — a8ae750
 - 2026-12-13 — grouped findings (59 -> 8) and cache versioning — 38e09fa
 - 2026-12-13 — DeepSeek semantic pass + evidence validation — 8a9f057
-- 2026-12-13 — filter infrastructure storage noise, analysis cache v4, live semantic findings — pending commit
+- 2026-12-13 — filter infrastructure storage noise, analysis cache v4, live semantic findings — ed76437
+- 2026-12-13 — missing-claim validation in LLM pass, semantic findings 9 -> 4 — pending commit

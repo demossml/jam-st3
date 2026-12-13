@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines-per-function */
 /* oxlint-disable complexity */
 import type { IBoardSnapshot } from "../protocol/types";
 import type { AnalysisCategory, AnalysisEvidence, AnalysisSeverity } from "./types";
@@ -18,16 +19,29 @@ type LlmFinding = {
 const CATEGORIES = new Set(["business_logic", "types", "data", "tests", "security", "performance"]);
 const SEVERITIES = new Set(["blocker", "high", "medium", "low"]);
 
+const missingClaim = (finding: LlmFinding) =>
+  /missing|отсутств|не подтвержд|not found|no implementation|не реализован/i.test(
+    `${finding.title} ${finding.detail}`,
+  );
+
 const normalizeFinding = (
   finding: LlmFinding,
   snapshot: IBoardSnapshot,
   allowedRefs: Set<string>,
+  symbolsByRef: Map<string, Set<string>>,
 ): FindingDraft | null => {
   if (!CATEGORIES.has(finding.category) || !SEVERITIES.has(finding.severity)) return null;
   if (!finding.title?.trim() || !finding.detail?.trim()) return null;
   const blockIds = (finding.blockIds ?? []).filter(id => Boolean(snapshot.doc.objects[id]));
   const codeRefs = (finding.codeRefs ?? []).filter(ref => allowedRefs.has(ref.split("#")[0]!));
   if (blockIds.length === 0 && codeRefs.length === 0) return null;
+  if (missingClaim(finding)) {
+    const verified = codeRefs.filter(ref => {
+      const [file, symbol] = ref.split("#");
+      return Boolean(file && symbol && symbolsByRef.get(file)?.has(symbol));
+    });
+    if (verified.length === codeRefs.length && codeRefs.length > 0) return null;
+  }
   const evidence: AnalysisEvidence[] = [
     ...blockIds.map(id => ({ kind: "block" as const, objectId: id, text: snapshot.doc.objects[id]?.text ?? "", state: snapshot.doc.objects[id]?.provenance?.state })),
     ...codeRefs.map(ref => ({ kind: "code" as const, file: ref, symbol: ref.split("#")[1] ?? "", startLine: 0, endLine: 0 })),
@@ -69,6 +83,12 @@ export const llmFindings = async (
     apis: file.apis,
   }));
   const allowedRefs = new Set(files.flatMap(file => [file.rel, file.path]));
+  const symbolsByRef = new Map(
+    files.map(file => [
+      file.rel,
+      new Set(file.symbols.map(symbol => symbol.name)),
+    ]),
+  );
   const response = await fetch("https://api.deepseek.com/chat/completions", {
     method: "POST",
     headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
@@ -80,7 +100,7 @@ export const llmFindings = async (
         {
           role: "system",
           content:
-            "Ты аналитик приложения. Сравни блоки доски с кодом. Найди только смысловые расхождения: business_logic, types, data, tests, security, performance. Каждый finding обязан иметь blockIds или codeRefs из переданных. Не выдумывай файлы. Верни JSON {findings:[{category,severity,confidence,title,detail,recommendation,blockIds,codeRefs}]}.",
+            "Ты аналитик приложения. Сравни блоки доски с кодом. Найди только смысловые расхождения: business_logic, types, data, tests, security, performance. Каждый finding обязан иметь blockIds или codeRefs из переданных. Не выдумывай файлы. Не пиши «код отсутствует», если codeRefs/файл существует; указывай конкретное расхождение (тип, поле, ветка, контракт, хранение). Для missing-claims используй codeRef с #symbol и только если символа реально нет. Верни JSON {findings:[{category,severity,confidence,title,detail,recommendation,blockIds,codeRefs}]}.",
         },
         { role: "user", content: JSON.stringify({ blocks, code }) },
       ],
@@ -91,7 +111,7 @@ export const llmFindings = async (
   const content = data.choices?.[0]?.message?.content ?? "{}";
   const parsed = JSON.parse(content) as { findings?: LlmFinding[] };
   return (parsed.findings ?? [])
-    .map(finding => normalizeFinding(finding, snapshot, allowedRefs))
+    .map(finding => normalizeFinding(finding, snapshot, allowedRefs, symbolsByRef))
     .filter((finding): finding is FindingDraft => Boolean(finding))
     .slice(0, 50);
 };
