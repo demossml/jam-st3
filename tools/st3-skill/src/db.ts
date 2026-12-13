@@ -217,6 +217,7 @@ CREATE TABLE IF NOT EXISTS suite_runs (
  doc_id TEXT NOT NULL,
  percent INTEGER NOT NULL,
  files_json TEXT NOT NULL,
+  suite_id TEXT,
  created_at INTEGER NOT NULL
  );
  CREATE TABLE IF NOT EXISTS rule_coverage (
@@ -257,6 +258,7 @@ export const openDb = (path: string) => {
   const db = new DatabaseSync(path);
   try { db.exec("ALTER TABLE jobs ADD COLUMN last_prompt_block TEXT"); } catch {}
   try { db.exec("ALTER TABLE jobs ADD COLUMN error TEXT"); } catch {}
+try { db.exec("ALTER TABLE coverage_snapshots ADD COLUMN suite_id TEXT"); } catch {}
   for (const sql of [
     "ALTER TABLE business_rules ADD COLUMN approved_at INTEGER",
     "ALTER TABLE business_rules ADD COLUMN approved_by TEXT",
