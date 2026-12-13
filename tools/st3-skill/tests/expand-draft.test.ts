@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "vitest";
 import type { IBoardSnapshot } from "../src/protocol/types";
-import { addExpansionChildren, completeExpansion, startDraftExpansion } from "../src/expand/apply";
+import { addExpansionChildren, applyExpansion, completeExpansion, setExpansionCollapsedV2, startDraftExpansion } from "../src/expand/apply";
 
 const snapshot = (): IBoardSnapshot => ({
   doc: {
@@ -40,5 +40,23 @@ describe("draft expansion", () => {
     assert.equal(done.expansion.status, "fresh");
     assert.equal(done.snapshot.doc.objects.c1?.expansionChild?.status, "stable");
     assert.equal(done.snapshot.doc.connectors[0]?.dash, "solid");
+  });
+});
+
+describe("nested collapse", () => {
+  it("hides the whole descendant chain", () => {
+    const draft = startDraftExpansion(snapshot(), "p", "logical");
+    const added = addExpansionChildren(draft.snapshot, "p", [{ id: "c1", text: "child" }]);
+    const withChild = applyExpansion(
+      added.snapshot,
+      { parentId: "c1", level: 1, codeHash: "manual", generatorVersion: 1, children: [{ id: "g1" }] },
+      [{ id: "g1", text: "grandchild" }],
+    ).snapshot;
+    const collapsed = setExpansionCollapsedV2(withChild, "p", true);
+    assert.equal(collapsed.doc.objects.c1?.hidden, true);
+    assert.equal(collapsed.doc.objects.g1?.hidden, true);
+    const expanded = setExpansionCollapsedV2(collapsed, "p", false);
+    assert.equal(expanded.doc.objects.c1?.hidden, undefined);
+    assert.equal(expanded.doc.objects.g1?.hidden, undefined);
   });
 });

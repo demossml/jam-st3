@@ -336,16 +336,43 @@ export const setExpansionCollapsedV2 = (
   const parent = snapshot.doc.objects[parentId];
   if (!parent?.expansion) throw new Error(`expansion not found: ${parentId}`);
   const next = structuredClone(snapshot);
-  const expansion = { ...parent.expansion, collapsed };
-  next.doc.objects[parentId] = { ...next.doc.objects[parentId]!, expansion };
-  for (const childId of expansion.childIds) {
-    const child = next.doc.objects[childId];
-    if (!child) continue;
-    next.doc.objects[childId] = { ...child, hidden: collapsed || undefined };
+  next.doc.objects[parentId] = {
+    ...next.doc.objects[parentId]!,
+    expansion: { ...parent.expansion, collapsed },
+  };
+  const descendants = new Set<string>();
+  const connectors = new Set<string>(parent.expansion.connectorIds ?? []);
+  const stack = [...parent.expansion.childIds];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (descendants.has(id)) continue;
+    descendants.add(id);
+    const object = next.doc.objects[id];
+    if (!object?.expansion) continue;
+    for (const connectorId of object.expansion.connectorIds ?? []) connectors.add(connectorId);
+    stack.push(...object.expansion.childIds);
   }
-  for (const connectorId of expansion.connectorIds ?? []) {
+  const hiddenByAncestor = (id: string) => {
+    let current = next.doc.objects[id]?.parentId;
+    while (current) {
+      const ancestor = next.doc.objects[current];
+      if (ancestor?.expansion?.collapsed) return true;
+      current = ancestor?.parentId;
+    }
+    return false;
+  };
+  for (const id of descendants) {
+    const object = next.doc.objects[id];
+    if (!object) continue;
+    next.doc.objects[id] = { ...object, hidden: hiddenByAncestor(id) || undefined };
+  }
+  for (const connectorId of connectors) {
     const connector = next.doc.connectors.find(item => item.id === connectorId);
-    if (connector) connector.hidden = collapsed || undefined;
+    if (!connector) continue;
+    const hidden =
+      Boolean(next.doc.objects[connector.from.objectId]?.hidden) ||
+      Boolean(next.doc.objects[connector.to.objectId]?.hidden);
+    connector.hidden = hidden || undefined;
   }
   return next;
 };
