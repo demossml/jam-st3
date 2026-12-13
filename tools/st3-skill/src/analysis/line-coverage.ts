@@ -75,7 +75,7 @@ export const ruleLineCoverage = (root: string, codeRefs: string[]) => {
     let end = Number.MAX_SAFE_INTEGER;
     try {
       const source = indexTypeScript(rel, readFileSync(resolve(root, rel), "utf8"));
-      const found = source.symbols.find(item => item.name === symbol);
+      const found = source.symbols.find(item => item.name === symbol || item.id === symbol || item.id.endsWith(symbol) || item.name === symbol.split(".").pop());
       if (found) { start = found.startLine; end = found.endLine; }
     } catch { continue; }
     const lines = new Map<number, boolean>();

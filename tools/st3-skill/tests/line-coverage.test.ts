@@ -79,3 +79,16 @@ describe("coverage summary adapter", () => {
     assert.equal((result.files[0] as { branchPercent?: number | null })?.branchPercent, 50);
   });
 });
+
+describe("class method coverage", () => {
+  it("resolves Class.method codeRefs", () => {
+    const root = mkdtempSync(join(tmpdir(), "st3-method-"));
+    writeFileSync(join(root, "a.ts"), "export class C {\n  foo() { return 1; }\n}\n");
+    const file = join(root, "coverage-final.json");
+    writeFileSync(file, JSON.stringify({ "a.ts": { path: "a.ts", statementMap: { "0": { start: { line: 1 }, end: { line: 3 } } }, s: { "0": 1 } } }));
+    process.env.ST3_COVERAGE_FILE = file;
+    const result = ruleLineCoverage(root, ["a.ts#C.foo"]);
+    delete process.env.ST3_COVERAGE_FILE;
+    assert.ok(result.total > 0);
+  });
+});

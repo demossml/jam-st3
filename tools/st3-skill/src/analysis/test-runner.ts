@@ -9,11 +9,22 @@ export type ITestResult = {
   output?: string;
 };
 
+const parseText = (text: string): ITestResult[] => {
+  const results: ITestResult[] = [];
+  for (const line of text.split("\n")) {
+    const match = line.match(/^\s*(✓|✔|✕|✗|×|○)\s+(.+?)(?:\s+\(\d+\s*ms\))?\s*$/);
+    if (!match) continue;
+    const marker = match[1];
+    results.push({ name: match[2]!.trim(), status: marker === "✓" || marker === "✔" ? "pass" : marker === "○" ? "skip" : "fail", durationMs: 0, output: line });
+  }
+  return results;
+};
+
 export const parseVitestJson = (text: string): ITestResult[] => {
   const trimmed = text.trim();
   const start = trimmed.indexOf("{");
   const end = trimmed.lastIndexOf("}");
-  if (start < 0 || end <= start) return [];
+  if (start < 0 || end <= start) return parseText(trimmed);
   try {
     const data = JSON.parse(trimmed.slice(start, end + 1)) as {
       testResults?: Array<{
@@ -45,7 +56,7 @@ export const parseVitestJson = (text: string): ITestResult[] => {
     }
     return out;
   } catch {
-    return [];
+    return parseText(text);
   }
 };
 
