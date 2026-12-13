@@ -1,0 +1,26 @@
+import assert from "node:assert/strict";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, it } from "vitest";
+import { readLineCoverage } from "../src/analysis/line-coverage";
+
+describe("line coverage", () => {
+  it("computes covered lines from coverage-final", () => {
+    const root = mkdtempSync(join(tmpdir(), "st3-lines-"));
+    const file = join(root, "coverage-final.json");
+    writeFileSync(file, JSON.stringify({
+      "src/a.ts": {
+        path: "src/a.ts",
+        statementMap: { "0": { start: { line: 1 }, end: { line: 2 } }, "1": { start: { line: 3 }, end: { line: 3 } } },
+        s: { "0": 1, "1": 0 },
+      },
+    }));
+    process.env.ST3_COVERAGE_FILE = file;
+    const result = readLineCoverage(root);
+    delete process.env.ST3_COVERAGE_FILE;
+    assert.equal(result.files[0]?.file, "src/a.ts");
+    assert.equal(result.files[0]?.total, 3);
+    assert.equal(result.files[0]?.covered, 2);
+  });
+});

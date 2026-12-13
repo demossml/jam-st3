@@ -57,6 +57,7 @@ import { searchSymbols } from "../expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
 import { approveRule, dismissRule, getRule, listAllRules, listRuleRuns, listRuleTests, listRules, reopenRule, suiteCoverage, upsertRule } from "../analysis/rule-store";
 import { compareRules } from "../analysis/rule-compare";
+import { readLineCoverage } from "../analysis/line-coverage";
 import { extractRules } from "../analysis/rules-extract";
 import { extractLlmRules } from "../analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "../analysis/rule-proposals";
@@ -1726,7 +1727,7 @@ const businessRuleCompareTool: IHandler = async (context, args) => {
 };
 const testCoverageTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
-  return suiteCoverage(context.db, docIdOf(args));
+  return { ...suiteCoverage(context.db, docIdOf(args)), lines: context.codeRoots?.[0] ? readLineCoverage(context.codeRoots[0]) : { file: null, files: [] } };
 };
 
 const RULE_SCHEMAS: IToolDefinition[] = [

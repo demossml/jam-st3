@@ -11,6 +11,7 @@ import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
 import { approveRule, dismissRule, getRule, listRuleTests, listAllRules, listRules, listTestIndex, reopenRule, suiteCoverage, upsertRule } from "./analysis/rule-store";
 import { compareRules } from "./analysis/rule-compare";
+import { readLineCoverage } from "./analysis/line-coverage";
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "./analysis/rule-proposals";
@@ -432,7 +433,8 @@ export const createActionHandler = (deps: IActionDeps) => {
       if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
       const docId = url.searchParams.get("docId") ?? "";
       if (!docId) { json(response, 400, { error: "docId required" }); return true; }
-      json(response, 200, suiteCoverage(deps.db, docId));
+      const coverage = suiteCoverage(deps.db, docId);
+      json(response, 200, { ...coverage, lines: deps.codeRoots?.[0] ? readLineCoverage(deps.codeRoots[0]) : { file: null, files: [] } });
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/analysis/diff") {

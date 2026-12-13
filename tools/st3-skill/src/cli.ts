@@ -328,6 +328,10 @@ const writeReport = (file: string, data: unknown, html = false) => {
     <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escape(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const value = data as Record<string, unknown>;
   const sections: string[] = [];
+  if (value.lines && Array.isArray((value.lines as Record<string, unknown>).files)) {
+    const lines = (value.lines as { files: Array<Record<string, unknown>> }).files;
+    sections.push(`<h2>Line coverage</h2><p>${lines.length} files</p>` + (lines.length ? table(lines.map(item => [item.file, item.covered, item.total, `${item.percent}%`]), ["file", "covered", "total", "percent"]) : "<p>No coverage-final.json yet.</p>"));
+  }
   if (Array.isArray(value.history) && (value.history as unknown[]).length) {
     sections.push(`<h2>Coverage history</h2>` + table(
       (value.history as Array<Record<string, unknown>>).map(item => [new Date(Number(item.at)).toISOString(), item.passed, item.failed, item.total]),
