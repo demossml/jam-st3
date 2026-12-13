@@ -54,6 +54,7 @@ import { expandScope } from "../focus/graph";
 import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import { searchSymbols } from "../expand/code-index";
+import { applyFindings, getAnalysis, runAnalysis } from "../analysis/run";
 import {
   validateBoard,
   validateDiagram,
@@ -1548,10 +1549,58 @@ const codeResolveTool: IHandler = async (context, args) => {
   return { query, candidates: searchSymbols(context.codeRoots, query) };
 };
 
+
+const analysisStartTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  if (!context.codeRoots?.length) throw new Error("codeRoots not configured");
+  const docId = docIdOf(args);
+  const roots = Array.isArray(args.rootObjectIds) ? args.rootObjectIds.filter((id): id is string => typeof id === "string") : undefined;
+  return runAnalysis({ board: context.board, db: context.db, codeRoots: context.codeRoots, input: { docId, rootObjectIds: roots, focusId: typeof args.focusId === "string" ? args.focusId : undefined, codeRoots: context.codeRoots } });
+};
+const analysisFindingsTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const result = getAnalysis(context.db, str(args, "runId"));
+  if (!result) throw new Error("analysis run not found");
+  return result;
+};
+const analysisApplyTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const runId = str(args, "runId");
+  const result = getAnalysis(context.db, runId);
+  if (!result) throw new Error("analysis run not found");
+  const findings = (result.findings as Array<Record<string, unknown>>).map(row => ({
+    id: row.id as string,
+    runId: row.run_id as string,
+    category: row.category as never,
+    severity: row.severity as never,
+    confidence: row.confidence as number,
+    title: row.title as string,
+    detail: row.detail as string,
+    recommendation: row.recommendation as string,
+    evidence: JSON.parse(String(row.evidence_json ?? "[]")),
+    blockIds: JSON.parse(String(row.block_ids_json ?? "[]")),
+    codeRefs: JSON.parse(String(row.code_refs_json ?? "[]")),
+    status: "open" as const,
+  }));
+  return applyFindings({ board: context.board, db: context.db, docId, findings });
+};
+const analysisCancelTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const runId = str(args, "runId");
+  context.db.prepare("UPDATE analysis_runs SET status='cancelled', finished_at=? WHERE id=?").run(Date.now(), runId);
+  return { runId, status: "cancelled" };
+};
+
 const EXPAND_SCHEMAS: IToolDefinition[] = [
   { name: "board_expand_block", description: "Expand a block into child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, level: { type: "number" }, codeHash: { type: "string" }, generatorVersion: { type: "number" }, children: { type: "array", items: { type: "object" } } }, required: ["docId", "parentId", "children"], additionalProperties: false } },
   { name: "board_collapse_block", description: "Collapse or expand child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, collapsed: { type: "boolean" } }, required: ["docId", "parentId"], additionalProperties: false } },
   { name: "board_children", description: "List child ids of an expanded block.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
+  { name: "analysis_start", description: "Analyze board scope against code and hypotheses.", inputSchema: { type: "object", properties: { docId: { type: "string" }, focusId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
+  { name: "analysis_findings", description: "Read findings for an analysis run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false } },
+  { name: "analysis_apply", description: "Write analysis findings to the board as issues.", inputSchema: { type: "object", properties: { docId: { type: "string" }, runId: { type: "string" } }, required: ["docId", "runId"], additionalProperties: false } },
+  { name: "analysis_cancel", description: "Cancel an analysis run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false } },
   { name: "board_code_resolve", description: "Resolve a block text to code symbol candidates.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, query: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
 ];
 
@@ -1588,6 +1637,10 @@ const HANDLERS: Record<string, IHandler> = {
   board_collapse_block: collapseBlockTool,
   board_children: childrenTool,
   board_code_resolve: codeResolveTool,
+  analysis_cancel: analysisCancelTool,
+  analysis_apply: analysisApplyTool,
+  analysis_findings: analysisFindingsTool,
+  analysis_start: analysisStartTool,
 };
 
 export const callTool = async (

@@ -93,6 +93,33 @@ CREATE TABLE IF NOT EXISTS fast_cursor (
   thread_id TEXT PRIMARY KEY,
   position INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS analysis_runs (
+  id TEXT PRIMARY KEY,
+  doc_id TEXT NOT NULL,
+  focus_id TEXT,
+  root_ids_json TEXT,
+  status TEXT NOT NULL,
+  scope_hash TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  stats_json TEXT NOT NULL,
+  error TEXT,
+  created_at INTEGER NOT NULL,
+  finished_at INTEGER
+);
+CREATE TABLE IF NOT EXISTS analysis_findings (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL,
+  category TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  title TEXT NOT NULL,
+  detail TEXT NOT NULL,
+  recommendation TEXT NOT NULL,
+  evidence_json TEXT NOT NULL,
+  block_ids_json TEXT NOT NULL,
+  code_refs_json TEXT NOT NULL,
+  status TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tool_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   doc_id TEXT,

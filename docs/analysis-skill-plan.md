@@ -495,3 +495,25 @@ Rules:
 - do not create duplicate issues every run;
 - do not hide low-confidence findings;
 - do not cross tenant/code roots.
+
+---
+
+## 16. Implementation status
+
+- [x] P1 analysis run model + SQLite tables + scope.
+- [x] P1 analysis_start/findings/apply/cancel MCP tools.
+- [x] P1 HTTP /st3/analysis/start and /st3/analysis/apply.
+- [x] P2 deterministic A101/A102/A103/A105/A107/A108/A110 checks.
+- [x] P2 findings dedupe + scoped code filtering.
+- [x] P3 API/storage/test extractors.
+- [~] P3 type extractors (basic via TypeScript symbol index; no field-level comparison yet).
+- [ ] P4 LLM semantic pass.
+- [~] P5 findings -> board issues (`analysis_apply`); proposals/analysis panel still pending.
+- [ ] P6 incremental cache/diff.
+- [~] P7 unit tests for analysis/rules/apply; full UI e2e pending.
+
+Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no matching test`).
+
+## 17. Execution log
+
+- 2026-12-13 — analysis backend, rules, extractors, MCP/HTTP, tests — pending commit

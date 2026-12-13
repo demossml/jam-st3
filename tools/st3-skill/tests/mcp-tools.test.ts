@@ -78,6 +78,10 @@ describe("mcp tools", () => {
       "board_expand_block",
       "board_collapse_block",
       "board_children",
+ "analysis_start",
+ "analysis_findings",
+ "analysis_apply",
+ "analysis_cancel",
  "board_code_resolve",
     ]);
   });

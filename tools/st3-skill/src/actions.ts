@@ -8,6 +8,7 @@ import { createHash } from "node:crypto";
 import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
+import { applyFindings, getAnalysis, runAnalysis } from "./analysis/run";
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
 import { createJob } from "./jobs";
@@ -375,12 +376,27 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/expansions/children" &&
       url.pathname !== "/st3/expansions/complete" &&
       url.pathname !== "/st3/expansions/fail" &&
-      url.pathname !== "/st3/code-resolve"
+      url.pathname !== "/st3/code-resolve" &&
+      !url.pathname.startsWith("/st3/analysis")
     )
       return false;
     cors(request, response);
     if (request.method === "OPTIONS") {
       response.writeHead(204).end();
+      return true;
+    }
+    if (request.method === "GET" && url.pathname.startsWith("/st3/analysis/")) {
+      if (!deps.db) {
+        json(response, 400, { error: "BRIDGE_DB required" });
+        return true;
+      }
+      const runId = url.pathname.split("/").pop() ?? "";
+      const result = getAnalysis(deps.db, runId);
+      if (!result) {
+        json(response, 404, { error: "analysis run not found" });
+        return true;
+      }
+      json(response, 200, result);
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/expansions/status") {
@@ -573,6 +589,25 @@ export const createActionHandler = (deps: IActionDeps) => {
         const query = textField(body, "query") || parent.text;
         const candidates = resolveCodeCandidates(deps.codeRoots, query);
         json(response, 200, { ok: true, query, candidates });
+      } else if (url.pathname === "/st3/analysis/start") {
+        const docId = textField(body, "docId");
+        if (!docId || !deps.db || !deps.codeRoots?.length) throw new ActionError(400, "docId, db, codeRoots required");
+        const rootObjectIds = Array.isArray(body.rootObjectIds) ? body.rootObjectIds.filter((id): id is string => typeof id === "string") : undefined;
+        const result = await runAnalysis({ board: deps.board, db: deps.db, codeRoots: deps.codeRoots, input: { docId, rootObjectIds, focusId: textField(body, "focusId") || undefined, codeRoots: deps.codeRoots } });
+        json(response, 200, { ok: true, runId: result.run.id, run: result.run, findings: result.findings });
+      } else if (url.pathname === "/st3/analysis/apply") {
+        const docId = textField(body, "docId");
+        const runId = textField(body, "runId");
+        if (!docId || !runId || !deps.db) throw new ActionError(400, "docId, runId, db required");
+        const stored = getAnalysis(deps.db, runId);
+        if (!stored) throw new ActionError(404, "analysis run not found");
+        const findings = (stored.findings as Array<Record<string, unknown>>).map(row => ({
+          id: String(row.id), runId: String(row.run_id), category: row.category as never, severity: row.severity as never,
+          confidence: Number(row.confidence), title: String(row.title), detail: String(row.detail), recommendation: String(row.recommendation),
+          evidence: JSON.parse(String(row.evidence_json ?? "[]")), blockIds: JSON.parse(String(row.block_ids_json ?? "[]")), codeRefs: JSON.parse(String(row.code_refs_json ?? "[]")), status: "open" as const,
+        }));
+        const result = await applyFindings({ board: deps.board, db: deps.db, docId, findings });
+        json(response, 200, { ok: true, ...result });
       } else if (url.pathname === "/st3/expansions/children") {
         const docId = textField(body, "docId");
         const parentId = textField(body, "parentId");

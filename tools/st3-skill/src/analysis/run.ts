@@ -1,0 +1,163 @@
+/* oxlint-disable complexity, max-lines-per-function */
+import { createHash, randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import type { IBoardClient } from "../board/client";
+import { emptySnapshot } from "../board/snapshot";
+import { noteOwnWrite } from "../db";
+import { scanCodeRoots } from "./extract";
+import { runRules } from "./rules";
+import type { AnalysisFinding, AnalysisInput, AnalysisResult, AnalysisRun } from "./types";
+
+const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+
+export const scopeIds = (snapshot: ReturnType<typeof emptySnapshot>, rootObjectIds?: string[]) => {
+  if (rootObjectIds?.length) {
+    const scope = new Set<string>();
+    const stack = [...rootObjectIds];
+    while (stack.length > 0) {
+      const id = stack.pop()!;
+      if (scope.has(id)) continue;
+      scope.add(id);
+      const object = snapshot.doc.objects[id];
+      if (object?.expansion) stack.push(...object.expansion.childIds);
+      if (object?.parentId) scope.add(object.parentId);
+    }
+    return [...scope].filter(id => Boolean(snapshot.doc.objects[id]));
+  }
+  return snapshot.doc.order.filter(id => !id.startsWith("st3/"));
+};
+
+const saveFinding = (db: DatabaseSync, finding: AnalysisFinding) => {
+  db.prepare(
+    `INSERT OR REPLACE INTO analysis_findings
+     (id,run_id,category,severity,confidence,title,detail,recommendation,evidence_json,block_ids_json,code_refs_json,status)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    finding.id,
+    finding.runId,
+    finding.category,
+    finding.severity,
+    finding.confidence,
+    finding.title,
+    finding.detail,
+    finding.recommendation,
+    JSON.stringify(finding.evidence),
+    JSON.stringify(finding.blockIds),
+    JSON.stringify(finding.codeRefs),
+    finding.status,
+  );
+};
+
+export const runAnalysis = async (deps: {
+  board: IBoardClient;
+  db: DatabaseSync;
+  codeRoots: string[];
+  input: AnalysisInput;
+}): Promise<AnalysisResult> => {
+  const runId = `analysis-${randomUUID()}`;
+  const read = await deps.board.read(deps.input.docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const ids = scopeIds(snapshot, deps.input.rootObjectIds);
+  const allFiles = scanCodeRoots(deps.codeRoots);
+  const refs = new Set<string>();
+  for (const id of ids) {
+    for (const ref of snapshot.doc.objects[id]?.provenance?.codeRefs ?? []) {
+      refs.add(ref.split("#")[0]!.trim());
+    }
+  }
+  const files = deps.input.rootObjectIds?.length
+    ? allFiles.filter(file => refs.has(file.rel) || refs.has(file.path))
+    : allFiles;
+  const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
+  const scopeHash = hash(ids.join("|"));
+  const createdAt = Date.now();
+  const run: AnalysisRun = {
+    id: runId,
+    docId: deps.input.docId,
+    focusId: deps.input.focusId,
+    rootObjectIds: deps.input.rootObjectIds,
+    status: "running",
+    scopeHash,
+    codeHash,
+    stats: { files: files.length, blocks: ids.length },
+    createdAt,
+  };
+  deps.db.prepare(
+    `INSERT INTO analysis_runs
+     (id,doc_id,focus_id,root_ids_json,status,scope_hash,code_hash,stats_json,created_at)
+     VALUES (?,?,?,?,?,?,?,?,?)`,
+  ).run(runId, run.docId, run.focusId ?? null, JSON.stringify(run.rootObjectIds ?? []), "running", scopeHash, codeHash, JSON.stringify(run.stats), createdAt);
+  try {
+    const seen = new Set<string>();
+    const drafts = runRules(snapshot, ids, files).filter(draft => {
+      const key = `${draft.category}:${draft.title}:${draft.blockIds.join(",")}:${draft.codeRefs.join(",")}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    const findings = drafts.map(draft => ({
+      ...draft,
+      id: `finding-${hash(`${runId}:${draft.title}:${draft.blockIds.join(",")}`).slice(0, 16)}`,
+      runId,
+      status: "open" as const,
+    }));
+    for (const finding of findings) saveFinding(deps.db, finding);
+    const finishedAt = Date.now();
+    deps.db.prepare(
+      "UPDATE analysis_runs SET status='done', finished_at=?, stats_json=? WHERE id=?",
+    ).run(finishedAt, JSON.stringify({ ...run.stats, findings: findings.length }), runId);
+    return {
+      run: { ...run, status: "done", finishedAt, stats: { ...run.stats, findings: findings.length } },
+      findings,
+    };
+  } catch (error) {
+    deps.db.prepare(
+      "UPDATE analysis_runs SET status='failed', error=?, finished_at=? WHERE id=?",
+    ).run(String(error), Date.now(), runId);
+    throw error;
+  }
+};
+
+export const getAnalysis = (db: DatabaseSync, runId: string) => {
+  const run = db.prepare("SELECT * FROM analysis_runs WHERE id=?").get(runId) as Record<string, unknown> | undefined;
+  if (!run) return null;
+  const findings = db
+    .prepare("SELECT * FROM analysis_findings WHERE run_id=? ORDER BY severity, category")
+    .all(runId) as Record<string, unknown>[];
+  return { run, findings };
+};
+
+export const applyFindings = async (deps: {
+  board: IBoardClient;
+  db: DatabaseSync;
+  docId: string;
+  findings: AnalysisFinding[];
+}) => {
+  const selected = deps.findings.filter(finding => finding.blockIds.length > 0);
+  if (selected.length === 0) return { rev: 0, applied: 0 };
+  let applied = 0;
+  const result = await deps.board.write(deps.docId, current => {
+    const next = structuredClone(current ?? emptySnapshot());
+    for (const finding of selected) {
+      for (const blockId of finding.blockIds) {
+        const object = next.doc.objects[blockId];
+        if (!object) continue;
+        object.issue = {
+          id: `analysis-${finding.id}`,
+          code: finding.category.toUpperCase(),
+          severity: finding.severity === "blocker" ? "error" : finding.severity === "high" ? "error" : "warning",
+          title: finding.title,
+          detail: finding.detail,
+          recommendation: finding.recommendation,
+          status: "open",
+          updatedAt: Date.now(),
+        };
+        if (finding.severity === "blocker" || finding.severity === "high") object.outline = "red";
+        applied += 1;
+      }
+    }
+    return next;
+  });
+  noteOwnWrite(deps.db, deps.docId, result.rev);
+  return { rev: result.rev, applied };
+};
