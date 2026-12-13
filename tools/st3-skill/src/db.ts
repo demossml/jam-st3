@@ -217,6 +217,15 @@ CREATE TABLE IF NOT EXISTS suite_runs (
  tab_id TEXT,
  updated_at INTEGER NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS board_tabs (
+ doc_id TEXT NOT NULL,
+ tab_id TEXT NOT NULL,
+ title TEXT NOT NULL,
+ object_ids_json TEXT NOT NULL,
+ sort_order INTEGER NOT NULL,
+ updated_at INTEGER NOT NULL,
+ PRIMARY KEY (doc_id, tab_id)
+ );
  CREATE TABLE IF NOT EXISTS tab_context (
  doc_id TEXT NOT NULL,
  tab_id TEXT NOT NULL,

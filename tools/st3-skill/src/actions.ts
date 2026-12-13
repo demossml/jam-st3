@@ -14,7 +14,7 @@ import { compareRules } from "./analysis/rule-compare";
 import { readLineCoverage, ruleLineCoverage } from "./analysis/line-coverage";
 import { listTabs, tabContext, clusterTabs } from "./board/tabs";
 import { splitSections } from "./board/sections";
-import { getActiveTab, setActiveTab } from "./board/tab-state";
+import { getActiveTab, listTabDefinitions, replaceTabs, setActiveTab } from "./board/tab-state";
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "./analysis/rule-proposals";
@@ -383,6 +383,7 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/jobs/active" &&
       url.pathname !== "/st3/expansions/status" &&
  url.pathname !== "/st3/tabs" &&
+ url.pathname !== "/st3/tabs/auto-split" &&
  url.pathname !== "/st3/tab-context" &&
  url.pathname !== "/st3/active-tab" &&
       url.pathname !== "/st3/expand" &&
@@ -455,7 +456,8 @@ export const createActionHandler = (deps: IActionDeps) => {
       const docId = url.searchParams.get("docId") ?? "";
       if (!docId) { json(response, 400, { error: "docId required" }); return true; }
       const read = await deps.board.read(docId);
-      json(response, 200, { tabs: listTabs(read.snapshot ?? emptySnapshot()) });
+      const stored = deps.db ? listTabDefinitions(deps.db, docId) : [];
+      json(response, 200, { tabs: stored.length ? stored : listTabs(read.snapshot ?? emptySnapshot()) });
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/tab-context") {
@@ -464,7 +466,8 @@ export const createActionHandler = (deps: IActionDeps) => {
       const read = await deps.board.read(docId);
       const requested = url.searchParams.get("tabId");
       const active = requested === "all" ? null : requested || (deps.db ? getActiveTab(deps.db, docId) : null);
-      json(response, 200, tabContext(read.snapshot ?? emptySnapshot(), active));
+      const definitions = deps.db ? listTabDefinitions(deps.db, docId) : [];
+      json(response, 200, tabContext(read.snapshot ?? emptySnapshot(), active, definitions.length ? definitions : undefined));
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/active-tab") {
@@ -709,10 +712,11 @@ export const createActionHandler = (deps: IActionDeps) => {
         const read = await deps.board.read(docId);
         const snapshot = read.snapshot ?? emptySnapshot();
         const groups = clusterTabs(snapshot, typeof body.maxObjectsPerTab === "number" ? body.maxObjectsPerTab : 40);
-        const split = splitSections(snapshot, groups, { columns: typeof body.columns === "number" ? body.columns : undefined, gap: typeof body.gap === "number" ? body.gap : undefined, replaceSectionIds: Array.isArray(body.replaceSectionIds) ? body.replaceSectionIds.filter((id): id is string => typeof id === "string") : undefined });
-        const result = await deps.board.write(docId, () => split.snapshot);
-        if (deps.db) setActiveTab(deps.db, docId, split.sectionIds[0] ?? null);
-        json(response, 200, { rev: result.rev, sectionIds: split.sectionIds, moved: split.moved });
+        if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+        const tabs = groups.map(group => ({ id: group.id ?? `tab-${groups.indexOf(group) + 1}`, title: group.title, objectIds: group.objectIds }));
+        replaceTabs(deps.db, docId, tabs);
+        setActiveTab(deps.db, docId, tabs[0]?.id ?? null);
+        json(response, 200, { ok: true, tabs });
       } else if (url.pathname === "/st3/rules/compare") {
         if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
         const docA = textField(body, "docA");

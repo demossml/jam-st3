@@ -64,8 +64,7 @@ import {
   ObjectExpansionMenu,
 } from "./expand-ui";
 import { SyncBar } from "./sync-bar";
-import { SectionTabs } from "./section-tabs";
-import { sectionContents } from "./section";
+import { SectionTabs, type ISectionTab } from "./section-tabs";
 import { AnalysisPanel } from "./analysis-ui";
 import { RulesBadges } from "./rules-ui";
 import { withTimeout } from "./with-timeout";
@@ -4977,18 +4976,39 @@ function BoardSurface({
   user?: BoardUser | null;
 }) {
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
+  const [boardTabs, setBoardTabs] = React.useState<ISectionTab[]>([]);
   const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
   React.useEffect(() => {
     if (!docId) return;
-    void fetch(`${bridgeUrl}/st3/active-tab?docId=${encodeURIComponent(docId)}`)
-      .then(response => response.ok ? response.json() : null)
-      .then((data: { tabId?: string | null } | null) => {
-        if (data?.tabId) setActiveSection(data.tabId);
-      })
-      .catch(() => undefined);
+    void Promise.all([
+      fetch(`${bridgeUrl}/st3/tabs?docId=${encodeURIComponent(docId)}`).then(response => response.ok ? response.json() : null),
+      fetch(`${bridgeUrl}/st3/active-tab?docId=${encodeURIComponent(docId)}`).then(response => response.ok ? response.json() : null),
+    ]).then(([tabsData, activeData]: [{ tabs?: ISectionTab[] } | null, { tabId?: string | null } | null]) => {
+      if (tabsData?.tabs) setBoardTabs(tabsData.tabs);
+      if (activeData?.tabId) setActiveSection(activeData.tabId);
+    }).catch(() => undefined);
   }, [bridgeUrl, docId]);
+  const fitTab = (tab: ISectionTab) => {
+    const boxes = tab.objectIds.flatMap(id => {
+      const position = state.positions[id];
+      const size = state.doc.sizes[id];
+      return position && size ? [{ position, size }] : [];
+    });
+    if (boxes.length === 0) return;
+    const left = Math.min(...boxes.map(box => box.position.x));
+    const top = Math.min(...boxes.map(box => box.position.y));
+    const right = Math.max(...boxes.map(box => box.position.x + box.size.width));
+    const bottom = Math.max(...boxes.map(box => box.position.y + box.size.height));
+    api.viewport.fit({ left, top, right, bottom }, { padding: 88 });
+  };
+  React.useEffect(() => {
+    if (!activeSection) return;
+    const tab = boardTabs.find(item => item.id === activeSection);
+    if (tab) fitTab(tab);
+  }, [activeSection, boardTabs]);
   const selectSection = (tabId: string | null) => {
     setActiveSection(tabId);
+    if (!tabId) api.fitAll();
     if (!docId) return;
     void fetch(`${bridgeUrl}/st3/active-tab`, {
       method: "POST",
@@ -6106,9 +6126,8 @@ function BoardSurface({
   };
 
   const renderedOrder = React.useMemo(() => {
-    const baseOrder = activeSection
-      ? [activeSection, ...sectionContents(activeSection, state.doc, state.positions)]
-      : state.doc.order;
+    const activeTab = activeSection ? boardTabs.find(tab => tab.id === activeSection) : null;
+    const baseOrder = activeTab ? activeTab.objectIds : state.doc.order;
     if (baseOrder.length <= 80) return baseOrder;
     const view = api.viewport.visible();
     const scale = state.viewport.zoom || 1;
@@ -6135,6 +6154,7 @@ function BoardSurface({
     });
   }, [
     activeSection,
+    boardTabs,
     api,
     state.doc.order,
     state.doc.sizes,
@@ -6178,10 +6198,11 @@ function BoardSurface({
   });
 
   const visibleConnectors = React.useMemo(() => {
-    if (!activeSection) return state.doc.connectors;
-    const inside = new Set([activeSection, ...sectionContents(activeSection, state.doc, state.positions)]);
+    const activeTab = activeSection ? boardTabs.find(tab => tab.id === activeSection) : null;
+    if (!activeTab) return state.doc.connectors;
+    const inside = new Set(activeTab.objectIds);
     return state.doc.connectors.filter(connector => inside.has(connector.from.objectId) && inside.has(connector.to.objectId));
-  }, [activeSection, state.doc, state.positions]);
+  }, [activeSection, boardTabs, state.doc]);
 
   return (
     <>
@@ -6612,7 +6633,7 @@ function BoardSurface({
               setAgentOpen(false);
               setActiveCommentId(null);
             }}
-            sectionTabs={<SectionTabs state={state} active={activeSection} onChange={selectSection} />}
+            sectionTabs={<SectionTabs tabs={boardTabs} active={activeSection} onChange={selectSection} />}
             onToggleAgent={() => {
               setAgentOpen(open => !open);
               setCommentsOpen(false);

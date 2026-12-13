@@ -71,7 +71,7 @@ import {
 } from "../board/validate";
 import { splitSections } from "../board/sections";
 import { clusterTabs, listTabs, tabContext } from "../board/tabs";
-import { getActiveTab, setActiveTab } from "../board/tab-state";
+import { getActiveTab, listTabDefinitions, replaceTabs, setActiveTab } from "../board/tab-state";
 import {
   applyConnector,
   applyPatch,
@@ -1927,15 +1927,18 @@ const splitSectionsTool: IHandler = async (context, args) => {
 };
 
 const tabsListTool: IHandler = async (context, args) => {
-  const read = await context.board.read(docIdOf(args));
-  return { tabs: listTabs(read.snapshot ?? emptySnapshot()) };
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const stored = context.db ? listTabDefinitions(context.db, docId) : [];
+  return { tabs: stored.length ? stored : listTabs(read.snapshot ?? emptySnapshot()) };
 };
 const tabContextTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const read = await context.board.read(docId);
   const requested = typeof args.tabId === "string" ? args.tabId : undefined;
   const tabId = requested === "all" ? null : requested ?? (context.db ? getActiveTab(context.db, docId) : null);
-  return tabContext(read.snapshot ?? emptySnapshot(), tabId);
+  const definitions = context.db ? listTabDefinitions(context.db, docId) : [];
+  return tabContext(read.snapshot ?? emptySnapshot(), tabId, definitions.length ? definitions : undefined);
 };
 const tabActivateTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
@@ -1950,11 +1953,11 @@ const autoSplitTabsTool: IHandler = async (context, args) => {
   const read = await context.board.read(docId);
   const snapshot = read.snapshot ?? emptySnapshot();
   const groups = clusterTabs(snapshot, typeof args.maxObjectsPerTab === "number" ? args.maxObjectsPerTab : 40);
-  const split = splitSections(snapshot, groups, { columns: typeof args.columns === "number" ? args.columns : undefined, gap: typeof args.gap === "number" ? args.gap : undefined, replaceSectionIds: Array.isArray(args.replaceSectionIds) ? args.replaceSectionIds.filter((id): id is string => typeof id === "string") : undefined });
-  const result = await context.board.write(docId, () => split.snapshot);
-  context.noteWrite?.(docId, result.rev);
-  if (context.db) setActiveTab(context.db, docId, split.sectionIds[0] ?? null);
-  return { rev: result.rev, sectionIds: split.sectionIds, moved: split.moved };
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const tabs = groups.map((group, index) => ({ id: group.id ?? `tab-${index + 1}`, title: group.title, objectIds: group.objectIds }));
+  replaceTabs(context.db, docId, tabs);
+  setActiveTab(context.db, docId, tabs[0]?.id ?? null);
+  return { ok: true, tabs };
 };
 
 const HANDLERS: Record<string, IHandler> = {

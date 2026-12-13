@@ -60,8 +60,19 @@ export const listTabs = (snapshot: IBoardSnapshot): IBoardTab[] => {
   return tabs;
 };
 
-export const tabContext = (snapshot: IBoardSnapshot, tabId: string | null): ITabContext => {
-  const tabs = listTabs(snapshot);
+export const tabContext = (snapshot: IBoardSnapshot, tabId: string | null, definitions?: Array<{ id: string; title: string; objectIds: string[] }>): ITabContext => {
+  const tabs: IBoardTab[] = definitions
+    ? definitions.map((definition, index) => {
+        const inside = new Set([definition.id, ...definition.objectIds]);
+        return {
+          ...definition,
+          order: index,
+          connectorIds: snapshot.doc.connectors
+            .filter(connector => inside.has(connector.from.objectId) && inside.has(connector.to.objectId))
+            .map(connector => connector.id),
+        };
+      })
+    : listTabs(snapshot);
   const selected = tabId ? tabs.find(tab => tab.id === tabId) : null;
   const allowed = selected ? new Set([selected.id, ...selected.objectIds]) : null;
   const objects = snapshot.doc.order.flatMap(id => {

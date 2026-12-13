@@ -1,6 +1,6 @@
 # Tabs: auto-split and per-tab context plan
 
-Status: implemented core (P1-P5, P7; P6 plans partial)
+Status: implemented logical tabs (no board movement)
 Goal: a large board becomes a set of logical tab contexts. T3 works inside one
 tab by default, sees only that tab's context, and `All` merges tab summaries.
 
@@ -224,3 +224,5 @@ Never concatenate full tab contexts for All by default.
 
 - 2026-12-14 - section tabs, active-tab DB/HTTP/MCP, auto clustering, tab scoping for analysis/rules.
 - 2026-12-14 - auto-split live: 14 tabs with non-overlapping sections.
+
+- 2026-12-14 - tabs moved to logical SQLite groups; All preserves original layout; active tab fits viewport.
