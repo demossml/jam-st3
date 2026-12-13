@@ -4661,3 +4661,6 @@
 
 .board-rule-trend { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; vertical-align: middle; }
 .board-rule-trend i { display: block; width: 3px; background: #2563eb; border-radius: 1px 1px 0 0; }
+
+.board-rule-trend-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; }
+.board-rule-trend-axis { font-size: 9px; color: #9ca3af; }
