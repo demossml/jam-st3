@@ -286,7 +286,7 @@ Remaining:
 
 - [ ] full Rules tab with filters;
 - [ ] rule detail modal;
-- [ ] approve/dismiss/reopen;
+- [x] approve/dismiss/reopen API/MCP/UI;
 - [ ] linked tests with confidence/source;
 - [ ] last run output;
 - [ ] generate test proposal button;
@@ -391,15 +391,15 @@ Not part of the first pilot.
 
 ### R1 - lifecycle/approval
 
-- [ ] statuses; schema;
-- [ ] approve/dismiss/reopen;
+- [x] statuses; schema;
+- [x] approve/dismiss/reopen API/MCP/UI;
 - [ ] tests.
 
 ### R2 - mapping hardening
 
-- [ ] authoritative links;
+- [x] authoritative links;
 - [ ] weak-link review;
-- [ ] coverage table;
+- [x] coverage table and counts;
 - [ ] tests.
 
 ### R3 - proposals
@@ -412,31 +412,31 @@ Not part of the first pilot.
 
 ### R4 - runner hardening
 
-- [ ] config file;
-- [ ] argv command;
-- [ ] worktree default;
+- [x] `st3.test.json` config.
+- [x] argv command, no shell by default;
+- [x] optional/default worktree via config;
 - [ ] Vitest/Jest adapters;
-- [ ] redaction/timeout;
+- [x] redaction/timeout;
 - [ ] tests.
 
 ### R5 - UI
 
-- [ ] Rules tab;
+- [~] Rules section + approve/dismiss; full tab still pending.
 - [ ] detail modal;
-- [ ] approve/dismiss;
+- [x] approve/dismiss;
 - [ ] proposal flow;
 - [ ] badge click;
 - [ ] browser smoke.
 
 ### R6 - failing e2e
 
-- [ ] failing rule -> FAIL badge;
+- [~] failing unit e2e; live UI failing still pending.
 - [ ] fix -> PASS;
 - [ ] stale.
 
 ### R7 - CI
 
-- [ ] `st3 rules run`;
+- [~] `st3 analysis` CI exists; `st3 rules run` pending.
 - [ ] JSON/exit code;
 - [ ] no board writes.
 
@@ -464,3 +464,12 @@ The skill is complete for the pilot when:
 
 Until then it is a **useful static+linked-test advisor**, not a complete
 business-logic test system.
+
+---
+
+## 12. Execution log
+
+- 2026-12-13 - lifecycle approval/dismiss/reopen, authoritative links, coverage table.
+- 2026-12-13 - repo-local `st3.test.json`, argv runner, optional worktree, redaction.
+- 2026-12-13 - rules approve/dismiss UI; tests 206 skill / 196 board.
+- 2026-12-13 - pending: full Rules tab, test proposals, failing live UI, `st3 rules run`, cross-project.

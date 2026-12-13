@@ -85,19 +85,20 @@ export const setRuleStatus = (db: DatabaseSync, id: string, status: RuleStatus) 
 
 export const linkRuleTest = (db: DatabaseSync, link: IRuleTest) => {
   db.prepare(
-    "INSERT OR REPLACE INTO rule_tests (rule_id, test_id, confidence, source) VALUES (?,?,?,?)",
-  ).run(link.ruleId, link.testId, link.confidence, link.source);
+    "INSERT OR REPLACE INTO rule_tests (rule_id, test_id, confidence, source, authoritative) VALUES (?,?,?,?,?)",
+  ).run(link.ruleId, link.testId, link.confidence, link.source, link.authoritative ? 1 : 0);
 };
 
 export const listRuleTests = (db: DatabaseSync, ruleId: string): IRuleTest[] => {
   const rows = db.prepare("SELECT * FROM rule_tests WHERE rule_id = ?").all(ruleId) as Array<{
-    rule_id: string; test_id: string; confidence: number; source: IRuleTest["source"];
+    rule_id: string; test_id: string; confidence: number; source: IRuleTest["source"]; authoritative: number;
   }>;
   return rows.map(row => ({
     ruleId: row.rule_id,
     testId: row.test_id,
     confidence: row.confidence,
     source: row.source,
+    authoritative: row.authoritative === 1,
   }));
 };
 
@@ -158,4 +159,30 @@ export const listRuleRuns = (db: DatabaseSync, ruleId: string, limit = 20): IRul
 
 export const clearRuleTests = (db: DatabaseSync, ruleId: string) => {
   db.prepare("DELETE FROM rule_tests WHERE rule_id = ?").run(ruleId);
+};
+
+export const approveRule = (db: DatabaseSync, id: string, by = "human") => {
+  db.prepare("UPDATE business_rules SET status='approved', approved_at=?, approved_by=?, updated_at=? WHERE id=?").run(Date.now(), by, Date.now(), id);
+};
+
+export const dismissRule = (db: DatabaseSync, id: string) => {
+  db.prepare("UPDATE business_rules SET status='dismissed', updated_at=? WHERE id=?").run(Date.now(), id);
+};
+
+export const reopenRule = (db: DatabaseSync, id: string) => {
+  db.prepare("UPDATE business_rules SET status='approved', updated_at=? WHERE id=?").run(Date.now(), id);
+};
+
+export const updateRuleRunMeta = (db: DatabaseSync, id: string, codeHash: string, testHash: string) => {
+  db.prepare("UPDATE business_rules SET last_run_at=?, code_hash=?, test_hash=?, updated_at=? WHERE id=?").run(Date.now(), codeHash, testHash, Date.now(), id);
+};
+
+export const setRuleCoverage = (db: DatabaseSync, input: {
+  ruleId: string; linked: number; authoritative: number; passed: number; failed: number; skipped: number; errored: number;
+}) => {
+  db.prepare(`INSERT INTO rule_coverage (rule_id, linked_tests, authoritative_tests, passed, failed, skipped, errored, updated_at)
+    VALUES (?,?,?,?,?,?,?,?)
+    ON CONFLICT(rule_id) DO UPDATE SET linked_tests=excluded.linked_tests, authoritative_tests=excluded.authoritative_tests,
+      passed=excluded.passed, failed=excluded.failed, skipped=excluded.skipped, errored=excluded.errored, updated_at=excluded.updated_at`)
+    .run(input.ruleId, input.linked, input.authoritative, input.passed, input.failed, input.skipped, input.errored, Date.now());
 };

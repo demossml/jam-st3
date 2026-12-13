@@ -11,8 +11,10 @@ export type RuleKind =
 export type RuleSeverity = "blocker" | "high" | "medium" | "low";
 export type RuleStatus =
   | "draft"
+  | "approved"
   | "active"
   | "covered"
+  | "uncovered"
   | "passing"
   | "failing"
   | "unknown"
@@ -55,7 +57,8 @@ export type IRuleTest = {
   ruleId: string;
   testId: string;
   confidence: number;
-  source: "explicit" | "symbol" | "name" | "llm";
+  source: "explicit" | "symbol" | "file" | "name" | "llm";
+  authoritative: boolean;
 };
 
 export type IRuleRun = {

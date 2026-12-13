@@ -9,7 +9,7 @@ import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
-import { getRule, listRuleTests, listRules, listTestIndex, upsertRule } from "./analysis/rule-store";
+import { approveRule, dismissRule, getRule, listRuleTests, listRules, listTestIndex, reopenRule, upsertRule } from "./analysis/rule-store";
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
 import { linkRulesToTests, runRule } from "./analysis/rule-engine";
@@ -652,6 +652,15 @@ export const createActionHandler = (deps: IActionDeps) => {
         refreshTestIndex(deps.db, deps.codeRoots);
         const linked = linkRulesToTests(deps.db, rules);
         json(response, 200, { ok: true, rules, linked });
+      } else if (url.pathname.startsWith("/st3/rules/") && (url.pathname.endsWith("/approve") || url.pathname.endsWith("/dismiss") || url.pathname.endsWith("/reopen"))) {
+        if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+        const parts = url.pathname.split("/");
+        const id = parts[3] ?? "";
+        const action = parts[4];
+        if (action === "approve") approveRule(deps.db, id);
+        else if (action === "dismiss") dismissRule(deps.db, id);
+        else reopenRule(deps.db, id);
+        json(response, 200, { ok: true, rule: getRule(deps.db, id) });
       } else if (url.pathname.startsWith("/st3/rules/") && url.pathname.endsWith("/run")) {
         if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
         const id = url.pathname.split("/")[3] ?? "";

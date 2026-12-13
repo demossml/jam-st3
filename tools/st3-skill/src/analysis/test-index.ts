@@ -1,3 +1,4 @@
+/* oxlint-disable complexity */
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { listCodeFiles } from "./extract";
@@ -67,6 +68,7 @@ export const mapRuleTests = (
         testId: test.id,
         confidence: symbolMatch ? 0.9 : Math.min(0.8, 0.35 + matched * 0.15),
         source: (symbolMatch ? "symbol" : "name") as IRuleTest["source"],
+        authoritative: Boolean(symbolMatch),
       };
     })
     .filter((link): link is IRuleTest => Boolean(link))

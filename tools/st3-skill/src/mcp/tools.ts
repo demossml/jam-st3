@@ -55,7 +55,7 @@ import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import { searchSymbols } from "../expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
-import { getRule, listRuleRuns, listRuleTests, listRules, upsertRule } from "../analysis/rule-store";
+import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listRules, reopenRule, upsertRule } from "../analysis/rule-store";
 import { extractRules } from "../analysis/rules-extract";
 import { extractLlmRules } from "../analysis/llm-rules";
 import { linkRulesToTests, runRule } from "../analysis/rule-engine";
@@ -1676,9 +1676,32 @@ const EXPAND_SCHEMAS: IToolDefinition[] = [
   { name: "board_code_resolve", description: "Resolve a block text to code symbol candidates.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, query: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
 ];
 
+
+const ruleApproveTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const ruleId = str(args, "ruleId");
+  approveRule(context.db, ruleId);
+  return { rule: getRule(context.db, ruleId) };
+};
+const ruleDismissTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const ruleId = str(args, "ruleId");
+  dismissRule(context.db, ruleId);
+  return { rule: getRule(context.db, ruleId) };
+};
+const ruleReopenTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const ruleId = str(args, "ruleId");
+  reopenRule(context.db, ruleId);
+  return { rule: getRule(context.db, ruleId) };
+};
+
 const RULE_SCHEMAS: IToolDefinition[] = [
   { name: "business_rule_list", description: "List business rules for a board.", inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false } },
   { name: "business_rule_extract", description: "Extract explicit business rules from blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
+  { name: "business_rule_approve", description: "Approve a business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
+  { name: "business_rule_dismiss", description: "Dismiss a business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
+  { name: "business_rule_reopen", description: "Reopen an approved business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
   { name: "business_rule_run", description: "Run linked tests for a business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
   { name: "test_index_refresh", description: "Refresh the test index from code roots.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "test_results", description: "List test links and runs for a rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
@@ -1720,6 +1743,9 @@ const HANDLERS: Record<string, IHandler> = {
  test_results: testResultsTool,
  test_index_refresh: testIndexRefreshTool,
  business_rule_run: ruleRunTool,
+ business_rule_reopen: ruleReopenTool,
+ business_rule_dismiss: ruleDismissTool,
+ business_rule_approve: ruleApproveTool,
  business_rule_extract: ruleExtractTool,
  business_rule_list: ruleListTool,
   analysis_cancel: analysisCancelTool,

@@ -1,4 +1,6 @@
+/* oxlint-disable complexity */
 import { spawn } from "node:child_process";
+import { redactOutput } from "./test-config";
 
 export type ITestResult = {
   name: string;
@@ -50,13 +52,14 @@ export const parseVitestJson = (text: string): ITestResult[] => {
 export const runTestCommand = async (input: {
   cwd: string;
   command: string;
+  args?: string[];
   timeoutMs?: number;
 }): Promise<{ code: number | null; output: string; durationMs: number }> => {
   const started = Date.now();
   return new Promise(resolve => {
-    const child = spawn(input.command, {
+    const child = spawn(input.command, input.args ?? [], {
       cwd: input.cwd,
-      shell: true,
+      shell: input.args === undefined,
       env: { ...process.env, CI: "1" },
       stdio: ["ignore", "pipe", "pipe"],
     });
@@ -66,7 +69,7 @@ export const runTestCommand = async (input: {
     const timer = setTimeout(() => child.kill("SIGTERM"), input.timeoutMs ?? 120_000);
     child.on("close", code => {
       clearTimeout(timer);
-      resolve({ code, output, durationMs: Date.now() - started });
+      resolve({ code, output: redactOutput(output), durationMs: Date.now() - started });
     });
     child.on("error", error => {
       clearTimeout(timer);

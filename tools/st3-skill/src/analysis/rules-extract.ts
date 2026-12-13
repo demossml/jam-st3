@@ -60,7 +60,7 @@ export const parseRuleBlock = (
     severity,
     source: "block",
     confidence: isHypothesis ? 0.6 : 0.9,
-    status: isHypothesis ? "draft" : "active",
+    status: "draft",
     codeRefs,
     evidence: [{
       kind: "block",

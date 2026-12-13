@@ -114,6 +114,16 @@ export function RulesSection({ docId }: { docId?: string }) {
       setBusy(false);
     }
   };
+  const act = async (ruleId: string, action: "approve" | "dismiss") => {
+    setBusy(true); setError(null);
+    try {
+      const response = await fetch(`${BRIDGE}/st3/rules/${ruleId}/${action}`, { method: "POST" });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+      await load();
+    } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
+  };
+
   return (
     <section className="board-rules-section">
       <header>
@@ -131,6 +141,8 @@ export function RulesSection({ docId }: { docId?: string }) {
               <span>{label(rule.status)}</span>
               <strong>{rule.title}</strong>
               <small>{rule.severity} · {rule.blockIds.join(", ")}</small>
+              <button type="button" onClick={() => void act(rule.id, "approve")} disabled={busy}>Approve</button>
+              <button type="button" onClick={() => void act(rule.id, "dismiss")} disabled={busy}>Dismiss</button>
               <button type="button" onClick={() => void run("run", rule.id)} disabled={busy}>Run</button>
             </li>
           ))}
