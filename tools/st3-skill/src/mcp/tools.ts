@@ -1202,6 +1202,27 @@ const jobAckTool: IHandler = async (context, args) => {
   return { jobId, status: "running" };
 };
 
+const advanceJobBlock = async (
+  context: IToolContext,
+  docId: string,
+  jobId: string,
+) => {
+  if (!context.db) return;
+  const next = context.db.prepare("SELECT object_id FROM job_blocks WHERE job_id=? AND status='pending' ORDER BY order_index LIMIT 1").get(jobId) as {object_id:string}|undefined;
+  if (next) {
+    context.db.prepare("UPDATE job_blocks SET status='running' WHERE job_id=? AND object_id=?").run(jobId, next.object_id);
+    context.db.prepare("UPDATE jobs SET current_block_id=?,updated_at=? WHERE id=?").run(next.object_id, Date.now(), jobId);
+    await context.board.write(docId, current => {
+      const snap = structuredClone(current ?? emptySnapshot());
+      const obj = snap.doc.objects[next.object_id];
+      if (obj?.provenance) obj.provenance = { ...obj.provenance, state: "implementing", updatedAt: Date.now() };
+      return snap;
+    });
+    return;
+  }
+  context.db.prepare("UPDATE jobs SET status='done',current_block_id=NULL,updated_at=? WHERE id=?").run(Date.now(), jobId);
+};
+
 const jobProgressTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
   if (!context.db) throw new Error("BRIDGE_DB required for jobs");
@@ -1241,19 +1262,7 @@ const jobProgressTool: IHandler = async (context, args) => {
   });
   context.db.prepare("UPDATE job_blocks SET status=? WHERE job_id=? AND object_id=?").run(status === "running" ? "running" : status === "implemented" ? "done" : "failed", jobId, objectId);
   if (status === "implemented") {
-    const next = context.db.prepare("SELECT object_id FROM job_blocks WHERE job_id=? AND status='pending' ORDER BY order_index LIMIT 1").get(jobId) as {object_id:string}|undefined;
-    if (next) {
-      context.db.prepare("UPDATE job_blocks SET status='running' WHERE job_id=? AND object_id=?").run(jobId, next.object_id);
-      context.db.prepare("UPDATE jobs SET current_block_id=?,updated_at=? WHERE id=?").run(next.object_id, Date.now(), jobId);
-      await context.board.write(docId, current => {
-        const snap = structuredClone(current ?? emptySnapshot());
-        const obj = snap.doc.objects[next.object_id];
-        if (obj?.provenance) obj.provenance = { ...obj.provenance, state: "implementing", updatedAt: Date.now() };
-        return snap;
-      });
-    } else {
-      context.db.prepare("UPDATE jobs SET status='done',current_block_id=NULL,updated_at=? WHERE id=?").run(Date.now(), jobId);
-    }
+    await advanceJobBlock(context, docId, jobId);
   }
   context.noteWrite?.(docId, result.rev);
   return { jobId, objectId, status };
@@ -1422,7 +1431,7 @@ const scopeRead = async (context: IToolContext, focusId: string) => {
 
 const scopeOutlineTool: IHandler = async (context, args) => {
   const focusId = str(args, "focusId");
-  const { scope, snapshot } = await scopeRead(context, focusId);
+  const { snapshot } = await scopeRead(context, focusId);
   return focusApi.outline(snapshot, focusId);
 };
 

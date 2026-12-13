@@ -1078,10 +1078,12 @@ const restoreImageLoading = (
 function SelectionView({
   state,
   api,
+  docId,
   onFocus,
 }: {
   state: BoardState;
   api: BoardApi;
+  docId?: string;
   onFocus: () => void;
 }) {
   const [inCode, setInCode] = React.useState(false);
@@ -1778,6 +1780,44 @@ function SelectionView({
           }
         >
           H
+        </button>
+        <button
+          type="button"
+          className="board-sel-action"
+          aria-label="Expand selected block"
+          title="Expand block"
+          disabled={!docId || state.selected.length !== 1}
+          onClick={() => {
+            if (!docId || state.selected.length !== 1) return;
+            void fetch("http://127.0.0.1:8790/st3/expand", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ docId, parentId: state.selected[0] }),
+            });
+          }}
+        >
+          +
+        </button>
+        <button
+          type="button"
+          className="board-sel-action"
+          aria-label="Collapse selected block"
+          title="Collapse block"
+          disabled={!docId || state.selected.length !== 1}
+          onClick={() => {
+            if (!docId || state.selected.length !== 1) return;
+            void fetch("http://127.0.0.1:8790/st3/collapse", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                docId,
+                parentId: state.selected[0],
+                collapsed: true,
+              }),
+            });
+          }}
+        >
+          −
         </button>
         <button
           type="button"
@@ -6387,6 +6427,7 @@ function BoardSurface({
                 <SelectionView
                   state={state}
                   api={api}
+                  docId={docId}
                   onFocus={() => setFocus(state.selected)}
                 />
               )}
@@ -6504,23 +6545,29 @@ function BoardSurface({
                 Focus: {focusIds.length} object
                 {focusIds.length === 1 ? "" : "s"}
               </span>
-              {(["analyze", "redraw", "plan", "implement"] as const).map(action => (
-                <button
-                  key={action}
-                  type="button"
-                  onClick={() => {
-                    if (!docId) return;
-                    if (action === "redraw") api.redrawScope(focusIds);
-                    void fetch("http://127.0.0.1:8790/st3/focus", {
-                      method: "POST",
-                      headers: { "content-type": "application/json" },
-                      body: JSON.stringify({ docId, objectIds: focusIds, action }),
-                    });
-                  }}
-                >
-                  {action}
-                </button>
-              ))}
+              {(["analyze", "redraw", "plan", "implement"] as const).map(
+                action => (
+                  <button
+                    key={action}
+                    type="button"
+                    onClick={() => {
+                      if (!docId) return;
+                      if (action === "redraw") api.redrawScope(focusIds);
+                      void fetch("http://127.0.0.1:8790/st3/focus", {
+                        method: "POST",
+                        headers: { "content-type": "application/json" },
+                        body: JSON.stringify({
+                          docId,
+                          objectIds: focusIds,
+                          action,
+                        }),
+                      });
+                    }}
+                  >
+                    {action}
+                  </button>
+                ),
+              )}
               <button type="button" onClick={() => setFocus([])}>
                 ×
               </button>

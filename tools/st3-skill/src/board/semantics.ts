@@ -1,3 +1,4 @@
+import { expansionIssues } from "../expand/validate";
 import type { IBoardSnapshot } from "../protocol/types";
 import { isDiagnosticId } from "./geometry";
 
@@ -342,5 +343,6 @@ export const semanticIssues = (
     ...runIssues(snapshot, ids),
     ...laneIssues(snapshot, ids),
     ...provenanceIssues(snapshot, ids),
+  ...expansionIssues(snapshot, ids),
   ];
 };

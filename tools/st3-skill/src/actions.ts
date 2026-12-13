@@ -4,6 +4,10 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { IBoardClient } from "./board/client";
 import { setIssueStatus } from "./board/issues";
 import { emptySnapshot } from "./board/snapshot";
+import { createHash } from "node:crypto";
+import { resolve, relative } from "node:path";
+import { applyExpansion, setExpansionCollapsed } from "./expand/apply";
+import { indexFile } from "./expand/code-index";
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
 import { createJob } from "./jobs";
@@ -276,6 +280,63 @@ const handleProposal = async (
   return status;
 };
 
+const safeCodePath = (roots: string[], ref: string) => {
+  if (!ref || ref.includes("\0")) throw new ActionError(400, "invalid codeRef");
+  for (const root of roots) {
+    const base = resolve(root);
+    const full = resolve(base, ref);
+    const rel = relative(base, full);
+    if (rel.startsWith("..") || rel.includes("..")) continue;
+    return full;
+  }
+  throw new ActionError(403, `codeRef outside code roots: ${ref}`);
+};
+
+const expandFromCode = async (
+  deps: IActionDeps,
+  docId: string,
+  parentId: string,
+) => {
+  if (!deps.codeRoots?.length) throw new ActionError(400, "codeRoots not configured");
+  const read = await deps.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const parent = snapshot.doc.objects[parentId];
+  if (!parent) throw new ActionError(404, "parent block not found");
+  const refs = parent.provenance?.codeRefs ?? [];
+  if (refs.length === 0) throw new ActionError(400, "codeRefs missing");
+  const indexed = refs.map(ref => indexFile(safeCodePath(deps.codeRoots!, ref)));
+  const codeHash = createHash("sha256")
+    .update(indexed.map(item => item.hash).join("|"))
+    .digest("hex");
+  const symbols = indexed.flatMap(item => item.symbols.filter(symbol => symbol.kind !== "class"));
+  if (symbols.length === 0) throw new ActionError(400, "no symbols in codeRefs");
+  const children = symbols.slice(0, 64).map(symbol => ({
+    id: `${parentId}/c-${createHash("sha1").update(symbol.id).digest("hex").slice(0, 8)}`,
+    text: `${symbol.name}()`,
+    kind: "rect" as const,
+    color: "shape-gray-tint",
+  }));
+  let record: unknown;
+  let rev = 0;
+  await deps.board.write(docId, current => {
+    const applied = applyExpansion(
+      current ?? snapshot,
+      {
+        parentId,
+        level: 2,
+        codeHash,
+        generatorVersion: 1,
+        children: children.map(child => ({ id: child.id })),
+      },
+      children,
+    );
+    record = applied.record;
+    return applied.snapshot;
+  }).then(result => { rev = result.rev; });
+  if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, rev);
+  return { rev, parentId, record, children };
+};
+
 export const createActionHandler = (deps: IActionDeps) => {
   return async (request: IncomingMessage, response: ServerResponse) => {
     const url = new URL(request.url ?? "/", "http://st3.local");
@@ -288,7 +349,10 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/focus" &&
       url.pathname !== "/st3/jobs" &&
       url.pathname !== "/st3/jobs/cancel" &&
-      url.pathname !== "/st3/jobs/active"
+      url.pathname !== "/st3/jobs/active" &&
+      url.pathname !== "/st3/expand" &&
+      url.pathname !== "/st3/collapse" &&
+      url.pathname !== "/st3/code-map"
     )
       return false;
     cors(request, response);
@@ -355,6 +419,31 @@ export const createActionHandler = (deps: IActionDeps) => {
           });
         }
         json(response, 200, { ok: true, jobId, status: "cancelled" });
+      } else if (url.pathname === "/st3/expand") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
+        json(response, 200, { ok: true, ...(await expandFromCode(deps, docId, parentId)) });
+      } else if (url.pathname === "/st3/collapse") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        const collapsed = body.collapsed !== false;
+        if (!docId || !parentId) throw new ActionError(400, "docId and parentId required");
+        const result = await deps.board.write(docId, current =>
+          setExpansionCollapsed(current ?? emptySnapshot(), parentId, collapsed),
+        );
+        if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, result.rev);
+        json(response, 200, { ok: true, rev: result.rev, parentId, collapsed });
+      } else if (url.pathname === "/st3/code-map") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        if (!docId || !parentId || !deps.codeRoots) throw new ActionError(400, "docId, parentId, codeRoots required");
+        const read = await deps.board.read(docId);
+        const parent = (read.snapshot ?? emptySnapshot()).doc.objects[parentId];
+        if (!parent) throw new ActionError(404, "parent block not found");
+        const refs = parent.provenance?.codeRefs ?? [];
+        const files = refs.map(ref => indexFile(safeCodePath(deps.codeRoots!, ref)));
+        json(response, 200, { ok: true, files });
       } else if (url.pathname === "/st3/sync") {
         const docId = textField(body, "docId");
         if (!docId) throw new ActionError(400, "docId required");

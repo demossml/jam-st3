@@ -8,7 +8,7 @@ await build({
   format: "esm",
   target: "node22",
   outdir: "dist",
-  external: ["ws"],
+  external: ["ws", "typescript"],
   logLevel: "warning",
 });
 await build({
@@ -18,7 +18,7 @@ await build({
   format: "esm",
   target: "node22",
   outfile: "dist/cli.js",
-  external: ["ws"],
+  external: ["ws", "typescript"],
   logLevel: "warning",
 });
 const cli = "dist/cli.js";
