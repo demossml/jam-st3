@@ -328,6 +328,12 @@ const writeReport = (file: string, data: unknown, html = false) => {
     <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escape(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const value = data as Record<string, unknown>;
   const sections: string[] = [];
+  if (Array.isArray(value.history) && (value.history as unknown[]).length) {
+    sections.push(`<h2>Coverage history</h2>` + table(
+      (value.history as Array<Record<string, unknown>>).map(item => [new Date(Number(item.at)).toISOString(), item.passed, item.failed, item.total]),
+      ["at", "passed", "failed", "total"],
+    ));
+  }
   if (Array.isArray(value.files)) {
     const files = value.files as Array<Record<string, unknown>>;
     sections.push(`<h2>Coverage (${files.length} files)</h2><p>tests ${escape(value.tests)} · linked ${escape(value.linkedTests)} · unlinked ${escape(value.unlinkedTests)}</p>`);

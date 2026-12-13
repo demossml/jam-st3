@@ -222,10 +222,12 @@ export const suiteCoverage = (db: DatabaseSync, docId: string) => {
   const tests = Number((db.prepare("SELECT COUNT(*) AS count FROM test_index").get() as { count: number }).count);
   const rules = db.prepare("SELECT status, COUNT(*) AS count FROM business_rules WHERE doc_id = ? GROUP BY status").all(docId) as Array<{ status: string; count: number }>;
   const linked = Number((db.prepare("SELECT COUNT(DISTINCT test_id) AS count FROM rule_tests rt JOIN business_rules br ON br.id = rt.rule_id WHERE br.doc_id = ?").get(docId) as { count: number }).count);
+  const historyRows = db.prepare("SELECT id, total, passed, failed, skipped, created_at FROM suite_runs WHERE doc_id = ? ORDER BY created_at DESC LIMIT 10").all(docId) as Array<Record<string, unknown>>;
   const files = latest ? db.prepare(
     "SELECT file, SUM(status = 'pass') AS passed, SUM(status = 'fail') AS failed, SUM(status = 'skip') AS skipped, COUNT(*) AS total FROM suite_test_results WHERE suite_id = ? AND file IS NOT NULL GROUP BY file ORDER BY file",
   ).all(String(latest.id)) as Array<Record<string, unknown>> : [];
   return {
+    history: historyRows.map(row => ({ id: String(row.id), total: Number(row.total), passed: Number(row.passed), failed: Number(row.failed), skipped: Number(row.skipped), at: Number(row.created_at) })),
     files: files.map(row => ({ file: String(row.file), total: Number(row.total), passed: Number(row.passed), failed: Number(row.failed), skipped: Number(row.skipped) })),
     latest: latest ? {
       id: String(latest.id), total: Number(latest.total), passed: Number(latest.passed),

@@ -87,13 +87,16 @@ const main = async () => {
   });
   const server = await startServer(config, actions, startedAt, db);
   await bridge.start();
-  const stopWatcher = startCodeWatcher(config.codeRoots, () => {
-    try {
-      const tests = refreshTestIndex(db, config.codeRoots);
-      const linked = linkRulesToTests(db, listAllRules(db));
-      log.info("test index refreshed by watcher", { tests: tests.length, linked });
-    } catch (error) {
-      log.warn("test index refresh failed", { error: String(error) });
+  const stopWatcher = startCodeWatcher(config.codeRoots, file => {
+    const isTest = !file || /(^|\/)(tests?|__tests__)\//.test(file) || /\.(test|spec)\.[tj]sx?$/.test(file);
+    if (isTest) {
+      try {
+        const tests = refreshTestIndex(db, config.codeRoots);
+        const linked = linkRulesToTests(db, listAllRules(db));
+        log.info("test index refreshed by watcher", { tests: tests.length, linked, file });
+      } catch (error) {
+        log.warn("test index refresh failed", { error: String(error) });
+      }
     }
     for (const docId of bridge.docs()) {
       const auto = config.autoSync || Boolean(getSyncSetting(db, docId)?.auto);

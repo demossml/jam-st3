@@ -4656,3 +4656,5 @@
 
 .board-rule-coverage-files { font-size: 10px; }
 .board-rule-coverage-files ul { max-height: 120px; overflow: auto; margin: 4px 0; padding-left: 14px; }
+
+.board-rule-coverage-history { display: block; margin-top: 4px; color: #6b7280; }
