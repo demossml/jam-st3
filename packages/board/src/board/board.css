@@ -4648,3 +4648,6 @@
 .board-rule-detail header { display: flex; justify-content: space-between; gap: 8px; }
 .board-rule-detail ul { margin: 6px 0 0; padding-left: 16px; font-size: 11px; }
 .board-rule-detail li { overflow-wrap: anywhere; }
+
+.board-analysis-tabs { display: flex; gap: 4px; margin: 6px 0 10px; }
+.board-analysis-tabs button[data-active] { background: #111827; color: #fff; }

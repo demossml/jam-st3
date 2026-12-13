@@ -29,6 +29,7 @@ export function AnalysisPanel({
   const [runId, setRunId] = React.useState<string | null>(null);
   const [findings, setFindings] = React.useState<Finding[]>([]);
   const [error, setError] = React.useState<string | null>(null);
+  const [tab, setTab] = React.useState<"findings" | "rules">("findings");
   const [filter, setFilter] = React.useState<
     "all" | "blocker" | "high" | "medium" | "low"
   >("all");
@@ -141,6 +142,10 @@ export function AnalysisPanel({
                     ×
                   </button>
                 </header>
+                <div className="board-analysis-tabs">
+                  <button type="button" data-active={tab === "findings" ? "" : undefined} onClick={() => setTab("findings")}>Findings</button>
+                  <button type="button" data-active={tab === "rules" ? "" : undefined} onClick={() => setTab("rules")}>Rules</button>
+                </div>
                 {diff ? (
                   <p className="board-analysis-diff">
                     diff: +{diff.added} / -{diff.removed} / ={diff.persisting}{" "}
@@ -148,6 +153,8 @@ export function AnalysisPanel({
                   </p>
                 ) : null}
                 {error ? <p className="board-analysis-error">{error}</p> : null}
+                {tab === "findings" ? (
+                  <>
                 <label className="board-analysis-filter">
                   Severity:{" "}
                   <select
@@ -187,7 +194,10 @@ export function AnalysisPanel({
                     ))}
                   </ul>
                 ) : null}
-                <RulesSection docId={docId} />
+                  </>
+                ) : (
+                  <RulesSection docId={docId} />
+                )}
                 <footer>
                   <button
                     type="button"
