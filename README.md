@@ -216,6 +216,14 @@ St3 exposes **38 MCP tools**.
 4. Run `board_validate`.
 5. Explain the result and point to red issues.
 
+### Connector routing
+
+Connectors are obstacle-aware. If a direct or elbow path crosses another
+block, the board routes the connector around the obstacle on an orthogonal
+path. Connector labels are placed only on a segment whose label box does not
+overlap a block. Red issue outlines pulse so findings remain visible on large
+boards.
+
 ### Diagram compiler
 
 `board_diagram` accepts semantic nodes and edges. The engine measures text,
