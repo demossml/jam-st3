@@ -35,6 +35,11 @@ export type IBusinessRule = {
   status: RuleStatus;
   codeRefs: string[];
   evidence: unknown[];
+  codeHash?: string;
+  testHash?: string;
+  approvedAt?: number;
+  approvedBy?: string;
+  coverage?: string;
   createdAt: number;
   updatedAt: number;
 };

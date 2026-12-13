@@ -1,7 +1,9 @@
 /* oxlint-disable complexity, max-lines-per-function */
 import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { IBusinessRule, IRuleRun } from "./rule-types";
+import type { IBusinessRule, IRuleRun, IRuleTest } from "./rule-types";
 import { clearRuleTests, insertRuleRun, linkRuleTest, listRuleTests, listTestIndex, setRuleCoverage, setRuleStatus, updateRuleRunMeta } from "./rule-store";
 import { mapRuleTests } from "./test-index";
 import { parseVitestJson, runTestCommand } from "./test-runner";
@@ -19,6 +21,24 @@ export const linkRulesToTests = (db: DatabaseSync, rules: IBusinessRule[]) => {
     }
   }
   return linked;
+};
+
+const fileHash = (root: string, rel: string) => {
+  try {
+    return createHash("sha256").update(readFileSync(resolve(root, rel))).digest("hex");
+  } catch {
+    return null;
+  }
+};
+
+export const ruleInputHashes = (rule: IBusinessRule, root: string, tests: IRuleTest[]) => {
+  const codeHash = createHash("sha256")
+    .update(rule.codeRefs.map(ref => `${ref}:${fileHash(root, ref.split("#")[0]!) ?? "missing"}`).join("|"))
+    .digest("hex");
+  const testHash = createHash("sha256")
+    .update(tests.map(test => `${test.testId}:${fileHash(root, test.testId.split("#")[0]!) ?? "missing"}`).join("|"))
+    .digest("hex");
+  return { codeHash, testHash };
 };
 
 export const runRule = async (deps: {
@@ -43,6 +63,7 @@ export const runRule = async (deps: {
     return { rule: { ...deps.rule, status: "uncovered" }, runs: [] };
   }
   const config = readTestConfig(deps.cwd);
+  const hashes = ruleInputHashes(deps.rule, deps.cwd, authoritative);
   const command = deps.command ?? process.env.ST3_TEST_COMMAND ?? "pnpm exec vitest run --reporter=json";
   const isolated = deps.isolated ?? config?.isolatedWorktree ?? process.env.ST3_TEST_WORKTREE === "1";
   const result = await withIsolatedWorktree(deps.cwd, isolated, cwd =>
@@ -78,8 +99,7 @@ export const runRule = async (deps: {
       ? "passing"
       : "unknown";
   setRuleStatus(deps.db, deps.rule.id, status);
-  const hash = createHash("sha256").update(result.output).digest("hex");
-  updateRuleRunMeta(deps.db, deps.rule.id, hash, hash);
+  updateRuleRunMeta(deps.db, deps.rule.id, hashes.codeHash, hashes.testHash);
   setRuleCoverage(deps.db, {
     ruleId: deps.rule.id,
     linked: tests.length,
@@ -90,4 +110,17 @@ export const runRule = async (deps: {
     errored: runs.filter(run => run.status === "error").length,
   });
   return { rule: { ...deps.rule, status }, runs };
+};
+
+export const markRuleStale = (db: DatabaseSync, rule: IBusinessRule, root: string): IBusinessRule => {
+  const tests = listRuleTests(db, rule.id).filter(test => test.authoritative);
+  if (!rule.codeHash && !rule.testHash) return rule;
+  const hashes = ruleInputHashes(rule, root, tests);
+  if ((rule.codeHash && rule.codeHash !== hashes.codeHash) || (rule.testHash && rule.testHash !== hashes.testHash)) {
+    if (rule.status === "passing" || rule.status === "failing" || rule.status === "covered") {
+      setRuleStatus(db, rule.id, "stale");
+      return { ...rule, status: "stale" };
+    }
+  }
+  return rule;
 };

@@ -13,7 +13,7 @@ import { approveRule, dismissRule, getRule, listRuleTests, listRules, listTestIn
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "./analysis/rule-proposals";
-import { linkRulesToTests, runRule } from "./analysis/rule-engine";
+import { linkRulesToTests, markRuleStale, runRule } from "./analysis/rule-engine";
 import { refreshTestIndex } from "./analysis/test-index";
 
 import { runSync } from "./sync";
@@ -399,7 +399,10 @@ export const createActionHandler = (deps: IActionDeps) => {
       if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
       const docId = url.searchParams.get("docId") ?? "";
       if (!docId) { json(response, 400, { error: "docId required" }); return true; }
-      json(response, 200, { rules: listRules(deps.db, docId) });
+      const rules = listRules(deps.db, docId).map(rule =>
+        deps.codeRoots?.[0] ? markRuleStale(deps.db!, rule, deps.codeRoots[0]) : rule,
+      );
+      json(response, 200, { rules });
       return true;
     }
     if (request.method === "GET" && url.pathname.startsWith("/st3/rules/proposals/")) {

@@ -33,6 +33,11 @@ const rowToRule = (row: Record<string, unknown>): IBusinessRule => ({
   status: String(row.status) as RuleStatus,
   codeRefs: parseJson<string[]>(String(row.code_refs_json), []),
   evidence: parseJson<unknown[]>(String(row.evidence_json), []),
+  codeHash: row.code_hash ? String(row.code_hash) : undefined,
+  testHash: row.test_hash ? String(row.test_hash) : undefined,
+  approvedAt: row.approved_at ? Number(row.approved_at) : undefined,
+  approvedBy: row.approved_by ? String(row.approved_by) : undefined,
+  coverage: row.coverage ? String(row.coverage) : undefined,
   createdAt: Number(row.created_at),
   updatedAt: Number(row.updated_at),
 });

@@ -59,7 +59,7 @@ import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listRul
 import { extractRules } from "../analysis/rules-extract";
 import { extractLlmRules } from "../analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "../analysis/rule-proposals";
-import { linkRulesToTests, runRule } from "../analysis/rule-engine";
+import { linkRulesToTests, markRuleStale, runRule } from "../analysis/rule-engine";
 import { refreshTestIndex } from "../analysis/test-index";
 
 import {
@@ -1625,7 +1625,11 @@ const analysisDiffTool: IHandler = async (context, args) => {
 
 const ruleListTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
-  return { rules: listRules(context.db, docIdOf(args)) };
+  const docId = docIdOf(args);
+  const rules = listRules(context.db, docId).map(rule =>
+    context.codeRoots?.[0] ? markRuleStale(context.db!, rule, context.codeRoots[0]) : rule,
+  );
+  return { rules };
 };
 
 const ruleExtractTool: IHandler = async (context, args) => {

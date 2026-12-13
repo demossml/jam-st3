@@ -3,9 +3,10 @@ import { describe, it } from "vitest";
 import { openDb } from "../src/db";
 import type { IBoardSnapshot } from "../src/protocol/types";
 import { extractRules } from "../src/analysis/rules-extract";
-import { approveRule, getRule, linkRuleTest, listRules, replaceTestIndex, upsertRule } from "../src/analysis/rule-store";
+import { approveRule, getRule, linkRuleTest, listRuleTests, listRules, replaceTestIndex, upsertRule } from "../src/analysis/rule-store";
+import { markRuleStale, ruleInputHashes } from "../src/analysis/rule-engine";
 import { applyTestProposal, generateTestProposal } from "../src/analysis/rule-proposals";
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { mapRuleTests } from "../src/analysis/test-index";
@@ -112,3 +113,30 @@ describe("business rules", () => {
     assert.ok(existsSync(join(root, proposal.testPath)));
     assert.match(readFileSync(join(root, proposal.testPath), "utf8"), /describe/);
   });
+
+describe("rule staleness", () => {
+  it("marks a passing rule stale when its test file changes", () => {
+    const db = openDb(":memory:");
+    const root = mkdtempSync(join(tmpdir(), "st3-stale-"));
+    mkdirSync(join(root, "tests"));
+    writeFileSync(join(root, "src.ts"), "export const value = 1;\n");
+    writeFileSync(join(root, "tests", "value.test.ts"), "describe('value', () => { it('works', () => {}); });\n");
+    const [draft] = extractRules(snapshot(), ["a"], "doc");
+    const rule = upsertRule(db, draft!);
+    approveRule(db, rule.id);
+    replaceTestIndex(db, [
+      { id: "tests/value.test.ts#works", file: "tests/value.test.ts", name: "works", codeHash: "old", updatedAt: Date.now() },
+    ]);
+    linkRuleTest(db, { ruleId: rule.id, testId: "tests/value.test.ts#works", confidence: 1, source: "explicit", authoritative: true });
+    const current = getRule(db, rule.id)!;
+    const hashes = ruleInputHashes(current, root, listRuleTests(db, rule.id));
+    current.codeHash = hashes.codeHash;
+    current.testHash = hashes.testHash;
+    current.status = "passing";
+    const stale = markRuleStale(db, current, root);
+    assert.equal(stale.status, "passing");
+    writeFileSync(join(root, "tests", "value.test.ts"), "changed test code\n");
+    const changed = markRuleStale(db, current, root);
+    assert.equal(changed.status, "stale");
+  });
+});
