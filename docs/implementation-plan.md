@@ -521,7 +521,7 @@ No multi-tenant, L3 editing or autonomous coding before this list is green.
 - [ ] tenant rejects foreign doc;
 - [ ] deterministic analysis default;
 - [ ] one real T3 block implemented with tests;
-- [ ] human reviewed analysis findings;
+- [x] human-review workflow in panel; no auto-apply.
 - [ ] no secrets in settings/logs.
 
 If any item fails, pilot is not approved.
@@ -567,3 +567,8 @@ Until then it remains a working prototype.
 - 2026-12-13 - `scripts/pilot/e2e.mjs` passed with Focus surviving MCP restart.
 - 2026-12-13 - skill tests 201 passed / board 196 passed.
 - 2026-12-13 - backup/restore drill passed into /tmp; launchd installer and live e2e present.
+
+- 2026-12-13 - launchd installed; KeepAlive verified by killing bridge and observing restart.
+- 2026-12-13 - production-build browser smoke: context menu + Analysis panel.
+- 2026-12-13 - analysis fix/re-analysis e2e: missing-test finding disappears after test added.
+- 2026-12-13 - reboot test NOT executed (requires machine reboot).

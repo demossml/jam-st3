@@ -13,6 +13,8 @@ UI_PORT="${ST3_UI_PORT:-5175}"
 BRIDGE_PORT="${BRIDGE_PORT:-8790}"
 board_url="http://localhost:$UI_PORT/board/${JAM_DOCS%%,*}"
 pid_alive() { [ -f "$1" ] && kill -0 "$(cat "$1")" 2>/dev/null; }
+port_pid() { lsof -tiTCP:"$1" -sTCP:LISTEN 2>/dev/null | head -1; }
+port_open() { [ -n "$(port_pid "$1")" ]; }
 wait_http() {
   local url="$1" tries="${2:-60}"
   for _ in $(seq 1 "$tries"); do
