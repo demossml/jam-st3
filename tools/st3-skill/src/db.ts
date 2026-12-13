@@ -204,6 +204,14 @@ CREATE TABLE IF NOT EXISTS suite_runs (
  errored INTEGER NOT NULL,
  created_at INTEGER NOT NULL
  );
+ CREATE TABLE IF NOT EXISTS suite_test_results (
+ id TEXT PRIMARY KEY,
+ suite_id TEXT NOT NULL,
+ test_id TEXT,
+ file TEXT,
+ name TEXT NOT NULL,
+ status TEXT NOT NULL
+ );
  CREATE TABLE IF NOT EXISTS rule_coverage (
   rule_id TEXT PRIMARY KEY,
   linked_tests INTEGER NOT NULL,

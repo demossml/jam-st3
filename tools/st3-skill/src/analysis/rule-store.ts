@@ -192,7 +192,7 @@ export const setRuleCoverage = (db: DatabaseSync, input: {
     .run(input.ruleId, input.linked, input.authoritative, input.passed, input.failed, input.skipped, input.errored, Date.now());
 };
 
-export const recordSuiteRun = (db: DatabaseSync, docId: string, results: Array<{ status: string }>) => {
+export const recordSuiteRun = (db: DatabaseSync, docId: string, results: Array<{ name?: string; status: string }>) => {
  const counts = { total: results.length, passed: 0, failed: 0, skipped: 0, errored: 0 };
  for (const result of results) {
    if (result.status === "pass") counts.passed += 1;
