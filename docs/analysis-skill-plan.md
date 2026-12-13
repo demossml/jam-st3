@@ -519,4 +519,5 @@ Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no 
 - 2026-12-13 — analysis backend, rules, extractors, MCP/HTTP, tests — d0b7fd3
 - 2026-12-13 — analysis UI panel, apply issues, run cache — 0792fe0
 - 2026-12-13 — blockless findings blocks and analysis diff — 369caa1
-- 2026-12-13 — proposals mode, severity filter and blockless proposals — pending commit
+- 2026-12-13 — proposals mode, severity filter and blockless proposals — 34b3f17
+- 2026-12-13 — UI diff between analysis runs — pending commit

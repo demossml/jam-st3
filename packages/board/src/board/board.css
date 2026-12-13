@@ -4473,3 +4473,4 @@
 .board-analysis-list em { color: var(--b-muted); }
 .board-analysis footer { display:flex; justify-content:flex-end; gap:8px; margin-top:12px; }
 .board-analysis-error { color:#dc2626; }
+.board-analysis-diff { color: var(--b-muted); font-size: 12px; margin: 0 0 8px; }

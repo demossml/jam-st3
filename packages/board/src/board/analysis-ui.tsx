@@ -30,8 +30,15 @@ export function AnalysisPanel({
   const [filter, setFilter] = React.useState<
     "all" | "blocker" | "high" | "medium" | "low"
   >("all");
+  const [previousRun, setPreviousRun] = React.useState<string | null>(null);
+  const [diff, setDiff] = React.useState<{
+    added: number;
+    removed: number;
+    persisting: number;
+  } | null>(null);
   const run = async () => {
     if (!docId) return;
+    const oldRun = runId;
     setBusy(true);
     setError(null);
     try {
@@ -53,6 +60,24 @@ export function AnalysisPanel({
       setRunId(data.runId ?? null);
       setFindings(data.findings ?? []);
       setOpen(true);
+      if (oldRun && data.runId) {
+        const diffResponse = await fetch(
+          `${BRIDGE}/st3/analysis/diff?fromRun=${encodeURIComponent(oldRun)}&toRun=${encodeURIComponent(data.runId)}`,
+        );
+        if (diffResponse.ok) {
+          const value = (await diffResponse.json()) as {
+            added?: unknown[];
+            removed?: unknown[];
+            persisting?: unknown[];
+          };
+          setDiff({
+            added: value.added?.length ?? 0,
+            removed: value.removed?.length ?? 0,
+            persisting: value.persisting?.length ?? 0,
+          });
+          setPreviousRun(oldRun);
+        }
+      }
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : String(caught));
       setOpen(true);
@@ -114,6 +139,12 @@ export function AnalysisPanel({
                     ×
                   </button>
                 </header>
+                {diff ? (
+                  <p className="board-analysis-diff">
+                    diff: +{diff.added} / -{diff.removed} / ={diff.persisting}{" "}
+                    {previousRun ? "к прошлому run" : ""}
+                  </p>
+                ) : null}
                 {error ? <p className="board-analysis-error">{error}</p> : null}
                 <label className="board-analysis-filter">
                   Severity:{" "}
