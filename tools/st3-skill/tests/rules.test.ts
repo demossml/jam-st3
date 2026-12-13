@@ -154,9 +154,11 @@ describe("rule compare and suite coverage", () => {
     assert.equal(diff.onlyB.length, 0);
     assert.equal(diff.matched[0]?.a.id, a.id);
     assert.equal(diff.matched[0]?.b.id, b.id);
-    recordSuiteRun(db, "doc-a", [{ status: "pass" }, { status: "fail" }]);
+    replaceTestIndex(db, [{ id: "tests/value.test.ts#works", file: "tests/value.test.ts", name: "works", codeHash: "x", updatedAt: Date.now() }]);
+    recordSuiteRun(db, "doc-a", [{ name: "works", status: "pass" }, { name: "other", status: "fail" }]);
     const coverage = suiteCoverage(db, "doc-a");
     assert.equal(coverage.latest?.total, 2);
     assert.equal(coverage.latest?.failed, 1);
+    assert.equal(coverage.files[0]?.file, "tests/value.test.ts");
   });
 });

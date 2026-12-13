@@ -4653,3 +4653,6 @@
 .board-analysis-tabs button[data-active] { background: #111827; color: #fff; }
 
 .board-rule-compare { font-size: 11px; margin: 6px 0; color: #374151; }
+
+.board-rule-coverage-files { font-size: 10px; }
+.board-rule-coverage-files ul { max-height: 120px; overflow: auto; margin: 4px 0; padding-left: 14px; }

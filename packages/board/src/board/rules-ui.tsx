@@ -89,7 +89,7 @@ export function RulesSection({ docId }: { docId?: string }) {
   const [filter, setFilter] = React.useState<string>("all");
   const [compareDoc, setCompareDoc] = React.useState("");
   const [compare, setCompare] = React.useState<{ matched?: unknown[]; onlyA?: unknown[]; onlyB?: unknown[] } | null>(null);
-  const [coverage, setCoverage] = React.useState<{ tests: number; linkedTests: number; unlinkedTests: number; latest: { passed: number; failed: number; total: number } | null } | null>(null);
+  const [coverage, setCoverage] = React.useState<{ tests: number; linkedTests: number; unlinkedTests: number; latest: { passed: number; failed: number; total: number } | null; files?: Array<{ file: string; total: number; passed: number; failed: number; skipped: number }> } | null>(null);
   const [sort, setSort] = React.useState<"severity" | "status" | "updated">("severity");
   const load = React.useCallback(async () => {
     if (!docId) return;
@@ -182,6 +182,12 @@ export function RulesSection({ docId }: { docId?: string }) {
       <header>
         <strong>Business rules</strong>
         <small>{coverage ? `${coverage.tests} tests · ${coverage.linkedTests} linked · ${coverage.unlinkedTests} unlinked${coverage.latest ? ` · ${coverage.latest.passed}/${coverage.latest.total} pass` : ""}` : ""}</small>
+        {coverage?.files?.length ? (
+          <details className="board-rule-coverage-files">
+            <summary>{coverage.files.length} files in latest suite</summary>
+            <ul>{coverage.files.slice(0, 40).map(item => <li key={item.file}>{item.file} · {item.passed}/{item.total} pass</li>)}</ul>
+          </details>
+        ) : null}
         <span>
           <input value={compareDoc} onChange={event => setCompareDoc(event.target.value)} placeholder="doc B" aria-label="Compare document" />
           <button type="button" onClick={() => void compareRules()} disabled={busy || !compareDoc.trim()}>Compare</button>

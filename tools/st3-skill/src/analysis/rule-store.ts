@@ -193,36 +193,49 @@ export const setRuleCoverage = (db: DatabaseSync, input: {
 };
 
 export const recordSuiteRun = (db: DatabaseSync, docId: string, results: Array<{ name?: string; status: string }>) => {
- const counts = { total: results.length, passed: 0, failed: 0, skipped: 0, errored: 0 };
- for (const result of results) {
-   if (result.status === "pass") counts.passed += 1;
-   else if (result.status === "fail") counts.failed += 1;
-   else if (result.status === "skip") counts.skipped += 1;
-   else counts.errored += 1;
- }
- const id = `suite-${randomUUID()}`;
- db.prepare("INSERT INTO suite_runs (id, doc_id, total, passed, failed, skipped, errored, created_at) VALUES (?,?,?,?,?,?,?,?)")
-   .run(id, docId, counts.total, counts.passed, counts.failed, counts.skipped, counts.errored, Date.now());
- db.prepare("DELETE FROM suite_runs WHERE id NOT IN (SELECT id FROM suite_runs ORDER BY created_at DESC LIMIT 50)").run();
- return { id, ...counts };
+  const counts = { total: results.length, passed: 0, failed: 0, skipped: 0, errored: 0 };
+  for (const result of results) {
+    if (result.status === "pass") counts.passed += 1;
+    else if (result.status === "fail") counts.failed += 1;
+    else if (result.status === "skip") counts.skipped += 1;
+    else counts.errored += 1;
+  }
+  const id = `suite-${randomUUID()}`;
+  db.prepare("INSERT INTO suite_runs (id, doc_id, total, passed, failed, skipped, errored, created_at) VALUES (?,?,?,?,?,?,?,?)")
+    .run(id, docId, counts.total, counts.passed, counts.failed, counts.skipped, counts.errored, Date.now());
+  const index = db.prepare("SELECT test_id AS id, file, name FROM test_index").all() as Array<{ id: string; file: string; name: string }>;
+  const insert = db.prepare("INSERT INTO suite_test_results (id, suite_id, test_id, file, name, status) VALUES (?,?,?,?,?,?)");
+  for (const result of results) {
+    const name = (result.name ?? "").toLowerCase();
+    const exact = index.filter(item => item.name.toLowerCase() === name);
+    const loose = exact.length === 0 ? index.filter(item => item.name.toLowerCase().includes(name) || name.includes(item.name.toLowerCase())) : [];
+    const match = exact.length === 1 ? exact[0] : loose.length === 1 ? loose[0] : null;
+    insert.run(`str-${randomUUID()}`, id, match?.id ?? null, match?.file ?? null, result.name ?? "", result.status);
+  }
+  db.prepare("DELETE FROM suite_runs WHERE id NOT IN (SELECT id FROM suite_runs ORDER BY created_at DESC LIMIT 50)").run();
+  return { id, ...counts };
 };
 
 export const suiteCoverage = (db: DatabaseSync, docId: string) => {
- const latest = db.prepare("SELECT * FROM suite_runs WHERE doc_id = ? ORDER BY created_at DESC LIMIT 1").get(docId) as Record<string, unknown> | undefined;
- const tests = Number((db.prepare("SELECT COUNT(*) AS count FROM test_index").get() as { count: number }).count);
- const rules = db.prepare("SELECT status, COUNT(*) AS count FROM business_rules WHERE doc_id = ? GROUP BY status").all(docId) as Array<{ status: string; count: number }>;
- const linked = Number((db.prepare("SELECT COUNT(DISTINCT test_id) AS count FROM rule_tests rt JOIN business_rules br ON br.id = rt.rule_id WHERE br.doc_id = ?").get(docId) as { count: number }).count);
- return {
-   latest: latest ? {
-     id: String(latest.id), total: Number(latest.total), passed: Number(latest.passed),
-     failed: Number(latest.failed), skipped: Number(latest.skipped), errored: Number(latest.errored),
-     at: Number(latest.created_at),
-   } : null,
-   tests,
-   linkedTests: linked,
-   unlinkedTests: Math.max(0, tests - linked),
-   rules: Object.fromEntries(rules.map(row => [row.status, Number(row.count)])),
- };
+  const latest = db.prepare("SELECT * FROM suite_runs WHERE doc_id = ? ORDER BY created_at DESC LIMIT 1").get(docId) as Record<string, unknown> | undefined;
+  const tests = Number((db.prepare("SELECT COUNT(*) AS count FROM test_index").get() as { count: number }).count);
+  const rules = db.prepare("SELECT status, COUNT(*) AS count FROM business_rules WHERE doc_id = ? GROUP BY status").all(docId) as Array<{ status: string; count: number }>;
+  const linked = Number((db.prepare("SELECT COUNT(DISTINCT test_id) AS count FROM rule_tests rt JOIN business_rules br ON br.id = rt.rule_id WHERE br.doc_id = ?").get(docId) as { count: number }).count);
+  const files = latest ? db.prepare(
+    "SELECT file, SUM(status = 'pass') AS passed, SUM(status = 'fail') AS failed, SUM(status = 'skip') AS skipped, COUNT(*) AS total FROM suite_test_results WHERE suite_id = ? AND file IS NOT NULL GROUP BY file ORDER BY file",
+  ).all(String(latest.id)) as Array<Record<string, unknown>> : [];
+  return {
+    files: files.map(row => ({ file: String(row.file), total: Number(row.total), passed: Number(row.passed), failed: Number(row.failed), skipped: Number(row.skipped) })),
+    latest: latest ? {
+      id: String(latest.id), total: Number(latest.total), passed: Number(latest.passed),
+      failed: Number(latest.failed), skipped: Number(latest.skipped), errored: Number(latest.errored),
+      at: Number(latest.created_at),
+    } : null,
+    tests,
+    linkedTests: linked,
+    unlinkedTests: Math.max(0, tests - linked),
+    rules: Object.fromEntries(rules.map(row => [row.status, Number(row.count)])),
+  };
 };
 
 export const listAllRules = (db: DatabaseSync): IBusinessRule[] => {
