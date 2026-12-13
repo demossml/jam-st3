@@ -138,7 +138,7 @@ settings and bridge health.
 
 ## What the agent gets
 
-St3 exposes **38 MCP tools**.
+St3 exposes **39 MCP tools**.
 
 ### Read, plan and draw
 
@@ -151,7 +151,7 @@ St3 exposes **38 MCP tools**.
 | `board_diagram` | Compile a flow diagram from nodes/edges |
 | `board_connect` | Add/update arrows only |
 | `board_align` | Align existing objects only |
-| `board_patch_parts` | Patch text/color/size/outline of explicit ids |
+| `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/size/outline of explicit ids |
 | `board_delete_parts` | Delete explicit ids |
 | `board_layout` | Re-layout an existing diagram |
 | `board_validate` | Structural, semantic and provenance validation |
@@ -272,7 +272,8 @@ evidence by analysis by default**:
 2. analysis auto-refs are disabled unless `ST3_ANALYSIS_AUTO_REFS=on`;
 3. when enabled, only exact/prefix matches with score >=95 and no equal-score
 tie are accepted;
-4. a unique candidate can be persisted manually with `analysis_apply_refs`;
+4. exact `codeRefs:` lines in block text can be persisted with `analysis_apply_refs`;
+5. a unique candidate can be persisted manually with `analysis_apply_refs`;
 5. ambiguous candidates are returned as a list, never guessed silently.
 
 For useful analysis, attach exact refs such as

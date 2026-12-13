@@ -681,6 +681,20 @@ const SCHEMAS: IToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "board_set_code_refs",
+    description: "Set provenance.codeRefs on existing blocks, including blocks created without provenance.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        docId: { type: "string" },
+        objectIds: { type: "array", minItems: 1, maxItems: 64, items: { type: "string" } },
+        codeRefs: { type: "array", minItems: 1, maxItems: 32, items: { type: "string" } },
+      },
+      required: ["docId", "objectIds", "codeRefs"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const toolDefinitions = () => [...SCHEMAS, ...FOCUS_SCHEMAS, ...EXPAND_SCHEMAS, ...RULE_SCHEMAS];
@@ -1746,6 +1760,26 @@ const RULE_SCHEMAS: IToolDefinition[] = [
   { name: "test_results", description: "List test links and runs for a rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
 ];
 
+const setCodeRefsTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const objectIds = Array.isArray(args.objectIds) ? args.objectIds.filter((value): value is string => typeof value === "string" && value.length > 0) : [];
+  const codeRefs = Array.isArray(args.codeRefs) ? args.codeRefs.filter((value): value is string => typeof value === "string" && value.includes("#")) : [];
+  if (objectIds.length === 0 || codeRefs.length === 0) throw new Error("objectIds and codeRefs required");
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, current => {
+    const next = structuredClone(current ?? emptySnapshot());
+    for (const id of objectIds) {
+      const object = next.doc.objects[id];
+      if (!object) continue;
+      object.provenance = { ...(object.provenance ?? { state: "proposed", source: "user" }), codeRefs, updatedAt: Date.now() };
+    }
+    return next;
+  });
+  context.noteWrite?.(docId, result.rev);
+  return { rev: result.rev, objectIds, codeRefs };
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
   board_plan_read: planRead,
@@ -1755,6 +1789,7 @@ const HANDLERS: Record<string, IHandler> = {
   board_connect: connectTool,
   board_align: alignTool,
   board_patch_parts: patchPartsTool,
+ board_set_code_refs: setCodeRefsTool,
   board_delete_parts: deletePartsTool,
   board_layout: layoutTool,
   board_validate: validateTool,

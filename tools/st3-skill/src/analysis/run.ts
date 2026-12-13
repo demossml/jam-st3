@@ -1,5 +1,7 @@
 /* oxlint-disable complexity, max-lines-per-function */
 import { createHash, randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
+import { resolve } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { IBoardClient } from "../board/client";
 import { emptySnapshot } from "../board/snapshot";
@@ -342,16 +344,25 @@ export const applyAutoRefs = async (deps: {
     const next = structuredClone(current ?? snapshot);
     for (const id of ids) {
       const object = next.doc.objects[id];
-      if (!object?.text || !object.provenance) continue;
-      if ((object.provenance.codeRefs ?? []).length > 0) continue;
-      const candidates = searchSymbols(deps.codeRoots, object.text, 2);
-      const top = candidates[0];
-      const runnerUp = candidates[1];
-      if (!top || top.score < 95) continue;
-      if (runnerUp && runnerUp.score === top.score) continue;
+      if (!object?.text) continue;
+      if ((object.provenance?.codeRefs ?? []).length > 0) continue;
+      const textRefs = [...object.text.matchAll(/(?:^|\n)\s*(?:codeRefs|CODE)\s*:\s*([^\n]+)/gi)]
+        .flatMap(match => match[1]!.split(/[,\s]+/))
+        .filter(ref => ref.includes("#"))
+        .filter(ref => deps.codeRoots.some(root => existsSync(resolve(root, ref.split("#")[0]!))))
+        .slice(0, 12);
+      let refs = textRefs;
+      if (refs.length === 0) {
+        const candidates = searchSymbols(deps.codeRoots, object.text, 2);
+        const top = candidates[0];
+        const runnerUp = candidates[1];
+        if (!top || top.score < 95) continue;
+        if (runnerUp && runnerUp.score === top.score) continue;
+        refs = [top.codeRef];
+      }
       object.provenance = {
-        ...object.provenance,
-        codeRefs: [top.codeRef],
+        ...(object.provenance ?? { state: "proposed", source: "user" }),
+        codeRefs: refs,
         updatedAt: Date.now(),
       };
       updated.push(id);

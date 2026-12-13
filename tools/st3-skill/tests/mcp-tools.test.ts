@@ -68,6 +68,7 @@ describe("mcp tools", () => {
       "board_block_status",
       "board_proposal_status",
       "board_set_status",
+      "board_set_code_refs",
       "board_focus_create",
       "board_focus_get",
       "board_focus_close",
