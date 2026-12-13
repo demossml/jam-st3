@@ -68,21 +68,22 @@ export const runRule = async (deps: {
   const hashes = ruleInputHashes(deps.rule, deps.cwd, authoritative);
   const command = deps.command ?? process.env.ST3_TEST_COMMAND ?? "pnpm exec vitest run --reporter=json";
   const isolated = deps.isolated ?? config?.isolatedWorktree ?? process.env.ST3_TEST_WORKTREE === "1";
-  const result = await withIsolatedWorktree(deps.cwd, isolated, cwd =>
-    config
-      ? runTestCommand({ cwd, command: config.command[0]!, args: config.command.slice(1), timeoutMs: config.timeoutMs })
-      : runTestCommand({ cwd, command }),
-  );
-  const parsed = parseVitestJson(result.output);
-  const suite = recordSuiteRun(deps.db, deps.rule.docId, parsed);
-  if (config?.coverageCommand?.length) {
-    try {
-      await runTestCommand({ cwd: deps.cwd, command: config.coverageCommand[0]!, args: config.coverageCommand.slice(1), timeoutMs: config.timeoutMs });
-    } catch {
-      // coverage is supplementary; test result remains authoritative
+  const execution = await withIsolatedWorktree(deps.cwd, isolated, async cwd => {
+    const test = config
+      ? await runTestCommand({ cwd, command: config.command[0]!, args: config.command.slice(1), timeoutMs: config.timeoutMs })
+      : await runTestCommand({ cwd, command });
+    if (config?.coverageCommand?.length) {
+      try {
+        await runTestCommand({ cwd, command: config.coverageCommand[0]!, args: config.coverageCommand.slice(1), timeoutMs: config.timeoutMs });
+      } catch {
+        // coverage is supplementary; test result remains authoritative
+      }
     }
-  }
-  const lines = readLineCoverage(deps.cwd);
+    return { test, lines: readLineCoverage(cwd) };
+  });
+  const parsed = parseVitestJson(execution.test.output);
+  const suite = recordSuiteRun(deps.db, deps.rule.docId, parsed);
+  const lines = execution.lines;
   if (lines.files.length) recordCoverageSnapshot(deps.db, deps.rule.docId, lines.files, suite.id);
   const runs: IRuleRun[] = [];
   for (const link of authoritative) {
@@ -95,11 +96,11 @@ export const runRule = async (deps: {
       ruleId: deps.rule.id,
       testId: link.testId,
       status,
-      durationMs: matched?.durationMs ?? result.durationMs,
-      output: matched?.output ?? result.output.slice(-4000),
-      codeHash: createHash("sha256").update(result.output).digest("hex"),
+      durationMs: matched?.durationMs ?? execution.test.durationMs,
+      output: matched?.output ?? execution.test.output.slice(-4000),
+      codeHash: createHash("sha256").update(execution.test.output).digest("hex"),
       boardRev: deps.boardRev,
-      startedAt: Date.now() - result.durationMs,
+      startedAt: Date.now() - execution.test.durationMs,
       finishedAt: Date.now(),
     };
     insertRuleRun(deps.db, run);
