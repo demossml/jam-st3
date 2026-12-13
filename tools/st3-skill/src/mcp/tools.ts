@@ -57,7 +57,7 @@ import { searchSymbols } from "../expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
 import { approveRule, dismissRule, getRule, listAllRules, listRuleRuns, listRuleTests, listRules, reopenRule, suiteCoverage, upsertRule } from "../analysis/rule-store";
 import { compareRules } from "../analysis/rule-compare";
-import { readLineCoverage } from "../analysis/line-coverage";
+import { readLineCoverage, ruleLineCoverage } from "../analysis/line-coverage";
 import { extractRules } from "../analysis/rules-extract";
 import { extractLlmRules } from "../analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "../analysis/rule-proposals";
@@ -1628,9 +1628,10 @@ const analysisDiffTool: IHandler = async (context, args) => {
 const ruleListTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   const docId = docIdOf(args);
-  const rules = listRules(context.db, docId).map(rule =>
-    context.codeRoots?.[0] ? markRuleStale(context.db!, rule, context.codeRoots[0]) : rule,
-  );
+  const rules = listRules(context.db, docId).map(rule => {
+    const current = context.codeRoots?.[0] ? markRuleStale(context.db!, rule, context.codeRoots[0]) : rule;
+    return { ...current, lineCoverage: context.codeRoots?.[0] ? ruleLineCoverage(context.codeRoots[0], current.codeRefs) : undefined };
+  });
   linkRulesToTests(context.db, rules);
   return { rules };
 };

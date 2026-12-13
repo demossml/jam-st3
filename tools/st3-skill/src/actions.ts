@@ -11,7 +11,7 @@ import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
 import { approveRule, dismissRule, getRule, listRuleTests, listAllRules, listRules, listTestIndex, reopenRule, suiteCoverage, upsertRule } from "./analysis/rule-store";
 import { compareRules } from "./analysis/rule-compare";
-import { readLineCoverage } from "./analysis/line-coverage";
+import { readLineCoverage, ruleLineCoverage } from "./analysis/line-coverage";
 import { extractRules } from "./analysis/rules-extract";
 import { extractLlmRules } from "./analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "./analysis/rule-proposals";
@@ -401,9 +401,10 @@ export const createActionHandler = (deps: IActionDeps) => {
       if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
       const docId = url.searchParams.get("docId") ?? "";
       if (!docId) { json(response, 400, { error: "docId required" }); return true; }
-      const rules = listRules(deps.db, docId).map(rule =>
-        deps.codeRoots?.[0] ? markRuleStale(deps.db!, rule, deps.codeRoots[0]) : rule,
-      );
+      const rules = listRules(deps.db, docId).map(rule => {
+        const current = deps.codeRoots?.[0] ? markRuleStale(deps.db!, rule, deps.codeRoots[0]) : rule;
+        return { ...current, lineCoverage: deps.codeRoots?.[0] ? ruleLineCoverage(deps.codeRoots[0], current.codeRefs) : undefined };
+      });
       linkRulesToTests(deps.db, rules);
       json(response, 200, { rules });
       return true;

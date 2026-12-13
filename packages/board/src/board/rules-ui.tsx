@@ -13,6 +13,7 @@ type Rule = {
   status: RuleStatus;
   codeRefs: string[];
   updatedAt?: number;
+  lineCoverage?: { covered: number; total: number; percent: number | null };
 };
 
 const label = (status: RuleStatus) =>
@@ -251,7 +252,7 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
         <div className="board-rule-detail">
           <header><strong>{detail.rule.title}</strong><button type="button" onClick={() => setDetail(null)}>Close</button></header>
           <p>{detail.rule.statement}</p>
-          <small>{detail.rule.status} · {detail.rule.severity}</small>
+          <small>{detail.rule.status} · {detail.rule.severity}{detail.rule.lineCoverage ? ` · lines ${detail.rule.lineCoverage.covered}/${detail.rule.lineCoverage.total} (${detail.rule.lineCoverage.percent ?? 0}%)` : ""}</small>
           <ul>{detail.tests.map(test => <li key={test.testId}>{test.authoritative ? "AUTH" : "weak"} · {test.testId}</li>)}</ul>
         </div>
       ) : null}

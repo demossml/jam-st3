@@ -33,3 +33,40 @@ export const readLineCoverage = (root: string) => {
   });
   return { file, files };
 };
+
+import { indexTypeScript } from "../expand/code-index";
+
+const loadCoverageRaw = (root: string) => {
+  const file = candidates(root).find(candidate => existsSync(candidate));
+  if (!file) return { file: null, raw: {} as Record<string, FileCoverage> };
+  return { file, raw: JSON.parse(readFileSync(file, "utf8")) as Record<string, FileCoverage> };
+};
+
+export const ruleLineCoverage = (root: string, codeRefs: string[]) => {
+  const { raw } = loadCoverageRaw(root);
+  let covered = 0;
+  let total = 0;
+  for (const ref of codeRefs) {
+    const [rel, symbol] = ref.split("#");
+    if (!rel || !symbol) continue;
+    const entry = Object.entries(raw).find(([key, value]) => (value.path ?? key) === rel || (value.path ?? key).endsWith(`/${rel}`));
+    if (!entry?.[1].statementMap || !entry[1].s) continue;
+    let start = 0;
+    let end = Number.MAX_SAFE_INTEGER;
+    try {
+      const source = indexTypeScript(rel, readFileSync(resolve(root, rel), "utf8"));
+      const found = source.symbols.find(item => item.name === symbol);
+      if (found) { start = found.startLine; end = found.endLine; }
+    } catch { continue; }
+    const lines = new Map<number, boolean>();
+    for (const [id, statement] of Object.entries(entry[1].statementMap)) {
+      const hit = (entry[1].s[id] ?? 0) > 0;
+      for (let line = Math.max(start, statement.start.line); line <= Math.min(end, statement.end.line); line += 1) {
+        lines.set(line, (lines.get(line) ?? false) || hit);
+      }
+    }
+    total += lines.size;
+    covered += [...lines.values()].filter(Boolean).length;
+  }
+  return { covered, total, percent: total ? Math.round((covered / total) * 100) : null };
+};
