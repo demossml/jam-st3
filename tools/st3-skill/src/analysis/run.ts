@@ -4,11 +4,32 @@ import type { DatabaseSync } from "node:sqlite";
 import type { IBoardClient } from "../board/client";
 import { emptySnapshot } from "../board/snapshot";
 import { noteOwnWrite } from "../db";
-import { scanCodeRoots } from "./extract";
+import { scanCodeRoots, type CodeFile } from "./extract";
 import { searchSymbols } from "../expand/code-index";
 import { runRules, type FindingDraft } from "./rules";
 import { llmFindings } from "./llm";
 import type { AnalysisFinding, AnalysisInput, AnalysisResult, AnalysisRun } from "./types";
+
+
+const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9а-я]+/gi, " ").trim();
+const resolveFromFiles = (text: string, files: CodeFile[]) => {
+  const query = normalize(text);
+  if (!query) return null;
+  let best: { ref: string; score: number } | null = null;
+  for (const file of files) {
+    if (file.isTest) continue;
+    for (const symbol of file.symbols) {
+      const name = normalize(symbol.name);
+      if (!name) continue;
+      let score = 0;
+      if (query === name) score = 100;
+      else if (name.length >= 4 && query.startsWith(`${name} `)) score = 95;
+      else if (name.length >= 6 && query.includes(name)) score = 80;
+      if (score > (best?.score ?? 0)) best = { ref: `${file.rel}#${symbol.name}`, score };
+    }
+  }
+  return best && best.score >= 90 ? best.ref : null;
+};
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -93,12 +114,20 @@ export const runAnalysis = async (deps: {
     const object = snapshot.doc.objects[id];
     const explicit = object?.provenance?.codeRefs ?? [];
     for (const ref of explicit) refs.add(ref.split("#")[0]!.trim());
-    if (explicit.length === 0 && deps.input.rootObjectIds?.length && object?.text) {
-      const candidates = searchSymbols(deps.codeRoots, object.text, 2);
-      const top = candidates[0];
-      if (top && top.score >= 60) {
-        resolvedRefs.set(id, [top.codeRef]);
-        refs.add(top.codeRef);
+    if (explicit.length === 0 && object?.text) {
+      if (deps.input.rootObjectIds?.length) {
+        const candidates = searchSymbols(deps.codeRoots, object.text, 2);
+        const top = candidates[0];
+        if (top && top.score >= 60) {
+          resolvedRefs.set(id, [top.codeRef]);
+          refs.add(top.codeRef);
+        }
+      } else {
+        const ref = resolveFromFiles(object.text, allFiles);
+        if (ref) {
+          resolvedRefs.set(id, [ref]);
+          refs.add(ref.split("#")[0]!);
+        }
       }
     }
   }
@@ -106,7 +135,7 @@ export const runAnalysis = async (deps: {
     ? allFiles.filter(file => refs.has(file.rel) || refs.has(file.path))
     : allFiles;
   const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
-  const scopeHash = hash(`v6:${ids.join("|")}`);
+  const scopeHash = hash(`v8:${ids.join("|")}`);
   const cached = deps.db
     .prepare("SELECT * FROM analysis_runs WHERE doc_id=? AND scope_hash=? AND code_hash=? AND status='done' ORDER BY created_at DESC LIMIT 1")
     .get(deps.input.docId, scopeHash, codeHash) as Record<string, unknown> | undefined;

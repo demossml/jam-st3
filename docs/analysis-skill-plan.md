@@ -525,4 +525,5 @@ Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no 
 - 2026-12-13 — DeepSeek semantic pass + evidence validation — 8a9f057
 - 2026-12-13 — filter infrastructure storage noise, analysis cache v4, live semantic findings — ed76437
 - 2026-12-13 — missing-claim validation in LLM pass, semantic findings 9 -> 4 — d50244e
-- 2026-12-13 — auto-codeRefs for scoped analysis, cache v6 — pending commit
+- 2026-12-13 — auto-codeRefs for scoped analysis, cache v6 — ee4e695
+- 2026-12-13 — whole-board auto-refs with exact/prefix threshold, cache v8, findings 43 -> 11 — pending commit
