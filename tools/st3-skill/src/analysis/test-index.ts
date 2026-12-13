@@ -7,7 +7,7 @@ import { replaceTestIndex } from "./rule-store";
 import type { DatabaseSync } from "node:sqlite";
 
 const TEST_FILE = /(^|\/)(tests?|__tests__)\//;
-const TEST_NAME = /(?:^|\n)\s*(?:it|test)\(\s*["'`]([^"'`]+)["'`]/g;
+const TEST_NAME = /(?:^|\n)\s*(?:it|test)(?:\.each\([^)]*\))?\(\s*["'`]([^"'`]+)["'`]/g;
 const IMPORT_NAME = /import\s+(?:type\s+)?\{([^}]+)\}\s+from/g;
 
 export const buildTestIndex = (roots: string[]): ITestCaseIndex[] => {
@@ -20,9 +20,13 @@ export const buildTestIndex = (roots: string[]): ITestCaseIndex[] => {
       match[1]!.split(",").map(value => value.trim().split(/\s+as\s+/)[0]!.trim()).filter(Boolean),
     );
     const names = [...text.matchAll(TEST_NAME)].map(match => match[1]!.trim()).filter(Boolean);
+    const seen = new Map<string, number>();
     for (const name of names) {
+      const baseId = `${file.rel}#${name}`;
+      const occurrence = (seen.get(baseId) ?? 0) + 1;
+      seen.set(baseId, occurrence);
       out.push({
-        id: `${file.rel}#${name}`,
+        id: occurrence === 1 ? baseId : `${baseId}#${occurrence}`,
         file: file.rel,
         symbol: imports.join(","),
         name,

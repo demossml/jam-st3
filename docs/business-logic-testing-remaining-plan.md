@@ -483,3 +483,6 @@ business-logic test system.
 - 2026-12-13 - live pass-after-fail verified; temp test/rule/block removed.
 
 - 2026-12-13 - watcher verified: touching a test refreshes index and relinks rules.
+
+- 2026-12-13 - auto-codeRefs disabled by default for analysis; opt-in ST3_ANALYSIS_AUTO_REFS=on.
+- 2026-12-13 - test_index dedupes it.each names; unique test_id per occurrence.

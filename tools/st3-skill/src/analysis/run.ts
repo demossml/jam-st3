@@ -114,11 +114,11 @@ export const runAnalysis = async (deps: {
     const object = snapshot.doc.objects[id];
     const explicit = object?.provenance?.codeRefs ?? [];
     for (const ref of explicit) refs.add(ref.split("#")[0]!.trim());
-    if (explicit.length === 0 && object?.text) {
+    if (explicit.length === 0 && object?.text && process.env.ST3_ANALYSIS_AUTO_REFS === "on") {
       if (deps.input.rootObjectIds?.length) {
         const candidates = searchSymbols(deps.codeRoots, object.text, 2);
         const top = candidates[0];
-        if (top && top.score >= 60) {
+        if (top && top.score >= 95 && candidates[1]?.score !== top.score) {
           resolvedRefs.set(id, [top.codeRef]);
           refs.add(top.codeRef);
         }
@@ -347,7 +347,7 @@ export const applyAutoRefs = async (deps: {
       const candidates = searchSymbols(deps.codeRoots, object.text, 2);
       const top = candidates[0];
       const runnerUp = candidates[1];
-      if (!top || top.score < 80) continue;
+      if (!top || top.score < 95) continue;
       if (runnerUp && runnerUp.score === top.score) continue;
       object.provenance = {
         ...object.provenance,
