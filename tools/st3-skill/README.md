@@ -1,6 +1,13 @@
 # st3-board
 
-St3 turns a Jam whiteboard into a workspace for T3 Code agents.
+St3 is a **skill/tool layer for an external coding agent**, with T3 Code as the
+reference integration. It does not run its own AI inside the board: the agent
+lives outside (T3, another MCP-capable agent), and Jam is the visual instrument
+the agent reads and writes through MCP and the bridge.
+
+In other words: the board is the workspace/UI, the agent is external. The chat
+and implementation stay in T3; the board stores structure, hypotheses and
+status.
 
 It combines four things:
 

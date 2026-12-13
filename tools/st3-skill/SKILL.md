@@ -5,8 +5,10 @@ description: Work with a Jam whiteboard from T3 Code: read and plan boards, draw
 
 # St3 Board
 
-The board is a canvas. All conversation stays in T3; this skill only reads and
-writes the board through MCP tools.
+The board is a canvas and a **tool for an external agent**. This skill does not
+run an AI inside the board: the agent lives outside (T3 Code or another
+MCP-capable agent), and all conversation stays there. St3 only reads and writes
+the board through MCP tools.
 
 ## Tools
 
