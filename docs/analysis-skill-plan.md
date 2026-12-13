@@ -507,7 +507,7 @@ Rules:
 - [x] P2 findings dedupe + aggregation by category/title + scoped code filtering.
 - [x] P3 API/storage/test extractors.
 - [~] P3 type extractors (basic via TypeScript symbol index; no field-level comparison yet).
-- [x] P4 LLM semantic pass (DeepSeek, JSON findings, evidence validation; optional `useLlm=false`).
+- [x] P4 LLM semantic pass (DeepSeek, JSON findings, evidence validation; optional `useLlm=false`); live run produced 9 semantic findings.
 - [x] P5 findings -> issues or proposed hypothesis blocks; analysis panel with severity filter.
 - [x] P6 same scope/codeHash cache + `analysis_diff` between runs.
 - [~] P7 unit tests for analysis/rules/apply; full UI e2e pending.
@@ -522,4 +522,5 @@ Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no 
 - 2026-12-13 — proposals mode, severity filter and blockless proposals — 34b3f17
 - 2026-12-13 — UI diff between analysis runs — a8ae750
 - 2026-12-13 — grouped findings (59 -> 8) and cache versioning — 38e09fa
-- 2026-12-13 — DeepSeek semantic pass + evidence validation — pending commit
+- 2026-12-13 — DeepSeek semantic pass + evidence validation — 8a9f057
+- 2026-12-13 — filter infrastructure storage noise, analysis cache v4, live semantic findings — pending commit

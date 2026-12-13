@@ -57,9 +57,6 @@ export const extractApis = (text: string): CodeApi[] => {
 
 export const extractStorage = (text: string): CodeStorage[] => {
   const result: CodeStorage[] = [];
-  for (const match of text.matchAll(/\benv\.(DB|BUCKET|DOCS|WORKSPACES|AGENT|CONTAINER|RUN_CLOCK)\b/g)) {
-    result.push({ mechanism: match[1]!, name: match[1]!, line: lineOf(text, match.index ?? 0) });
-  }
   for (const match of text.matchAll(/CREATE TABLE(?:\s+IF NOT EXISTS)?\s+([a-zA-Z0-9_]+)/gi)) {
     result.push({ mechanism: "sql", name: match[1]!, line: lineOf(text, match.index ?? 0) });
   }
