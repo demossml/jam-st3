@@ -65,3 +65,16 @@ describe("coverage retention", () => {
     assert.equal(otherHistory.length, 1);
   });
 });
+
+describe("coverage summary adapter", () => {
+  it("reads coverage-summary.json", () => {
+    const root = mkdtempSync(join(tmpdir(), "st3-summary-"));
+    const file = join(root, "coverage-summary.json");
+    writeFileSync(file, JSON.stringify({ "a.ts": { lines: { covered: 5, total: 10, pct: 50 }, branches: { covered: 1, total: 2, pct: 50 } } }));
+    process.env.ST3_COVERAGE_FILE = file;
+    const result = readLineCoverage(root);
+    delete process.env.ST3_COVERAGE_FILE;
+    assert.equal(result.files[0]?.percent, 50);
+    assert.equal((result.files[0] as { branchPercent?: number | null })?.branchPercent, 50);
+  });
+});

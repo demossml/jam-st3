@@ -20,7 +20,16 @@ export const readLineCoverage = (root: string) => {
   const file = candidates(root).find(candidate => existsSync(candidate));
   if (!file) return { file: null, files: [] as Array<{ file: string; covered: number; total: number; percent: number }> };
   const raw = JSON.parse(readFileSync(file, "utf8")) as Record<string, FileCoverage | { total?: unknown }>;
-  const files = Object.entries(raw).flatMap(([key, value]) => {
+  const summaryFiles = Object.entries(raw).flatMap(([key, value]) => {
+    const summary = value as { lines?: { covered?: number; total?: number; pct?: number }; branches?: { covered?: number; total?: number; pct?: number } };
+    if (!summary.lines || typeof summary.lines.total !== "number") return [];
+    const total = summary.lines.total;
+    const covered = summary.lines.covered ?? 0;
+    const branchTotal = summary.branches?.total ?? 0;
+    const branchCovered = summary.branches?.covered ?? 0;
+    return [{ file: key, covered, total, percent: total ? Math.round((covered / total) * 100) : 0, branchCovered, branchTotal, branchPercent: branchTotal ? Math.round((branchCovered / branchTotal) * 100) : null }];
+  });
+  const files = summaryFiles.length ? summaryFiles : Object.entries(raw).flatMap(([key, value]) => {
     if (!value || !("statementMap" in value) || !value.statementMap || !value.s) return [];
     const lines = new Map<number, boolean>();
     for (const [id, statement] of Object.entries(value.statementMap)) {

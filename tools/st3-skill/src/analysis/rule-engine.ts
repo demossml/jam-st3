@@ -74,7 +74,7 @@ export const runRule = async (deps: {
       : await runTestCommand({ cwd, command });
     if (config?.coverageCommand?.length) {
       try {
-        await runTestCommand({ cwd, command: config.coverageCommand[0]!, args: config.coverageCommand.slice(1), timeoutMs: config.timeoutMs });
+        await runTestCommand({ cwd, command: config.coverageCommand[0]!, args: config.coverageCommand.slice(1), timeoutMs: config.coverageTimeoutMs ?? config.timeoutMs });
       } catch {
         // coverage is supplementary; test result remains authoritative
       }
