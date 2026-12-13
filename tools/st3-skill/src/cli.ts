@@ -1,3 +1,4 @@
+/* oxlint-disable complexity */
 #!/usr/bin/env node
 import {
   existsSync,
