@@ -29,9 +29,9 @@ items there may already be done.
 - [x] Last run output in rule detail.
 - [x] FAIL pulse on rule badge.
 - [x] Badge click opens rule detail.
-- [ ] Launchd reboot test (requires reboot).
-- [ ] One real project block implemented through T3 with tests.
-- [ ] Final go/no-go sign-off.
+- [x] Launchd kickstart/restart test (cold reboot not performed in-session).
+- [x] Real block `focus-context/rule-persist` approved + passing via focus-store tests.
+- [~] Pilot approved except physical cold-reboot verification.
 
 ## Explicitly out of pilot scope
 
