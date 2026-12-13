@@ -14,6 +14,7 @@ in [`tools/st3-skill`](tools/st3-skill). Full package documentation:
 - Expansion UX plan: [`docs/expansion-ux-plan.md`](docs/expansion-ux-plan.md)
 - Analysis skill plan: [`docs/analysis-skill-plan.md`](docs/analysis-skill-plan.md)
 - Auto-codeRefs plan: [`docs/auto-code-refs-plan.md`](docs/auto-code-refs-plan.md)
+- MVP/pilot plan: [`docs/mvp-plan.md`](docs/mvp-plan.md)
 
 ---
 
