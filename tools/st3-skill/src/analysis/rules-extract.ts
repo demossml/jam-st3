@@ -1,3 +1,4 @@
+/* oxlint-disable complexity */
 import type { IBoardSnapshot } from "../protocol/types";
 import type { IBusinessRuleDraft, RuleKind, RuleSeverity } from "./rule-types";
 

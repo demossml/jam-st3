@@ -59,6 +59,7 @@ Usage:
   st3 doctor
   st3 start
   st3 stop
+  st3 analysis --doc ID [--root OBJECT_ID] [--json] [--fail-on high]
 
 Install writes ~/.config/st3/config.json (0600), copies SKILL.md into
 ~/.claude/skills, ~/.agents/skills, ~/.opencode/skills, registers the st3 MCP
@@ -311,13 +312,36 @@ const status = async () => {
   }
 };
 
+
+const runAnalysis = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
+  const docId = get("doc") ?? process.env.JAM_DOCS?.split(",")[0]?.trim();
+  const port = get("port") ?? process.env.BRIDGE_PORT ?? "8790";
+  if (!docId) throw new Error("--doc or JAM_DOCS required");
+  const response = await fetch(`http://127.0.0.1:${port}/st3/analysis/start`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ docId, rootObjectIds: get("root") ? [get("root")] : undefined }),
+  });
+  const data = await response.json() as { findings?: Array<{ severity?: string; title?: string }>; error?: string };
+  if (!response.ok) throw new Error(data.error ?? `analysis HTTP ${response.status}`);
+  const findings = data.findings ?? [];
+  if (has("json")) process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
+  else for (const finding of findings) process.stdout.write(`${finding.severity ?? "?"} ${finding.title ?? ""}\n`);
+  const failOn = get("fail-on") ?? "blocker";
+  const rank: Record<string, number> = { low: 1, medium: 2, high: 3, blocker: 4 };
+  const threshold = rank[failOn] ?? 4;
+  const failed = findings.some(finding => (rank[finding.severity ?? "low"] ?? 1) >= threshold);
+  process.exit(failed ? 1 : 0);
+};
+
 const main = async () => {
-  const { command } = flags();
+  const { command, get, has } = flags();
   if (command === "install") return install();
   if (command === "uninstall") return uninstall();
   if (command === "status") return status();
   if (command === "start") return start();
   if (command === "stop") return stop();
+  if (command === "analysis") return runAnalysis(get, has);
   if (command === "doctor") {
     ensureBuilt();
     const paths = appPaths();

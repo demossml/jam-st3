@@ -79,3 +79,14 @@ describe("business rules", () => {
     assert.equal(result.runs[0]?.status, "pass");
   });
 });
+
+  it("marks a rule failing when a linked test fails", async () => {
+    const db = openDb(":memory:");
+    const rule = upsertRule(db, extractRules(snapshot(), ["a"], "doc")[0]!);
+    replaceTestIndex(db, [{ id: "tests/publish.test.ts#publish requires email", file: "tests/publish.test.ts", symbol: "publish", name: "publish requires email", codeHash: "h", updatedAt: Date.now() }]);
+    linkRuleTest(db, { ruleId: rule.id, testId: "tests/publish.test.ts#publish requires email", confidence: 1, source: "explicit" });
+    const command = `node -e 'console.log(JSON.stringify({testResults:[{assertionResults:[{title:"publish requires email",status:"failed",duration:2,failureMessages:["boom"]}]}]}))'`;
+    const result = await runRule({ db, rule, cwd: process.cwd(), boardRev: 1, command });
+    assert.equal(result.rule.status, "failing");
+    assert.equal(result.runs[0]?.status, "fail");
+  });

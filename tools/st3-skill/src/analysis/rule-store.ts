@@ -11,7 +11,7 @@ import type {
 
 const ruleId = (draft: IBusinessRuleDraft) =>
   `rule-${createHash("sha1")
-    .update([draft.docId, [...draft.blockIds].sort().join(","), draft.statement.trim()].join("|"))
+    .update([draft.docId, [...draft.blockIds].toSorted().join(","), draft.statement.trim()].join("|"))
     .digest("hex")
     .slice(0, 18)}`;
 

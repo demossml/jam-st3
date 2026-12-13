@@ -4,6 +4,7 @@ import type { IBusinessRule, IRuleRun } from "./rule-types";
 import { clearRuleTests, insertRuleRun, linkRuleTest, listRuleTests, listTestIndex, setRuleStatus } from "./rule-store";
 import { mapRuleTests } from "./test-index";
 import { parseVitestJson, runTestCommand } from "./test-runner";
+import { withIsolatedWorktree } from "./worktree";
 
 export const linkRulesToTests = (db: DatabaseSync, rules: IBusinessRule[]) => {
   const tests = listTestIndex(db);
@@ -24,6 +25,7 @@ export const runRule = async (deps: {
   command?: string;
   cwd: string;
   boardRev: number;
+  isolated?: boolean;
 }): Promise<{ rule: IBusinessRule; runs: IRuleRun[] }> => {
   const tests = listRuleTests(deps.db, deps.rule.id);
   if (tests.length === 0) {
@@ -31,7 +33,10 @@ export const runRule = async (deps: {
     return { rule: { ...deps.rule, status: "unknown" }, runs: [] };
   }
   const command = deps.command ?? process.env.ST3_TEST_COMMAND ?? "pnpm exec vitest run --reporter=json";
-  const result = await runTestCommand({ cwd: deps.cwd, command });
+  const isolated = deps.isolated ?? process.env.ST3_TEST_WORKTREE === "1";
+  const result = await withIsolatedWorktree(deps.cwd, isolated, cwd =>
+    runTestCommand({ cwd, command }),
+  );
   const parsed = parseVitestJson(result.output);
   const runs: IRuleRun[] = [];
   for (const link of tests) {

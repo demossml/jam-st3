@@ -528,7 +528,7 @@ Output:
 ### P4 - test runner
 
 - [x] allowlisted configurable command.
-- [ ] isolated worktree.
+- [x] optional isolated worktree (`ST3_TEST_WORKTREE=1`).
 - [x] timeout.
 - [x] JSON reporter parsing.
 - [x] rule status update.
@@ -562,10 +562,10 @@ Output:
 
 ### P8 - CI mode
 
-- [ ] `analysis` CLI command;
-- [ ] JSON report;
-- [ ] exit code by severity;
-- [ ] no board writes in CI mode unless requested.
+- [x] `st3 analysis` CLI command;
+- [x] JSON report (`--json`);
+- [x] exit code by severity (`--fail-on`);
+- [x] CI mode reads analysis only; no board writes.
 
 ---
 
@@ -659,3 +659,5 @@ business-logic test system.
 - 2026-12-13 - rule model/store, block extraction, test index/mapping, test runner, rules UI, live PASS badge.
 - 2026-12-13 - live rule run: 2 focus-store tests passed; status passing.
 - 2026-12-13 - remaining: code/LLM rule candidates, isolated worktree, failing-test e2e, CI mode.
+
+- 2026-12-13 - failing-test unit e2e, isolated worktree option, `st3 analysis --json --fail-on` CLI.

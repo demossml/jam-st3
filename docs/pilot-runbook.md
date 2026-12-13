@@ -103,6 +103,12 @@ Restart the T3 agent session after install/update so MCP tools reload.
 
 `st3 doctor` checks Node, Jam, snapshot schema, MCP, T3 settings and bridge.
 
+CI analysis:
+
+```bash
+st3 analysis --doc "$JAM_DOCS" --json --fail-on high
+```
+
 ---
 
 ## 5. Daily checks
