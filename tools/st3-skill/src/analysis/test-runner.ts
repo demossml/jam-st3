@@ -11,11 +11,24 @@ export type ITestResult = {
 
 const parseText = (text: string): ITestResult[] => {
   const results: ITestResult[] = [];
-  for (const line of text.split("\n")) {
-    const match = line.match(/^\s*(✓|✔|✕|✗|×|○)\s+(.+?)(?:\s+\(\d+\s*ms\))?\s*$/);
+  const lines = text.split("\n");
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index]!;
+    const match = line.match(/^(\s*)(✓|✔|✕|✗|×|○)\s+(.+?)(?:\s+\(\d+\s*ms\))?\s*$/);
     if (!match) continue;
-    const marker = match[1];
-    results.push({ name: match[2]!.trim(), status: marker === "✓" || marker === "✔" ? "pass" : marker === "○" ? "skip" : "fail", durationMs: 0, output: line });
+    const indent = match[1]!.length;
+    const marker = match[2];
+    const name = match[3]!.trim();
+    let context = "";
+    for (let prev = index - 1; prev >= 0; prev -= 1) {
+      const candidate = lines[prev]!;
+      if (!candidate.trim() || /^\s*(✓|✔|✕|✗|×|○)/.test(candidate)) continue;
+      if ((candidate.match(/^\s*/)?.[0].length ?? 0) < indent) {
+        context = candidate.trim();
+        break;
+      }
+    }
+    results.push({ name: context ? `${context} > ${name}` : name, status: marker === "✓" || marker === "✔" ? "pass" : marker === "○" ? "skip" : "fail", durationMs: 0, output: line });
   }
   return results;
 };
