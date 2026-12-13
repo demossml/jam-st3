@@ -22,6 +22,19 @@ It combines four things:
 
 The chat stays in T3. The board only shows state and sends actions to T3.
 
+### Capabilities at a glance
+
+- draw/edit blocks, diagrams, arrows and layout through semantic MCP tools;
+- structural, semantic, provenance and dependency validation;
+- red issue outlines with hover/modal explanations and recommendations;
+- blue hypotheses with `proposed / approved / implementing / rejected` states;
+- proposal lifecycle and implementation-job status;
+- code -> diagram sync by explicit `codeRefs`;
+- diagram -> code job handoff (chat-driven; no hidden code execution on the board);
+- Focus scopes: selection, graph expansion, budget, prompt, scoped patch/validate;
+- bridge: WebSocket diffs, outbox, RUN gates, fast lane, issue/proposal actions;
+- CLI installer, doctor, service, uninstall and a generated detail-map pipeline.
+
 ---
 
 ## Requirements
@@ -120,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (16)
+### MCP tools (21)
 
 | Tool | Purpose |
 |---|---|
@@ -138,6 +151,11 @@ st3 uninstall [--purge]
 | `board_issue_status` | Close or update a logical issue |
 | `board_blocks_apply` | Low-level block patches |
 | `board_clear` | Clear all or one section |
+| `board_job_ack` | Confirm a job received in T3; move it to running |
+| `board_job_progress` | Mark the current block implemented and advance the job |
+| `board_job_complete` | Finish the active implementation job |
+| `board_job_cancel` | Cancel the job and return the current block to proposed |
+| `board_block_status` | Change provenance of explicit block ids |
 | `board_proposal_status` | Move a hypothesis between proposed/approved/rejected/implemented |
 | `board_set_status` | Update plan step status |
 
