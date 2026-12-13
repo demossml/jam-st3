@@ -212,10 +212,10 @@ Important: do not write `codeRefs` silently on a weak match.
 
 ### 3.3 Cache resolution
 
-- [ ] Cache key: `docId + parentId + normalized text hash + codeRoots hash`.
+- [x] In-memory cache keyed by codeRoots + query (5 min); persistent SQLite cache remains.
 - [ ] Store chosen `codeRef` and score.
 - [ ] Invalidate when block text changes or code file hash changes.
-- [ ] Cache lookup happens before filesystem scan.
+- [x] Cache lookup happens before filesystem scan.
 
 SQLite:
 
@@ -428,3 +428,4 @@ Acceptance:
 ## 11. Execution log
 
 - 2026-12-13 — symbol search, code-resolve endpoint, expand integration, MCP tool, tests — pending commit
+- 2026-12-13 — arrow functions in index, in-memory resolve cache, UI candidate prompt — pending commit

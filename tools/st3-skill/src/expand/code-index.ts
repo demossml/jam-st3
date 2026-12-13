@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines-per-function */
 /* oxlint-disable complexity */
 import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
@@ -64,6 +65,14 @@ export const indexTypeScript = (file: string, text: string): ICodeIndex => {
       add(node.name.getText(source), "method", node, parent);
     }
     if (ts.isFunctionDeclaration(node) && node.name) {
+      add(node.name.text, "function", node, parent);
+    }
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer &&
+      (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))
+    ) {
       add(node.name.text, "function", node, parent);
     }
     if (ts.isStatement(node) && statements.length < 500) {

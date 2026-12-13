@@ -14,7 +14,7 @@ const root = () => {
   );
   writeFileSync(
     join(dir, "src", "client.ts"),
-    "export class Client {\n  readSnapshot() { return 1; }\n}\n",
+    "export const readSnapshot = async () => 1;\nexport class Client {\n  get() { return 1; }\n}\n",
   );
   return dir;
 };
@@ -29,7 +29,7 @@ describe("searchSymbols", () => {
   it("finds a method from a block label", () => {
     const candidates = searchSymbols([root()], "readSnapshot: GET /snapshot");
     assert.equal(candidates[0]?.symbol, "readSnapshot");
-    assert.equal(candidates[0]?.kind, "method");
+    assert.equal(candidates[0]?.kind, "function");
   });
 
   it("returns empty for unknown text", () => {

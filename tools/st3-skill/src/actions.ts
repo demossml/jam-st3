@@ -292,6 +292,22 @@ const safeCodePath = (roots: string[], ref: string) => {
   throw new ActionError(403, `codeRef outside code roots: ${ref}`);
 };
 
+
+const codeSearchCache = new Map<string, { at: number; candidates: ReturnType<typeof searchSymbols> }>();
+
+const resolveCodeCandidates = (roots: string[], query: string) => {
+  const key = `${roots.join("|")}::${query}`;
+  const cached = codeSearchCache.get(key);
+  if (cached && Date.now() - cached.at < 5 * 60_000) return cached.candidates;
+  const candidates = searchSymbols(roots, query);
+  codeSearchCache.set(key, { at: Date.now(), candidates });
+  if (codeSearchCache.size > 100) {
+    const oldest = [...codeSearchCache.entries()].toSorted((a, b) => a[1].at - b[1].at)[0];
+    if (oldest) codeSearchCache.delete(oldest[0]);
+  }
+  return candidates;
+};
+
 const expandFromCode = async (
   deps: IActionDeps,
   docId: string,
@@ -488,7 +504,7 @@ export const createActionHandler = (deps: IActionDeps) => {
             const refs = parent?.provenance?.codeRefs ?? [];
             if (refs.length === 0) {
               if (!deps.codeRoots?.length) throw new ActionError(400, "codeRoots not configured");
-              const candidates = searchSymbols(deps.codeRoots, parent?.text ?? "");
+              const candidates = resolveCodeCandidates(deps.codeRoots, parent?.text ?? "");
               if (candidates.length === 0) throw new ActionError(400, "код для этого блока не найден");
               if (candidates.length > 1) {
                 json(response, 409, { error: "ambiguous_code_refs", candidates });
@@ -555,7 +571,7 @@ export const createActionHandler = (deps: IActionDeps) => {
         const parent = read.snapshot?.doc.objects[parentId];
         if (!parent) throw new ActionError(404, "block not found");
         const query = textField(body, "query") || parent.text;
-        const candidates = searchSymbols(deps.codeRoots, query);
+        const candidates = resolveCodeCandidates(deps.codeRoots, query);
         json(response, 200, { ok: true, query, candidates });
       } else if (url.pathname === "/st3/expansions/children") {
         const docId = textField(body, "docId");
