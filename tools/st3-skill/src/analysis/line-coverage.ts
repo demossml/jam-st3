@@ -65,6 +65,7 @@ export const ruleLineCoverage = (root: string, codeRefs: string[]) => {
   let total = 0;
   let branchCovered = 0;
   let branchTotal = 0;
+  const symbols: Array<{ file: string; symbol: string; covered: number; total: number; percent: number | null; branchCovered: number; branchTotal: number; branchPercent: number | null }> = [];
   for (const ref of codeRefs) {
     const [rel, symbol] = ref.split("#");
     if (!rel || !symbol) continue;
@@ -84,15 +85,21 @@ export const ruleLineCoverage = (root: string, codeRefs: string[]) => {
         lines.set(line, (lines.get(line) ?? false) || hit);
       }
     }
+    const symbolCovered = [...lines.values()].filter(Boolean).length;
+    let symbolBranchCovered = 0;
+    let symbolBranchTotal = 0;
     total += lines.size;
-    covered += [...lines.values()].filter(Boolean).length;
+    covered += symbolCovered;
     for (const [id, branch] of Object.entries(entry[1].branchMap ?? {})) {
       const inRange = branch.locations.some(location => location.start.line <= end && location.end.line >= start);
       if (!inRange) continue;
       const counts = entry[1].b?.[id] ?? [];
       branchTotal += counts.length;
       branchCovered += counts.filter(count => count > 0).length;
+      symbolBranchTotal += counts.length;
+      symbolBranchCovered += counts.filter(count => count > 0).length;
     }
+    symbols.push({ file: rel, symbol, covered: symbolCovered, total: lines.size, percent: lines.size ? Math.round((symbolCovered / lines.size) * 100) : null, branchCovered: symbolBranchCovered, branchTotal: symbolBranchTotal, branchPercent: symbolBranchTotal ? Math.round((symbolBranchCovered / symbolBranchTotal) * 100) : null });
   }
-  return { covered, total, percent: total ? Math.round((covered / total) * 100) : null, branchCovered, branchTotal, branchPercent: branchTotal ? Math.round((branchCovered / branchTotal) * 100) : null };
+  return { covered, total, percent: total ? Math.round((covered / total) * 100) : null, branchCovered, branchTotal, branchPercent: branchTotal ? Math.round((branchCovered / branchTotal) * 100) : null, symbols };
 };

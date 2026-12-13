@@ -40,6 +40,7 @@ describe("rule line coverage", () => {
     assert.equal(result.covered, 3);
     assert.equal(result.branchCovered, 1);
     assert.equal(result.branchTotal, 2);
+    assert.equal(result.symbols[0]?.symbol, "foo");
   });
 });
 

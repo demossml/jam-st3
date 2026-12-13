@@ -13,7 +13,7 @@ type Rule = {
   status: RuleStatus;
   codeRefs: string[];
   updatedAt?: number;
-  lineCoverage?: { covered: number; total: number; percent: number | null; branchCovered?: number; branchTotal?: number; branchPercent?: number | null };
+  lineCoverage?: { covered: number; total: number; percent: number | null; branchCovered?: number; branchTotal?: number; branchPercent?: number | null; symbols?: Array<{ file: string; symbol: string; covered: number; total: number; percent: number | null; branchCovered: number; branchTotal: number; branchPercent: number | null }> };
 };
 
 const label = (status: RuleStatus) =>
@@ -264,6 +264,9 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
           <p>{detail.rule.statement}</p>
           <small>{detail.rule.status} · {detail.rule.severity}{detail.rule.lineCoverage ? ` · lines ${detail.rule.lineCoverage.covered}/${detail.rule.lineCoverage.total} (${detail.rule.lineCoverage.percent ?? 0}%)${detail.rule.lineCoverage.branchTotal ? ` · branches ${detail.rule.lineCoverage.branchCovered}/${detail.rule.lineCoverage.branchTotal} (${detail.rule.lineCoverage.branchPercent ?? 0}%)` : ""}` : ""}</small>
           <ul>{detail.tests.map(test => <li key={test.testId}>{test.authoritative ? "AUTH" : "weak"} · {test.testId}</li>)}</ul>
+          {detail.rule.lineCoverage?.symbols?.length ? (
+            <ul>{detail.rule.lineCoverage.symbols.map(item => <li key={`${item.file}#${item.symbol}`}>{item.file}#{item.symbol} · lines {item.covered}/{item.total}{item.branchTotal ? ` · branches ${item.branchCovered}/${item.branchTotal}` : ""}</li>)}</ul>
+          ) : null}
         </div>
       ) : null}
       {proposal ? (
