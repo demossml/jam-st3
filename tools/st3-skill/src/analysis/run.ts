@@ -5,6 +5,7 @@ import type { IBoardClient } from "../board/client";
 import { emptySnapshot } from "../board/snapshot";
 import { noteOwnWrite } from "../db";
 import { scanCodeRoots } from "./extract";
+import { searchSymbols } from "../expand/code-index";
 import { runRules, type FindingDraft } from "./rules";
 import { llmFindings } from "./llm";
 import type { AnalysisFinding, AnalysisInput, AnalysisResult, AnalysisRun } from "./types";
@@ -87,16 +88,25 @@ export const runAnalysis = async (deps: {
   const ids = scopeIds(snapshot, deps.input.rootObjectIds);
   const allFiles = scanCodeRoots(deps.codeRoots);
   const refs = new Set<string>();
+  const resolvedRefs = new Map<string, string[]>();
   for (const id of ids) {
-    for (const ref of snapshot.doc.objects[id]?.provenance?.codeRefs ?? []) {
-      refs.add(ref.split("#")[0]!.trim());
+    const object = snapshot.doc.objects[id];
+    const explicit = object?.provenance?.codeRefs ?? [];
+    for (const ref of explicit) refs.add(ref.split("#")[0]!.trim());
+    if (explicit.length === 0 && deps.input.rootObjectIds?.length && object?.text) {
+      const candidates = searchSymbols(deps.codeRoots, object.text, 2);
+      const top = candidates[0];
+      if (top && top.score >= 60) {
+        resolvedRefs.set(id, [top.codeRef]);
+        refs.add(top.codeRef);
+      }
     }
   }
   const files = deps.input.rootObjectIds?.length
     ? allFiles.filter(file => refs.has(file.rel) || refs.has(file.path))
     : allFiles;
   const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
-  const scopeHash = hash(`v5:${ids.join("|")}`);
+  const scopeHash = hash(`v6:${ids.join("|")}`);
   const cached = deps.db
     .prepare("SELECT * FROM analysis_runs WHERE doc_id=? AND scope_hash=? AND code_hash=? AND status='done' ORDER BY created_at DESC LIMIT 1")
     .get(deps.input.docId, scopeHash, codeHash) as Record<string, unknown> | undefined;
@@ -129,7 +139,7 @@ export const runAnalysis = async (deps: {
     let semantic: FindingDraft[] = [];
     if (deps.input.useLlm !== false) {
       try {
-        semantic = await llmFindings(snapshot, ids, files);
+        semantic = await llmFindings(snapshot, ids, files, resolvedRefs);
       } catch {
         semantic = [];
       }

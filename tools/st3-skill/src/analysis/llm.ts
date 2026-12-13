@@ -63,6 +63,7 @@ export const llmFindings = async (
   snapshot: IBoardSnapshot,
   ids: string[],
   files: CodeFile[],
+  resolvedRefs?: Map<string, string[]>,
 ): Promise<FindingDraft[]> => {
   const key = process.env.DEEPSEEK_API_KEY;
   if (!key) return [];
@@ -74,7 +75,10 @@ export const llmFindings = async (
       id: object!.id,
       text: object!.text.slice(0, 600),
       state: object!.provenance?.state,
-      codeRefs: object!.provenance?.codeRefs ?? [],
+      codeRefs: [
+        ...(object!.provenance?.codeRefs ?? []),
+        ...(resolvedRefs?.get(object!.id) ?? []),
+      ],
       issue: object!.issue ? { title: object!.issue.title, code: object!.issue.code } : undefined,
     }));
   const code = files.slice(0, 40).map(file => ({
