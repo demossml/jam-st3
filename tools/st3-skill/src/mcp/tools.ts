@@ -57,6 +57,7 @@ import { searchSymbols } from "../expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
 import { getRule, listRuleRuns, listRuleTests, listRules, upsertRule } from "../analysis/rule-store";
 import { extractRules } from "../analysis/rules-extract";
+import { extractLlmRules } from "../analysis/llm-rules";
 import { linkRulesToTests, runRule } from "../analysis/rule-engine";
 import { refreshTestIndex } from "../analysis/test-index";
 
@@ -1632,6 +1633,10 @@ const ruleExtractTool: IHandler = async (context, args) => {
   const read = await context.board.read(docId);
   const ids = Array.isArray(args.rootObjectIds) ? args.rootObjectIds.map(String) : (read.snapshot?.doc.order ?? []);
   const drafts = extractRules(read.snapshot ?? emptySnapshot(), ids, docId);
+  const useLlm = args.useLlm === true || process.env.ST3_RULE_LLM === "on";
+  if (useLlm) {
+    drafts.push(...await extractLlmRules(read.snapshot ?? emptySnapshot(), ids, docId, context.codeRoots));
+  }
   const rules = drafts.map(draft => upsertRule(context.db!, draft, context.tenantId ?? "default"));
   refreshTestIndex(context.db, context.codeRoots);
   const linked = linkRulesToTests(context.db, rules);

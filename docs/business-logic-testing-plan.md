@@ -545,7 +545,7 @@ Output:
 
 ### P6 - LLM rules/tests
 
-- [ ] candidate rule extraction with evidence.
+- [x] candidate rule extraction with evidence (optional DeepSeek).
 - [ ] test proposal generation.
 - [ ] human approval.
 - [ ] no auto-pass.

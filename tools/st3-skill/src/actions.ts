@@ -11,6 +11,7 @@ import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
 import { getRule, listRuleTests, listRules, listTestIndex, upsertRule } from "./analysis/rule-store";
 import { extractRules } from "./analysis/rules-extract";
+import { extractLlmRules } from "./analysis/llm-rules";
 import { linkRulesToTests, runRule } from "./analysis/rule-engine";
 import { refreshTestIndex } from "./analysis/test-index";
 
@@ -643,6 +644,10 @@ export const createActionHandler = (deps: IActionDeps) => {
         const read = await deps.board.read(docId);
         const ids = Array.isArray(body.rootObjectIds) ? body.rootObjectIds.map(String) : (read.snapshot?.doc.order ?? []);
         const drafts = extractRules(read.snapshot ?? emptySnapshot(), ids, docId);
+        const useLlm = body.useLlm === true || process.env.ST3_RULE_LLM === "on";
+        if (useLlm) {
+          drafts.push(...await extractLlmRules(read.snapshot ?? emptySnapshot(), ids, docId, deps.codeRoots));
+        }
         const rules = drafts.map(draft => upsertRule(deps.db!, draft, deps.tenantId));
         refreshTestIndex(deps.db, deps.codeRoots);
         const linked = linkRulesToTests(deps.db, rules);

@@ -93,16 +93,16 @@ export function RulesSection({ docId }: { docId?: string }) {
   React.useEffect(() => {
     void load().catch(() => undefined);
   }, [load]);
-  const run = async (action: "extract" | "run", ruleId?: string) => {
+  const run = async (action: "extract" | "extract-llm" | "run", ruleId?: string) => {
     if (!docId) return;
     setBusy(true); setError(null);
     try {
       const response = await fetch(
-        action === "extract" ? `${BRIDGE}/st3/rules/extract` : `${BRIDGE}/st3/rules/${ruleId}/run`,
+        action === "run" ? `${BRIDGE}/st3/rules/${ruleId}/run` : `${BRIDGE}/st3/rules/extract`,
         {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ docId }),
+          body: JSON.stringify({ docId, useLlm: action === "extract-llm" }),
         },
       );
       const data = (await response.json().catch(() => ({}))) as { error?: string };
@@ -120,6 +120,7 @@ export function RulesSection({ docId }: { docId?: string }) {
         <strong>Business rules</strong>
         <span>
           <button type="button" onClick={() => void run("extract")} disabled={busy}>Extract</button>
+          <button type="button" onClick={() => void run("extract-llm")} disabled={busy}>AI extract</button>
         </span>
       </header>
       {error ? <p className="board-issue-error">{error}</p> : null}
