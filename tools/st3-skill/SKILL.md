@@ -75,6 +75,32 @@ Expansion:
 
 Diagrams support up to 64 nodes; larger flows should be split into phases.
 
+## Expansion UX contract
+
+When the user expands a block, this is the required behavior:
+
+1. The user right-clicks a parent block and chooses a decomposition mode:
+   logical subblocks, code, data, or another named mode.
+2. Immediately after the choice, the parent visibly enters a pending state and
+   pulses. There must never be a silent wait.
+3. A temporary branch is drawn from the parent to free canvas space. New child
+   blocks are rendered in a distinct "draft/new" color while they are being
+   generated.
+4. As children arrive, only new or changed child blocks pulse. Unchanged nodes
+   keep the normal color. Parent-child arrows are drawn explicitly.
+5. The parent "Collapse" action hides the child subtree, never deletes it.
+   "Expand" on a fresh expansion restores the stored children immediately
+   without regenerating them.
+6. If code or board content changed since the last expansion, re-expanding
+   computes a diff and pulses only added/changed blocks. Stale state must be
+   visible; never silently replace manual edits.
+7. Expansion is complete only when no draft blocks pulse anymore. The normal
+   color means verified/stable. Errors keep the affected block red/issue and
+   stop the draft state.
+8. Persist the expansion record, child ids, parent-child links and code hash.
+   A refresh is explicit/confirmed and is versioned.
+9. Code is still written only in T3; the board only displays expansion state.
+
 ## Rules
 
 1. Blocks are long-lived parts. Never delete and redraw an existing diagram.
