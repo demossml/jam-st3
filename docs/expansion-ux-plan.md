@@ -15,6 +15,30 @@ Legend:
 
 This file is the source of truth for the expansion work. Every implemented item must be marked here in the same commit.
 
+## 0.1 Plan review: logical errors found and corrections
+
+- [x] Review completed; corrections are incorporated below.
+- [ ] implementation of corrections is still pending.
+- [x] Second review pass: removed enum, latency, connectors, anchor revalidation, data/custom, transform, idempotency rules.
+
+| Logical error in v1 | Why it matters | Correction in this plan |
+|---|---|---|
+| Required `mode/status/anchor/collapsed` fields break old snapshots | Existing expansion records lack them; Zod rejects old boards | Fields are optional on read and normalized by migration; required only for new expansions |
+| Child status duplicated in `expansionChild` and parent `childIds` | Two sources of truth can disagree | `childIds` is the only list; child `parentId` is derived; `expansionChild` stores only status metadata |
+| Both UI start and agent `board_expansion_start` | Agent could create a second expansion for the same parent | `start` is idempotent by `parentId`; agent reuses returned `expansionId` and never calls start again |
+| Collapse uses generic `hidden` | Conflicts with manual hide; connectors stay visible | Use `expansion.collapsed` + explicit child/connector visibility; never overwrite manual `hidden` |
+| Parent-child arrows are not specified | User cannot see the produced branch as a real relation | Draft branch is an overlay; completion creates stable parent-child connectors and stores `connectorIds` |
+| Anchor stored once and never revalidated | Board moves/collisions make the branch overlap blocks | Recompute/validate anchor on expand and refresh; move only the draft area, never existing blocks |
+| “Only changed” diff leaves removed children undefined | Removed code children may remain forever or be deleted silently | Add `removed` status; hide/mark, never delete without confirmation |
+| `complete` ignores `changed` children | Refresh can finish while changed nodes still pulse | Complete requires no `draft/changed/error` children |
+| Data/custom modes have no input contract | Menu items cannot produce deterministic results | Data mode requires a schema/example; custom mode requires a parameter prompt and stores it in `expansion` |
+| “Normal color = true schema” conflates expansion state with provenance | A stable expansion can still contain proposed/issue blocks | Truth is explicit `status: fresh`; normal color is not proof of implementation |
+| “Start returns in <200 ms” is unguaranteed | Writes/WS latency vary | Return after the draft parent write; define a budget, do not hard-promise 200 ms |
+| SSE and board WebSocket both update children | Ordering/double-render races | Board WS is authoritative for objects; SSE carries only progress counters; UI keys by expansion id + seq |
+| Hard-coded 8 s pulse | Pulse stops before real draft completion | Pulse is derived from `status === draft`; timeout only for stale jobs |
+| Menu click can target a terminator | Agent gets an impossible task | Guard remains; UI disables modes for `ellipse` where kind is known |
+
+
 ---
 
 ## 0. Required UX contract
@@ -28,7 +52,7 @@ When the user right-clicks a block and chooses an expansion mode:
 5. New and changed children pulse; unchanged children remain normal.
 6. Parent-child arrows are drawn explicitly, including for the draft branch.
 7. When generation finishes, all stable children return to the normal color.
-8. If the user collapses the parent, the whole child subtree is hidden, not deleted.
+8. If the user collapses the parent, the whole child subtree and its expansion-owned connectors are hidden by expansion state, not deleted and not confused with manual `hidden`.
 9. Expanding a fresh parent restores saved children immediately, without regenerating them.
 10. If code or board content changed, re-expansion computes a diff and only added/changed nodes pulse.
 11. Stale state is visible; manual edits are never silently overwritten.
@@ -45,7 +69,7 @@ When the user right-clicks a block and chooses an expansion mode:
 - [x] `parentId` is already optional on board objects.
 - [x] `expansion` is already optional on board objects.
 - [~] Status fields are minimal; need explicit draft/stale/error states.
-- [ ] Add child-level statuses: `draft`, `stable`, `changed`, `error`.
+- [ ] Add child-level statuses: `draft`, `stable`, `changed`, `removed`, `error`.
 
 Files:
 
@@ -67,6 +91,7 @@ export const zExpansionChildStatus = z.enum([
   "draft",
   "stable",
   "changed",
+  "removed",
   "error",
 ]);
 
@@ -74,15 +99,17 @@ export const zExpansionRef = z.object({
   id: z.string().min(1),
   parentId: z.string().min(1),
   level: z.number().int().min(1).max(3),
-  mode: z.enum(["logical", "code", "data", "custom"]),
-  childIds: z.array(z.string()),
+  mode: z.enum(["logical", "code", "data", "custom"]).default("logical"),
+  childIds: z.array(z.string()).default([]),
+  connectorIds: z.array(z.string()).default([]),
   sectionId: z.string().optional(),
   anchor: z.object({ x: z.number(), y: z.number() }).optional(),
   codeHash: z.string().optional(),
-  generatorVersion: z.number().int().min(1),
-  status: zExpansionStatus,
-  collapsed: z.boolean(),
-  generatedAt: z.number(),
+  modeInput: z.unknown().optional(),
+  generatorVersion: z.number().int().min(1).default(1),
+  status: zExpansionStatus.default("fresh"),
+  collapsed: z.boolean().default(false),
+  generatedAt: z.number().default(0),
 });
 ```
 
@@ -94,9 +121,7 @@ type BoardObject = {
   parentId?: string;
   expansion?: IExpansionRef;
   expansionChild?: {
-    parentId: string;
-    expansionId: string;
-    status: "draft" | "stable" | "changed" | "error";
+    status: "draft" | "stable" | "changed" | "removed" | "error";
   };
 };
 ```
@@ -170,6 +195,16 @@ const startExpansion = async (
   const read = await deps.board.read(docId);
   const snapshot = read.snapshot ?? emptySnapshot();
   const parent = snapshot.doc.objects[parentId];
+  if (parent?.expansion?.status === "draft") {
+    return {
+      expansionId: parent.expansion.id,
+      parentId,
+      mode: parent.expansion.mode,
+      anchor: parent.expansion.anchor,
+      status: "draft",
+      reused: true,
+    };
+  }
   if (!parent) throw new ActionError(404, "block not found");
   if (parent.kind === "ellipse") {
     throw new ActionError(400, "терминатор нельзя раскладывать");
@@ -190,9 +225,17 @@ const startExpansion = async (
 };
 ```
 
+Start identity rules:
+
+- identity is `parentId + mode`;
+- same identity while `draft` or `fresh` returns the existing expansion;
+- another mode while `draft` returns `409 expansion already in progress`;
+- another mode while `fresh/stale` requires an explicit replace/version step, never silent duplication;
+- child ids are namespaced by `expansionId`, so two modes cannot collide.
+
 Acceptance:
 
-- request returns in < 200 ms;
+- request returns after the parent draft write; no child generation in the request; measure latency, do not hard-code 200 ms;
 - no child generation blocks the HTTP response;
 - parent gets `status: draft`;
 - anchor points to free space, not over another block.
@@ -291,11 +334,11 @@ POST /st3/expansions/:id/expand
 
 Rules:
 
-- `complete` only when no child is `draft` or `error`;
-- `complete` changes all `draft` children to `stable`;
+- `complete` only when no child is `draft`, `changed`, or `error`;
+- `complete` changes all `draft`/`changed` children to `stable`;
 - `fail` keeps the current children and marks parent `status: "error"`;
-- `collapse` sets `hidden` on all child ids; it does not delete;
-- `expand` sets `hidden = false` for saved children and returns immediately if `status` is `fresh`;
+- `collapse` sets `expansion.collapsed = true` and hides expansion-owned objects/connectors by expansion state; it never mutates manual `hidden`;
+- `expand` sets `expansion.collapsed = false` for saved children/connectors and returns immediately if `status` is `fresh`;
 - if `status` is `stale`, return diff instead of silently regenerating.
 
 Acceptance:
@@ -304,6 +347,74 @@ Acceptance:
 - expand fresh restores without code index or agent call;
 - expand stale asks for refresh;
 - failed expansion stays visible.
+
+### 2.5 Finalize parent-child connectors
+
+- [ ] On `complete`, create stable parent-child connectors for the expansion.
+- [ ] Store their ids in `expansion.connectorIds`.
+- [ ] Do not persist the temporary draft overlay as a normal connector.
+- [ ] On collapse/expand, hide/show expansion-owned connectors with the children.
+- [ ] On refresh, update connectors only for added/removed/changed children.
+
+Implementation location: `tools/st3-skill/src/expand/apply.ts`.
+
+Rules:
+
+- connector id is deterministic: `hash(expansionId + parentId + childId)`;
+- existing connector with the same id is updated, not duplicated;
+- final connector color is normal, not draft violet;
+- connector relation is parent -> child; additional child edges are explicit;
+- if a child is marked `removed`, its connector is hidden, not deleted.
+
+Acceptance:
+
+- after complete the UI shows real arrows, not only the draft SVG;
+- reload restores the same connectors;
+- collapse hides connectors together with children;
+- no duplicate connectors after repeated complete calls.
+
+### 2.6 Anchor revalidation
+
+- [ ] Recompute the anchor when opening a stale expansion.
+- [ ] Verify the stored anchor is still free before fast restore.
+- [ ] Never move existing user blocks to make the draft fit.
+- [ ] If the stored anchor is occupied, allocate the next free area and mark the expansion `changed`.
+
+Implementation:
+
+```ts
+const anchor = isAreaFree(snapshot, positions, storedAnchor, draftSize)
+  ? storedAnchor
+  : findExpansionAnchor(snapshot, positions, parentId);
+```
+
+Acceptance:
+
+- stale expansion with moved blocks does not overlap;
+- unchanged fresh expansion keeps its original anchor;
+- anchor change is visible in the diff/status.
+
+### 2.7 Data and custom modes
+
+Data mode is not a generic “do something with data”. It requires an explicit contract.
+
+- [ ] `data` mode requires `schema` or a concrete example payload.
+- [ ] Children are derived from input fields, branches, transforms and outputs.
+- [ ] If no schema/example is provided, return a 400 error and do not create a draft.
+- [ ] Store the provided mode input in `expansion.modeInput` (optional, versioned).
+
+Custom mode:
+
+- [ ] menu opens a parameter prompt;
+- [ ] the prompt is stored in `expansion.modeInput`;
+- [ ] the agent receives the parameter verbatim;
+- [ ] no arbitrary code from the prompt is executed by the board.
+
+Acceptance:
+
+- data/custom modes are deterministic enough to reproduce;
+- no children are invented without input;
+- the user can see which parameter produced the expansion.
 
 ---
 
@@ -322,6 +433,7 @@ type IExpansionDiff = {
   removed: string[];
   changed: string[];
   unchanged: string[];
+  missing: string[];
   codeChanged: boolean;
 };
 ```
@@ -398,8 +510,9 @@ Changes:
 
 Preferred v1:
 
-- reuse board WebSocket for board mutations;
-- add a lightweight SSE endpoint for expansion-level status:
+- Board WebSocket is the authority for objects and connectors. It updates the actual children.
+- SSE is only a transient progress channel; it must never be the only source of child objects.
+- Add a lightweight SSE endpoint for expansion-level status:
   `GET /st3/expansions/:id/events`.
 
 Events:
@@ -417,7 +530,7 @@ data: {"expansionId":"...","status":"error","message":"..."}
 
 Fallback if SSE is not available:
 
-- poll `GET /st3/expansions/:id` every 1 s only while `draft`.
+- fallback: poll `GET /st3/expansions/:id` every 1 s only while `draft`.
 - do not poll forever; stop on `fresh`, `error`, or close.
 
 Acceptance:
@@ -551,6 +664,26 @@ Acceptance:
 - unchanged children never pulse during refresh;
 - error child stays red and does not disappear.
 
+### 5.3a Branch coordinate transform
+
+- [ ] Render the draft branch inside the same transformed world as objects.
+- [ ] Do not mix screen coordinates with canvas coordinates.
+- [ ] If BoardApi lacks canvas -> screen conversion, add:
+
+```ts
+toScreen(point: Point): Point;
+toCanvas(point: Point): Point;
+```
+
+- [ ] The draft layer receives canvas coordinates from the start response.
+- [ ] On zoom/pan, the branch follows the board transform without re-fetching.
+
+Acceptance:
+
+- branch endpoints stay attached to the parent and anchor during pan/zoom;
+- no branch drift after resize;
+- branch is clipped to the canvas viewport correctly.
+
 ### 5.4 Collapse and instant restore
 
 - [x] Collapse sets `hidden` on children.
@@ -619,7 +752,7 @@ docId: <doc>
 parentId: <block>
 expansionId: <id>
 mode: logical
-Сначала board_expansion_start, затем добавляй детей пакетами через
+UI уже создал expansion. НЕ вызывай board_expansion_start; используй переданный expansionId. Затем добавляй детей пакетами через
 board_expansion_add_children. После проверки вызови board_expansion_complete.
 Не меняй код. Не трогай объекты вне parent scope.
 ```
@@ -682,6 +815,11 @@ Acceptance:
 - [ ] draft child batch tests.
 - [ ] fast restore tests.
 - [ ] H101-H110 tests.
+- [ ] backward compatibility: old snapshot without mode/status/connectorIds parses.
+- [ ] migration/normalization test for old expansion records.
+- [ ] anchor revalidation test.
+- [ ] connector finalization/idempotency test.
+- [ ] data/custom mode input validation test.
 
 ### 8.2 API/bridge
 
@@ -766,4 +904,5 @@ Append one line per completed work item, with commit/date:
 YYYY-MM-DD — item — commit
 ```
 
-- 2026-12-13 — plan created — pending commit
+- 2026-12-13 — plan created — 9b917b4
+- 2026-12-13 — logical review and corrections — pending commit
