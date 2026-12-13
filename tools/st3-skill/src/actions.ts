@@ -350,6 +350,7 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/jobs" &&
       url.pathname !== "/st3/jobs/cancel" &&
       url.pathname !== "/st3/jobs/active" &&
+      url.pathname !== "/st3/expansions/status" &&
       url.pathname !== "/st3/expand" &&
       url.pathname !== "/st3/collapse" &&
       url.pathname !== "/st3/code-map" &&
@@ -362,6 +363,27 @@ export const createActionHandler = (deps: IActionDeps) => {
     cors(request, response);
     if (request.method === "OPTIONS") {
       response.writeHead(204).end();
+      return true;
+    }
+    if (request.method === "GET" && url.pathname === "/st3/expansions/status") {
+      const docId = url.searchParams.get("docId") ?? "";
+      const parentId = url.searchParams.get("parentId") ?? "";
+      if (!docId || !parentId) {
+        json(response, 400, { error: "docId and parentId required" });
+        return true;
+      }
+      if (deps.allowedDocs?.length && !deps.allowedDocs.includes(docId)) {
+        json(response, 403, { error: "docId is not allowed for this tenant" });
+        return true;
+      }
+      const read = await deps.board.read(docId);
+      const expansion = read.snapshot?.doc.objects[parentId]?.expansion ?? null;
+      json(response, 200, {
+        parentId,
+        expansion,
+        status: expansion?.status ?? "missing",
+        childCount: expansion?.childIds.length ?? 0,
+      });
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/jobs/active") {

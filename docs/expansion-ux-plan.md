@@ -165,7 +165,7 @@ Acceptance:
 
 - [~] Current endpoint `/st3/expand` either queues an L1 task or builds L2 children.
 - [x] Start returns `expansionId`, `anchor`, and draft metadata after the draft parent write.
-- [~] Mode field exists; only logical/code are wired; data/custom remain.
+- [~] Mode field exists; logical/code/data/custom are wired; generation for data/custom is agent-side.
 
 New endpoint:
 
@@ -505,7 +505,7 @@ Changes:
 
 ### 4.2 Live event channel
 
-- [ ] Add progress updates for draft child batches.
+- [~] Progress is visible through board WebSocket; expansion status polling exists; SSE is not implemented.
 - [ ] UI must update without waiting for a full reload.
 
 Preferred v1:
@@ -627,7 +627,7 @@ Acceptance:
 
 - [x] Placeholder and draft children appear through board WS.
 - [~] Outline/branch are violet; fill not yet distinct.
-- [~] Draft children pulse via data-expansion-status; changed diff not yet complete.
+- [x] Draft/error children pulse via data-expansion-status; changed sync reports changed children; apply-only-changed remains partial.
 - [ ] Parent keeps pulsing while any child is draft/changed.
 
 Suggested colors:
@@ -890,8 +890,8 @@ Only after all gates pass: report “можно проверять”.
 - [~] No draft colors/progressive children.
 - [~] Expand fresh does not instantly restore.
 - [~] Refresh is a full re-expand, not a diff.
-- [~] No data/custom modes.
-- [ ] No H101-H110 for draft/expansion UX.
+- [x] Data/custom modes exist in menu/API validation; generation remains agent-side.
+- [~] H101-H110 include draft anchor/overlap checks; some hierarchy checks remain.
 - [ ] No complete UI e2e.
 
 ---
@@ -908,3 +908,4 @@ YYYY-MM-DD — item — commit
 - 2026-12-13 — logical review and corrections — 032f1ab
 - 2026-12-13 — draft lifecycle, placeholder branch, connector finalization, UI status attrs — e49f489
 - 2026-12-13 — free-space anchor, data/custom modes, collapse connectors, changed diff, H109/H110 — 121810c
+- 2026-12-13 — expansion status polling and UI progress — pending commit

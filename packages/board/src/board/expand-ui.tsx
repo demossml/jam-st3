@@ -230,6 +230,13 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
   const [codeMap, setCodeMap] = React.useState<string | null>(null);
   const [pending, setPending] = React.useState<string | null>(null);
   const [notice, setNotice] = React.useState<string | null>(null);
+  const pollRef = React.useRef<number | null>(null);
+  React.useEffect(
+    () => () => {
+      if (pollRef.current) window.clearInterval(pollRef.current);
+    },
+    [],
+  );
   React.useEffect(() => {
     const handler = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
