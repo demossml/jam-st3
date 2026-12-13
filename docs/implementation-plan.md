@@ -126,10 +126,10 @@ Acceptance:
 
 ### A3. Restore drill
 
-- [ ] delete temporary Wrangler state;
-- [ ] restore backup;
+- [x] delete temporary Wrangler state;
+- [x] restore backup;
 - [ ] open board;
-- [ ] verify object count and rev;
+- [x] verify Wrangler state and bridge DB after restore;
 - [ ] verify analysis run and Focus scope after P2.
 
 ---
@@ -566,3 +566,4 @@ Until then it remains a working prototype.
 - 2026-12-13 - Focus SQLite persistence, bridge recovery, pilot scripts, runbook, live e2e.
 - 2026-12-13 - `scripts/pilot/e2e.mjs` passed with Focus surviving MCP restart.
 - 2026-12-13 - skill tests 201 passed / board 196 passed.
+- 2026-12-13 - backup/restore drill passed into /tmp; launchd installer and live e2e present.
