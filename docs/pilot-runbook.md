@@ -52,7 +52,7 @@ Use `advisory` only for manual semantic analysis.
 ## 3. Start / stop / status
 
 ```bash
-source ~/.config/st3/pilot.env
+set -a; source ~/.config/st3/pilot.env; set +a
 scripts/pilot/start.sh
 scripts/pilot/status.sh
 scripts/pilot/logs.sh 200
@@ -156,7 +156,7 @@ If a job is failed, create a new job from the board; do not manually set
 Preferred: stop API first.
 
 ```bash
-source ~/.config/st3/pilot.env
+set -a; source ~/.config/st3/pilot.env; set +a
 scripts/pilot/stop.sh
 scripts/pilot/backup.sh
 scripts/pilot/start.sh
