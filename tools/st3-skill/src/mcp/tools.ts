@@ -1216,6 +1216,22 @@ const jobProgressTool: IHandler = async (context, args) => {
     const object = next.doc.objects[objectId];
     if (object?.provenance) {
       object.provenance = { ...object.provenance, state: status === "implemented" ? "implemented" : "implementing", updatedAt: Date.now() };
+      const proposalId = object.provenance.proposalId;
+      for (const connector of next.doc.connectors) {
+        if (connector.provenance?.proposalId !== proposalId) continue;
+        const from = next.doc.objects[connector.from.objectId];
+        const to = next.doc.objects[connector.to.objectId];
+        if (
+          from?.provenance?.state === "implemented" &&
+          to?.provenance?.state === "implemented"
+        ) {
+          connector.provenance = {
+            ...connector.provenance,
+            state: "implemented",
+            updatedAt: Date.now(),
+          };
+        }
+      }
     }
     return next;
   });
