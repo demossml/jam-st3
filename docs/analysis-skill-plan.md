@@ -504,7 +504,7 @@ Rules:
 - [x] P1 analysis_start/findings/apply/cancel MCP tools.
 - [x] P1 HTTP /st3/analysis/start and /st3/analysis/apply.
 - [x] P2 deterministic A101/A102/A103/A105/A107/A108/A110 checks.
-- [x] P2 findings dedupe + scoped code filtering.
+- [x] P2 findings dedupe + aggregation by category/title + scoped code filtering.
 - [x] P3 API/storage/test extractors.
 - [~] P3 type extractors (basic via TypeScript symbol index; no field-level comparison yet).
 - [ ] P4 LLM semantic pass.
@@ -520,4 +520,5 @@ Live scoped check: 7 blocks, 2 code files, 1 finding (`Implemented block has no 
 - 2026-12-13 — analysis UI panel, apply issues, run cache — 0792fe0
 - 2026-12-13 — blockless findings blocks and analysis diff — 369caa1
 - 2026-12-13 — proposals mode, severity filter and blockless proposals — 34b3f17
-- 2026-12-13 — UI diff between analysis runs — pending commit
+- 2026-12-13 — UI diff between analysis runs — a8ae750
+- 2026-12-13 — grouped findings (59 -> 8) and cache versioning — pending commit

@@ -5,7 +5,7 @@ import type { IBoardClient } from "../board/client";
 import { emptySnapshot } from "../board/snapshot";
 import { noteOwnWrite } from "../db";
 import { scanCodeRoots } from "./extract";
-import { runRules } from "./rules";
+import { runRules, type FindingDraft } from "./rules";
 import type { AnalysisFinding, AnalysisInput, AnalysisResult, AnalysisRun } from "./types";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -95,7 +95,7 @@ export const runAnalysis = async (deps: {
     ? allFiles.filter(file => refs.has(file.rel) || refs.has(file.path))
     : allFiles;
   const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
-  const scopeHash = hash(ids.join("|"));
+  const scopeHash = hash(`v2:${ids.join("|")}`);
   const cached = deps.db
     .prepare("SELECT * FROM analysis_runs WHERE doc_id=? AND scope_hash=? AND code_hash=? AND status='done' ORDER BY created_at DESC LIMIT 1")
     .get(deps.input.docId, scopeHash, codeHash) as Record<string, unknown> | undefined;
@@ -122,13 +122,23 @@ export const runAnalysis = async (deps: {
      VALUES (?,?,?,?,?,?,?,?,?)`,
   ).run(runId, run.docId, run.focusId ?? null, JSON.stringify(run.rootObjectIds ?? []), "running", scopeHash, codeHash, JSON.stringify(run.stats), createdAt);
   try {
-    const seen = new Set<string>();
-    const drafts = runRules(snapshot, ids, files).filter(draft => {
-      const key = `${draft.category}:${draft.title}:${draft.blockIds.join(",")}:${draft.codeRefs.join(",")}`;
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+    const severityRank = { low: 0, medium: 1, high: 2, blocker: 3 } as const;
+    const grouped = new Map<string, FindingDraft>();
+    const raw = runRules(snapshot, ids, files);
+    for (const draft of raw) {
+      const key = `${draft.category}:${draft.title}`;
+      const current = grouped.get(key);
+      if (!current) {
+        grouped.set(key, { ...draft, blockIds: [...draft.blockIds], evidence: [...draft.evidence], codeRefs: [...draft.codeRefs] });
+        continue;
+      }
+      current.blockIds = [...new Set([...current.blockIds, ...draft.blockIds])];
+      current.codeRefs = [...new Set([...current.codeRefs, ...draft.codeRefs])];
+      current.evidence = [...current.evidence, ...draft.evidence];
+      current.confidence = Math.max(current.confidence, draft.confidence);
+      if (severityRank[draft.severity] > severityRank[current.severity]) current.severity = draft.severity;
+    }
+    const drafts: FindingDraft[] = [...grouped.values()];
     const findings = drafts.map(draft => ({
       ...draft,
       id: `finding-${hash(`${runId}:${draft.title}:${draft.blockIds.join(",")}`).slice(0, 16)}`,
