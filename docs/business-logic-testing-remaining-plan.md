@@ -430,8 +430,8 @@ Not part of the first pilot.
 
 ### R6 - failing e2e
 
-- [~] failing unit e2e; live UI failing still pending.
-- [ ] fix -> PASS;
+- [x] failing live e2e: FAIL badge verified, cleanup done.
+- [~] pass path verified earlier; failing path now live.
 - [ ] stale.
 
 ### R7 - CI
@@ -476,3 +476,6 @@ business-logic test system.
 
 - 2026-12-13 - test proposals (patch-only, explicit approval), `st3 rules` CI command, proposal UI.
 - 2026-12-13 - pending: full Rules tab/detail, live failing UI e2e, cross-project.
+
+- 2026-12-13 - live failing rule: approved -> 3 linked tests -> FAIL badge; temp test/rule/block removed.
+- 2026-12-13 - empty POST body parsing fixed for approve/dismiss/reopen.

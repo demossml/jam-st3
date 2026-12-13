@@ -491,7 +491,8 @@ export const createActionHandler = (deps: IActionDeps) => {
       return true;
     }
     try {
-      const body = JSON.parse(await readBody(request)) as Record<
+      const rawBody = await readBody(request);
+      const body = JSON.parse(rawBody.trim() ? rawBody : "{}") as Record<
         string,
         unknown
       >;
