@@ -328,6 +328,12 @@ const writeReport = (file: string, data: unknown, html = false) => {
     <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escape(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
   const value = data as Record<string, unknown>;
   const sections: string[] = [];
+  if (Array.isArray(value.files)) {
+    sections.push(`<h2>Coverage (${value.files.length} files)</h2><p>tests ${escape(value.tests)} · linked ${escape(value.linkedTests)} · unlinked ${escape(value.unlinkedTests)}</p>` + table(
+      (value.files as Array<Record<string, unknown>>).map(item => [item.file, item.passed, item.failed, item.skipped, item.total]),
+      ["file", "passed", "failed", "skipped", "total"],
+    ));
+  }
   if (Array.isArray(value.findings)) {
     sections.push(`<h2>Findings (${value.findings.length})</h2>` + table(
       (value.findings as Array<Record<string, unknown>>).map(item => [item.severity, item.category, item.title, (item.blockIds as unknown[] | undefined)?.join(", ")]),
@@ -376,6 +382,18 @@ const runAnalysis = async (get: (name: string) => string | undefined, has: (name
 
 const runRules = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
   const port = get("port") ?? process.env.BRIDGE_PORT ?? "8790";
+  if (has("coverage")) {
+    const docId = get("doc") ?? process.env.JAM_DOCS?.split(",")[0]?.trim();
+    if (!docId) throw new Error("--doc or JAM_DOCS required");
+    const response = await fetch(`http://127.0.0.1:${port}/st3/tests/coverage?docId=${encodeURIComponent(docId)}`);
+    const data = await response.json() as Record<string, unknown>;
+    if (!response.ok) throw new Error(String(data.error ?? `coverage HTTP ${response.status}`));
+    const out = get("out") ?? get("html");
+    if (out) writeReport(out, data, Boolean(get("html")));
+    process.stdout.write(`${JSON.stringify(data, null, 2)}\n`);
+    process.exit(0);
+    return;
+  }
   if (has("compare")) {
     const docA = get("a") ?? get("doc-a");
     const docB = get("b") ?? get("doc-b");

@@ -213,6 +213,7 @@ export const recordSuiteRun = (db: DatabaseSync, docId: string, results: Array<{
     insert.run(`str-${randomUUID()}`, id, match?.id ?? null, match?.file ?? null, result.name ?? "", result.status);
   }
   db.prepare("DELETE FROM suite_runs WHERE id NOT IN (SELECT id FROM suite_runs ORDER BY created_at DESC LIMIT 50)").run();
+  db.prepare("DELETE FROM suite_test_results WHERE suite_id NOT IN (SELECT id FROM suite_runs ORDER BY created_at DESC LIMIT 50)").run();
   return { id, ...counts };
 };
 
