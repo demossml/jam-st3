@@ -133,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (21)
+### MCP tools (28)
 
 | Tool | Purpose |
 |---|---|
@@ -158,6 +158,13 @@ st3 uninstall [--purge]
 | `board_block_status` | Change provenance of explicit block ids |
 | `board_proposal_status` | Move a hypothesis between proposed/approved/rejected/implemented |
 | `board_set_status` | Update plan step status |
+| `board_focus_create` | Create a focus scope from object/edge ids |
+| `board_focus_get` | Read a focus scope |
+| `board_focus_close` | Close a focus scope |
+| `board_scope_outline` | Read only the focus-scope graph |
+| `board_scope_validate` | Validate only the focus scope |
+| `board_scope_patch` | Patch only ids inside scope |
+| `code_context` | Collect codeRefs/tests/contracts for scope |
 
 Mutating tools validate their result and never recreate blocks implicitly.
 Layout/diagram tools use a nonce; issue/proposal status tools target explicit

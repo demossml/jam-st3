@@ -59,6 +59,15 @@ Jobs:
 Plan:
 - `board_set_status` - update a plan step status.
 
+Focus:
+- `board_focus_create` - create a scope from object/edge ids;
+- `board_focus_get` - read a scope;
+- `board_focus_close` - close a scope;
+- `board_scope_outline` - outline only the scope;
+- `board_scope_validate` - validate only the scope;
+- `board_scope_patch` - patch only ids inside the scope;
+- `code_context` - collect codeRefs/tests/contracts for the scope.
+
 Diagrams support up to 64 nodes; larger flows should be split into phases.
 
 ## Rules

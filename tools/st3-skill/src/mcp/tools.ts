@@ -49,6 +49,9 @@ import {
   registerDiagram,
 } from "../db";
 import { parsePlan, withStatus, type PlanStatus } from "../board/plan";
+import { focusApi } from "../focus/api";
+import { expandScope } from "../focus/graph";
+import { applyScopedPatch } from "../focus/patch";
 import {
   validateBoard,
   validateDiagram,
@@ -666,7 +669,7 @@ const SCHEMAS: IToolDefinition[] = [
   },
 ];
 
-export const toolDefinitions = () => SCHEMAS;
+export const toolDefinitions = () => [...SCHEMAS, ...FOCUS_SCHEMAS];
 
 type IHandler = (
   context: IToolContext,
@@ -1382,6 +1385,88 @@ const clear: IHandler = async (context, args) => {
   return { rev: result.rev, removed };
 };
 
+const focusScopeOf = (focusId: string) => {
+  const scope = focusApi.get(focusId);
+  if (!scope) throw new Error(`focus not found: ${focusId}`);
+  return scope;
+};
+
+const focusCreateTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const objectIds = parseStringArray(args.objectIds, "objectIds", 200);
+  const edgeIds = Array.isArray(args.edgeIds)
+    ? parseStringArray(args.edgeIds, "edgeIds", 500)
+    : [];
+  const depth = typeof args.depth === "number" ? args.depth : 1;
+  return { scope: focusApi.create(docId, objectIds, edgeIds, depth) };
+};
+
+const focusGetTool: IHandler = async (_context, args) => ({
+  scope: focusScopeOf(str(args, "focusId")),
+});
+
+const focusCloseTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  return { closed: focusApi.close(str(args, "focusId")) };
+};
+
+const scopeRead = async (context: IToolContext, focusId: string) => {
+  const scope = focusScopeOf(focusId);
+  const read = await context.board.read(scope.docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const expanded = expandScope(scope.objectIds, snapshot.doc.connectors, scope.depth);
+  return { scope, snapshot, expanded };
+};
+
+const scopeOutlineTool: IHandler = async (context, args) => {
+  const focusId = str(args, "focusId");
+  const { scope, snapshot } = await scopeRead(context, focusId);
+  return focusApi.outline(snapshot, focusId);
+};
+
+const scopeValidateTool: IHandler = async (context, args) => {
+  const focusId = str(args, "focusId");
+  const { snapshot } = await scopeRead(context, focusId);
+  return { issues: focusApi.validate(snapshot, focusId) };
+};
+
+const scopePatchTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const focusId = str(args, "focusId");
+  const patches = Array.isArray(args.patches) ? args.patches : [];
+  const { scope, expanded, snapshot } = await scopeRead(context, focusId);
+  const typed = applyScopedPatch(
+    { objectIds: expanded.objectIds, edgeIds: [...scope.edgeIds, ...expanded.edgeIds] },
+    patches as Array<{ id: string; text?: string; color?: string }>,
+  );
+  if (typed.length === 0) return { rev: 0, patched: 0 };
+  context.beginWrite?.(scope.docId);
+  const result = await context.board.write(scope.docId, current => {
+    let next = current ?? snapshot;
+    for (const patch of typed) next = applyPatch(next, patch as IObjectPatch);
+    return next;
+  });
+  context.noteWrite?.(scope.docId, result.rev);
+  return { rev: result.rev, patched: typed.length };
+};
+
+const codeContextTool: IHandler = async (context, args) => {
+  const focusId = str(args, "focusId");
+  const { snapshot } = await scopeRead(context, focusId);
+  return focusApi.codeContext(snapshot, focusId);
+};
+
+const FOCUS_SCHEMAS: IToolDefinition[] = [
+  { name: "board_focus_create", description: "Create a focus scope.", inputSchema: { type: "object", properties: { docId: { type: "string" }, objectIds: { type: "array", items: { type: "string" } }, edgeIds: { type: "array", items: { type: "string" } }, depth: { type: "number" } }, required: ["docId", "objectIds"], additionalProperties: false } },
+  { name: "board_focus_get", description: "Read a focus scope.", inputSchema: { type: "object", properties: { focusId: { type: "string" } }, required: ["focusId"], additionalProperties: false } },
+  { name: "board_focus_close", description: "Close a focus scope.", inputSchema: { type: "object", properties: { focusId: { type: "string" } }, required: ["focusId"], additionalProperties: false } },
+  { name: "board_scope_outline", description: "Outline a focus scope.", inputSchema: { type: "object", properties: { focusId: { type: "string" } }, required: ["focusId"], additionalProperties: false } },
+  { name: "board_scope_validate", description: "Validate only a focus scope.", inputSchema: { type: "object", properties: { focusId: { type: "string" } }, required: ["focusId"], additionalProperties: false } },
+  { name: "board_scope_patch", description: "Patch only ids inside a focus scope.", inputSchema: { type: "object", properties: { focusId: { type: "string" }, patches: { type: "array", items: { type: "object" } } }, required: ["focusId", "patches"], additionalProperties: false } },
+  { name: "code_context", description: "Collect codeRefs/tests/contracts for a focus scope.", inputSchema: { type: "object", properties: { focusId: { type: "string" } }, required: ["focusId"], additionalProperties: false } },
+];
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
   board_plan_read: planRead,
@@ -1404,6 +1489,13 @@ const HANDLERS: Record<string, IHandler> = {
   board_block_status: blockStatusTool,
   board_proposal_status: proposalStatusTool,
   board_set_status: setStatus,
+  board_focus_create: focusCreateTool,
+  board_focus_get: focusGetTool,
+  board_focus_close: focusCloseTool,
+  board_scope_outline: scopeOutlineTool,
+  board_scope_validate: scopeValidateTool,
+  board_scope_patch: scopePatchTool,
+  code_context: codeContextTool,
 };
 
 export const callTool = async (
