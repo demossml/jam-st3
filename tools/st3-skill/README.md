@@ -716,6 +716,20 @@ Code resolution: `board_code_resolve`. HTTP bridge endpoints:
 The TypeScript/Kotlin code index extracts functions, methods, classes, arrow-function
 variables, line ranges, API routes, storage mechanisms and test files.
 
+## Agent operating rules
+
+- Start with `board_guide`, `board_tabs_list`, `board_tab_context`.
+- Work in the active tab; use `tabId: "all"` only when asked.
+- Tabs are logical SQLite groups; do not move objects to create them.
+- `board_auto_split_tabs` clusters without moving the board.
+- Prefer explicit `provenance.codeRefs` (`file#symbol`); use
+  `board_set_code_refs` or `analysis_apply_refs` for missing refs.
+- Analysis is scoped to the active tab and is advisory by default.
+- Business rules need RULE/INVARIANT/INPUT/OUTPUT/ERROR/CODE lines and must be
+  approved before running.
+- Code/test changes make a rule STALE; re-extract, approve and run again.
+- Do not change code or mark implemented without explicit approval.
+
 ## Analysis skill
 
 `analysis_start` compares the board with `ST3_CODE_ROOTS` and stores findings.

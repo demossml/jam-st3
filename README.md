@@ -136,6 +136,117 @@ settings and bridge health.
 
 ---
 
+## Agent operating instructions
+
+These rules apply to agents connecting from Aringa or any other MCP client.
+
+### 1. Start with the board contract
+
+1. Call `board_guide`.
+2. Call `board_tabs_list`.
+3. Call `board_tab_context` for the active tab.
+4. Only call `board_tab_context {tabId: "all"}` when the user explicitly asks
+   for the whole board.
+
+Do not load the full board into context by default.
+
+### 2. Work inside one tab
+
+- The active tab scopes analysis, rules, tests and most board queries.
+- Use `board_tab_activate` or the explicit `tabId` argument.
+- Tabs are logical SQLite groups, not canvas sections.
+- `All` must preserve the original board layout. Do not move objects to build
+  tabs.
+- Use `board_auto_split_tabs` to cluster objects; it never moves them.
+- Use `board_split_sections` only when the user explicitly wants physical
+  section layout.
+- When opening a tab, the UI fits the viewport to that tab. Do not invent
+  coordinates for centering.
+
+### 3. Attach code explicitly
+
+- Prefer exact `provenance.codeRefs` in the form `path/to/file.ts#symbol`.
+- Use `board_set_code_refs` for blocks created without provenance.
+- A text line `codeRefs: path#symbol` can be persisted with
+  `analysis_apply_refs`.
+- Analysis uses explicit refs by default. Auto-refs are opt-in with
+  `ST3_ANALYSIS_AUTO_REFS=on` and require a unique score >=95.
+- Never invent a codeRef. If the symbol is unknown, leave it unresolved and
+  report it.
+
+### 4. Analysis
+
+- Run `analysis_start` for the active tab or a focus scope, not for the whole
+  board unless requested.
+- Treat semantic findings as advisory; validate evidence before applying.
+- Do not apply findings automatically.
+- Do not turn a finding into `implemented` without tests.
+- Old findings created from fallback auto-refs must not be applied.
+
+### 5. Business rules and tests
+
+A rule block must use explicit lines:
+
+```text
+RULE: ...
+INVARIANT: ...
+INPUT: ...
+OUTPUT: ...
+ERROR: ...
+CODE: path/to/file.ts#symbol
+```
+
+Workflow:
+
+1. `business_rule_extract`
+2. `business_rule_approve`
+3. `business_rule_run`
+4. Read the linked tests and run output
+5. Fix code/tests
+6. Re-extract and re-run
+
+Rules are `draft` until approved. A rule is `passing` only with authoritative
+tests on current hashes. Code/test changes make it `stale`; re-extract, approve
+and run again.
+
+Test index notes:
+
+- test/spec changes refresh automatically through the bridge watcher;
+- `it.each` names are deduplicated;
+- `.kt/.kts` files are indexed for APK/Kotlin projects;
+- if links look stale, call `POST /st3/tests/refresh`.
+
+### 6. Expansion
+
+- Use the block context menu or `board_expand_block`.
+- Child blocks/connectors get a branch color.
+- Collapse is recursive.
+- Expansion must not move unrelated blocks or overlap existing ones.
+- Use the code map for L3 details; do not draw one block per source line.
+
+### 7. Safety
+
+- Do not change code without explicit user permission.
+- Do not mark a block `implemented` without tests.
+- Do not choose between equal-score code candidates silently.
+- Do not mix manual sections with logical tabs unless the user asks.
+- Every fix must be followed by re-analysis or a rule run when applicable.
+
+### 8. Copy-paste agent prompt
+
+```text
+Open the board through St3 MCP.
+Call board_guide, board_tabs_list and board_tab_context for the active tab.
+Stay inside the active tab; use All only when I ask for the whole board.
+Tabs are logical groups and must not move objects.
+Attach exact codeRefs with board_set_code_refs before analysis.
+Run analysis only on the active tab or an explicit focus scope.
+Do not apply findings automatically.
+For business rules use RULE/INVARIANT/INPUT/OUTPUT/ERROR/CODE lines,
+then extract, approve and run.
+Do not change code or mark implemented without my explicit approval.
+```
+
 ## What the agent gets
 
 St3 exposes **45 MCP tools**.
