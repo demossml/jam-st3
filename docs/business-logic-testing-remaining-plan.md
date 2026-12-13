@@ -431,7 +431,7 @@ Not part of the first pilot.
 ### R6 - failing e2e
 
 - [x] failing live e2e: FAIL badge verified, cleanup done.
-- [~] pass path verified earlier; failing path now live.
+- [x] live FAIL -> STALE -> approve -> PASS.
 - [ ] stale.
 
 ### R7 - CI
@@ -479,3 +479,5 @@ business-logic test system.
 
 - 2026-12-13 - live failing rule: approved -> 3 linked tests -> FAIL badge; temp test/rule/block removed.
 - 2026-12-13 - empty POST body parsing fixed for approve/dismiss/reopen.
+
+- 2026-12-13 - live pass-after-fail verified; temp test/rule/block removed.

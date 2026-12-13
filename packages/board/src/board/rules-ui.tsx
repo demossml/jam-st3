@@ -12,6 +12,7 @@ type Rule = {
   severity: string;
   status: RuleStatus;
   codeRefs: string[];
+  updatedAt?: number;
 };
 
 const label = (status: RuleStatus) =>
@@ -85,6 +86,8 @@ export function RulesSection({ docId }: { docId?: string }) {
   const [error, setError] = React.useState<string | null>(null);
   const [detail, setDetail] = React.useState<{ rule: Rule; tests: Array<{ testId: string; authoritative: boolean; source: string }> } | null>(null);
   const [proposal, setProposal] = React.useState<{ id: string; testPath: string; patch: string } | null>(null);
+  const [filter, setFilter] = React.useState<string>("all");
+  const [sort, setSort] = React.useState<"severity" | "status" | "updated">("severity");
   const load = React.useCallback(async () => {
     if (!docId) return;
     const response = await fetch(`${BRIDGE}/st3/rules?docId=${encodeURIComponent(docId)}`);
@@ -163,6 +166,19 @@ export function RulesSection({ docId }: { docId?: string }) {
       <header>
         <strong>Business rules</strong>
         <span>
+          <select value={filter} onChange={event => setFilter(event.target.value)} aria-label="Rule filter">
+            <option value="all">all</option>
+            <option value="passing">passing</option>
+            <option value="failing">failing</option>
+            <option value="stale">stale</option>
+            <option value="draft">draft</option>
+            <option value="uncovered">uncovered</option>
+          </select>
+          <select value={sort} onChange={event => setSort(event.target.value as typeof sort)} aria-label="Rule sort">
+            <option value="severity">severity</option>
+            <option value="status">status</option>
+            <option value="updated">updated</option>
+          </select>
           <button type="button" onClick={() => void run("extract")} disabled={busy}>Extract</button>
           <button type="button" onClick={() => void run("extract-llm")} disabled={busy}>AI extract</button>
         </span>
@@ -170,7 +186,10 @@ export function RulesSection({ docId }: { docId?: string }) {
       {error ? <p className="board-issue-error">{error}</p> : null}
       {rules.length === 0 ? <p>No explicit RULE/INVARIANT blocks yet.</p> : (
         <ul>
-          {rules.map(rule => (
+          {rules
+            .filter(rule => filter === "all" || rule.status === filter)
+            .toSorted((a, b) => sort === "status" ? a.status.localeCompare(b.status) : sort === "updated" ? (b.updatedAt ?? 0) - (a.updatedAt ?? 0) : ["blocker", "high", "medium", "low"].indexOf(a.severity) - ["blocker", "high", "medium", "low"].indexOf(b.severity))
+            .map(rule => (
             <li key={rule.id} data-status={rule.status}>
               <span>{label(rule.status)}</span>
               <strong onClick={() => void openRule(rule.id)} role="button" tabIndex={0}>{rule.title}</strong>
