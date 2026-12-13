@@ -60,3 +60,33 @@ describe("nested collapse", () => {
     assert.equal(expanded.doc.objects.g1?.hidden, undefined);
   });
 });
+
+describe("expansion layout and color", () => {
+  it("uses a distinct color for children and connectors", () => {
+    const draft = startDraftExpansion(snapshot(), "p", "logical");
+    const added = addExpansionChildren(draft.snapshot, "p", [{ id: "c1", text: "one" }]);
+    assert.match(added.snapshot.doc.objects.c1?.color ?? "", /^shape-/);
+    assert.notEqual(added.snapshot.doc.connectors[0]?.color, undefined);
+    const done = completeExpansion(added.snapshot, "p");
+    assert.match(done.snapshot.doc.objects.c1?.color ?? "", /^shape-/);
+    assert.notEqual(done.snapshot.doc.connectors[0]?.color, undefined);
+  });
+
+  it("avoids existing blocks when placing children", () => {
+    const base = snapshot();
+    base.doc.objects.occupied = { id: "occupied", kind: "rect", text: "occupied", color: "shape-gray-tint" };
+    base.doc.sizes.occupied = { width: 220, height: 64 };
+    base.positions.occupied = { x: 0, y: 200 };
+    base.doc.order.push("occupied");
+    const draft = startDraftExpansion(base, "p", "logical");
+    const added = addExpansionChildren(draft.snapshot, "p", [
+      { id: "c1", text: "one" },
+      { id: "c2", text: "two" },
+      { id: "c3", text: "three" },
+      { id: "c4", text: "four" },
+    ]);
+    const child = added.snapshot.positions.c1!;
+    const occupied = added.snapshot.positions.occupied!;
+    assert.ok(child.y + 64 <= occupied.y || child.y >= occupied.y + 64);
+  });
+});

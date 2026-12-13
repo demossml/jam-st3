@@ -16,13 +16,6 @@ export type IExpansionChildSpec = {
   color?: string;
 };
 
-const colorFor = (kind: string) =>
-  kind === "diamond"
-    ? "shape-orange-tint"
-    : kind === "ellipse"
-      ? "shape-green-tint"
-      : "shape-gray-tint";
-
 export const parentsOf = (snapshot: IBoardSnapshot) =>
   new Map(
     Object.values(snapshot.doc.objects).map(object => [
@@ -43,26 +36,38 @@ export const applyExpansion = (
   const existing = parent.expansion as IExpansionRecord | undefined;
   const reconciled = reconcileExpansion(input, existing);
   const record = reconciled.record;
-  const parentPosition = next.positions[input.parentId] ?? { x: 0, y: 0 };
-  const parentSize = next.doc.sizes[input.parentId] ?? { width: 200, height: 80 };
+  const palette = paletteFor(record.id);
+  const area = findChildArea(next, input.parentId, children.length);
+  const connectorIds: string[] = [];
   children.forEach((child, index) => {
     const kind = child.kind ?? "rect";
     const position = {
-      x: parentPosition.x + index * 220,
-      y: parentPosition.y + parentSize.height + 100,
+      x: area.x + (index % 4) * 220,
+      y: area.y + Math.floor(index / 4) * 100,
     };
     next.doc.objects[child.id] = {
       ...next.doc.objects[child.id],
       id: child.id,
       kind,
       text: child.text,
-      color: child.color ?? colorFor(kind),
+      color: child.color ?? palette.fill,
       parentId: input.parentId,
       expansionId: record.id,
     } as IBoardSnapshot["doc"]["objects"][string];
     next.doc.sizes[child.id] = { width: 180, height: 64 };
     next.positions[child.id] = position;
     if (!next.doc.order.includes(child.id)) next.doc.order.push(child.id);
+    const connectorId = `exp-${record.id}-${input.parentId}-${child.id}`;
+    if (!next.doc.connectors.some(connector => connector.id === connectorId)) {
+      next.doc.connectors.push({
+        id: connectorId,
+        from: { objectId: input.parentId, side: "s" },
+        to: { objectId: child.id, side: "n" },
+        dash: "solid",
+        color: palette.stroke,
+      });
+    }
+    connectorIds.push(connectorId);
   });
   next.doc.objects[input.parentId] = {
     ...next.doc.objects[input.parentId]!,
@@ -71,6 +76,7 @@ export const applyExpansion = (
       parentId: record.parentId,
       level: record.level,
       childIds: record.childIds,
+      connectorIds,
       codeHash: record.codeHash,
       generatorVersion: record.generatorVersion,
       status: record.status,
@@ -114,9 +120,6 @@ export const expansionChildren = (
   return [...parent.expansion.childIds];
 };
 
-const draftColor = "#8b5cf6";
-const draftObjectColor = "shape-gray-tint";
-
 
 const overlaps = (
   a: { x: number; y: number; width: number; height: number },
@@ -154,6 +157,83 @@ export const findExpansionAnchor = (
   return { x: parentPos.x, y: startY };
 };
 
+
+const EXPANSION_PALETTE = [
+  { fill: "shape-purple-tint", stroke: "shape-purple" },
+  { fill: "shape-teal-tint", stroke: "shape-teal" },
+  { fill: "shape-blue-tint", stroke: "shape-blue" },
+  { fill: "shape-orange-tint", stroke: "shape-orange" },
+  { fill: "shape-green-tint", stroke: "shape-green" },
+];
+
+const paletteFor = (id: string) => {
+  let sum = 0;
+  for (const char of id) sum = (sum + char.charCodeAt(0)) % EXPANSION_PALETTE.length;
+  return EXPANSION_PALETTE[sum]!;
+};
+
+const findChildArea = (
+  snapshot: IBoardSnapshot,
+  parentId: string,
+  count: number,
+): { x: number; y: number } => {
+  const parentPos = snapshot.positions[parentId] ?? { x: 0, y: 0 };
+  const parentSize = snapshot.doc.sizes[parentId] ?? { width: 200, height: 80 };
+  const cols = Math.min(4, Math.max(1, count));
+  const rows = Math.ceil(count / cols);
+  const width = cols * 220;
+  const height = rows * 100;
+  const boxes = Object.keys(snapshot.doc.objects)
+    .filter(id => id !== parentId && !snapshot.doc.objects[id]?.hidden)
+    .map(id => {
+      const pos = snapshot.positions[id];
+      const size = snapshot.doc.sizes[id];
+      return pos && size ? { x: pos.x, y: pos.y, width: size.width, height: size.height } : null;
+    })
+    .filter((box): box is { x: number; y: number; width: number; height: number } => Boolean(box));
+  const maxY = Math.max(0, ...boxes.map(box => box.y + box.height));
+  const startY = parentPos.y + parentSize.height + 120;
+  for (let y = startY; y <= maxY + height + 120; y += 100) {
+    const area = { x: parentPos.x, y, width, height };
+    if (!boxes.some(box => overlaps(area, box))) return { x: area.x, y: area.y };
+  }
+  return { x: parentPos.x, y: maxY + 120 };
+};
+
+
+export const styleExpansion = (snapshot: IBoardSnapshot, parentId: string): IBoardSnapshot => {
+  const parent = snapshot.doc.objects[parentId];
+  if (!parent?.expansion) return snapshot;
+  const next = structuredClone(snapshot);
+  const palette = paletteFor(parent.expansion.id);
+  const connectorIds = new Set(parent.expansion.connectorIds ?? []);
+  for (const childId of parent.expansion.childIds) {
+    const child = next.doc.objects[childId];
+    if (!child) continue;
+    next.doc.objects[childId] = { ...child, color: palette.fill };
+    const connectorId = `exp-${parent.expansion.id}-${parentId}-${childId}`;
+    if (!next.doc.connectors.some(connector => connector.id === connectorId)) {
+      next.doc.connectors.push({
+        id: connectorId,
+        from: { objectId: parentId, side: "s" },
+        to: { objectId: childId, side: "n" },
+        dash: "solid",
+        color: palette.stroke,
+      });
+    }
+    connectorIds.add(connectorId);
+  }
+  for (const connectorId of connectorIds) {
+    const connector = next.doc.connectors.find(item => item.id === connectorId);
+    if (connector) connector.color = palette.stroke;
+  }
+  next.doc.objects[parentId] = {
+    ...next.doc.objects[parentId]!,
+    expansion: { ...parent.expansion, connectorIds: [...connectorIds] },
+  };
+  return next;
+};
+
 export const startDraftExpansion = (
   snapshot: IBoardSnapshot,
   parentId: string,
@@ -164,13 +244,14 @@ export const startDraftExpansion = (
   if (!parent) throw new Error(`parent not found: ${parentId}`);
   if (parent.kind === "ellipse") throw new Error("terminator cannot be expanded");
   if (parent.expansion) {
-    return { snapshot, expansion: parent.expansion };
+    return { snapshot: styleExpansion(snapshot, parentId), expansion: parent.expansion };
   }
   const next = structuredClone(snapshot);
   const expansionIdValue = createHash("sha1")
     .update(`${parentId}|${mode}|${Date.now()}`)
     .digest("hex")
     .slice(0, 16);
+  const palette = paletteFor(expansionIdValue);
   const anchor = findExpansionAnchor(next, parentId);
   const placeholderId = `${parentId}/draft-${expansionIdValue.slice(0, 6)}`;
   const connectorId = `exp-${expansionIdValue}-${parentId}-${placeholderId}`;
@@ -178,7 +259,7 @@ export const startDraftExpansion = (
     id: placeholderId,
     kind: "rect",
     text: "Разворачиваю…",
-    color: draftObjectColor,
+    color: palette.fill,
     parentId,
     expansionChild: { status: "draft" },
   } as IBoardSnapshot["doc"]["objects"][string];
@@ -190,7 +271,7 @@ export const startDraftExpansion = (
     from: { objectId: parentId, side: "s" },
     to: { objectId: placeholderId, side: "n" },
     dash: "dashed",
-    color: draftColor,
+    color: palette.stroke,
   });
   const expansion: IExpansionRef = {
     id: expansionIdValue,
@@ -235,7 +316,8 @@ export const addExpansionChildren = (
       connector => connector.to.objectId !== placeholderId && connector.from.objectId !== placeholderId,
     );
   }
-  const base = expansion.anchor ?? next.positions[parentId] ?? { x: 0, y: 0 };
+  const palette = paletteFor(expansion.id);
+  const base = findChildArea(next, parentId, children.length);
   const childIds = children.map(child => child.id);
   const connectorIds = children.map(child => `exp-${expansion.id}-${parentId}-${child.id}`);
   children.forEach((child, index) => {
@@ -245,7 +327,7 @@ export const addExpansionChildren = (
       id: child.id,
       kind,
       text: child.text,
-      color: draftObjectColor,
+      color: palette.fill,
       parentId,
       expansionChild: { status: "draft" },
     } as IBoardSnapshot["doc"]["objects"][string];
@@ -259,7 +341,7 @@ export const addExpansionChildren = (
       from: { objectId: parentId, side: "s" },
       to: { objectId: child.id, side: "n" },
       dash: "dashed",
-      color: draftColor,
+      color: palette.stroke,
     });
   }
   next.doc.objects[parentId] = {
@@ -284,12 +366,13 @@ export const completeExpansion = (
   if (!parent?.expansion) throw new Error(`expansion not found: ${parentId}`);
   const next = structuredClone(snapshot);
   const expansion = parent.expansion;
+  const palette = paletteFor(expansion.id);
   for (const childId of expansion.childIds) {
     const child = next.doc.objects[childId];
     if (!child) continue;
     next.doc.objects[childId] = {
       ...child,
-      color: colorFor(child.kind),
+      color: palette.fill,
       expansionChild: { status: "stable" },
     } as IBoardSnapshot["doc"]["objects"][string];
   }
@@ -297,7 +380,7 @@ export const completeExpansion = (
     const connector = next.doc.connectors.find(item => item.id === connectorId);
     if (connector) {
       connector.dash = "solid";
-      connector.color = undefined;
+      connector.color = palette.stroke;
     }
   }
   const done: IExpansionRef = { ...expansion, status: "fresh", placeholderId: undefined };
