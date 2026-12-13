@@ -9,7 +9,7 @@ import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
-import { approveRule, dismissRule, getRule, listRuleTests, listAllRules, listRules, listTestIndex, reopenRule, suiteCoverage, upsertRule } from "./analysis/rule-store";
+import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listAllRules, listRules, listTestIndex, reopenRule, suiteCoverage, upsertRule } from "./analysis/rule-store";
 import { compareRules } from "./analysis/rule-compare";
 import { readLineCoverage, ruleLineCoverage } from "./analysis/line-coverage";
 import { extractRules } from "./analysis/rules-extract";
@@ -422,7 +422,7 @@ export const createActionHandler = (deps: IActionDeps) => {
       const id = url.pathname.split("/").pop() ?? "";
       const rule = getRule(deps.db, id);
       if (!rule) { json(response, 404, { error: "rule not found" }); return true; }
-      json(response, 200, { rule, tests: listRuleTests(deps.db, id) });
+      json(response, 200, { rule, tests: listRuleTests(deps.db, id), runs: listRuleRuns(deps.db, id) });
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/tests") {

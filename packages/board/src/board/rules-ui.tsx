@@ -72,6 +72,7 @@ export function RulesBadges({
             data-status={rule.status}
             style={{ left: position.x + size.width, top: position.y }}
             title={`${rule.title}\n${rule.statement}`}
+            onClick={() => window.dispatchEvent(new CustomEvent("st3:rule-detail", { detail: { ruleId: rule.id } }))}
           >
             {label(rule.status)}
           </div>
@@ -99,7 +100,7 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
   const [rules, setRules] = React.useState<Rule[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
-  const [detail, setDetail] = React.useState<{ rule: Rule; tests: Array<{ testId: string; authoritative: boolean; source: string }> } | null>(null);
+  const [detail, setDetail] = React.useState<{ rule: Rule; tests: Array<{ testId: string; authoritative: boolean; source: string }>; runs?: Array<{ status: string; output?: string; startedAt?: number }> } | null>(null);
   const [proposal, setProposal] = React.useState<{ id: string; testPath: string; patch: string } | null>(null);
   const [filter, setFilter] = React.useState<string>("all");
   const [compareDoc, setCompareDoc] = React.useState("");
@@ -165,12 +166,20 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
     setError(null);
     try {
       const response = await fetch(`${BRIDGE}/st3/rules/${ruleId}`);
-      const data = (await response.json().catch(() => ({}))) as { rule?: Rule; tests?: Array<{ testId: string; authoritative: boolean; source: string }>; error?: string };
+      const data = (await response.json().catch(() => ({}))) as { rule?: Rule; tests?: Array<{ testId: string; authoritative: boolean; source: string }>; runs?: Array<{ status: string; output?: string; startedAt?: number }>; error?: string };
       if (!response.ok || !data.rule) throw new Error(data.error ?? `HTTP ${response.status}`);
-      setDetail({ rule: data.rule, tests: data.tests ?? [] });
+      setDetail({ rule: data.rule, tests: data.tests ?? [], runs: data.runs ?? [] });
     } catch (cause) { setError(String(cause)); }
   };
 
+  React.useEffect(() => {
+    const handler = (event: Event) => {
+      const id = (event as CustomEvent<{ ruleId?: string }>).detail?.ruleId;
+      if (id) void openRule(id);
+    };
+    window.addEventListener("st3:rule-detail", handler);
+    return () => window.removeEventListener("st3:rule-detail", handler);
+  });
   const generate = async (ruleId: string) => {
     setBusy(true); setError(null);
     try {
@@ -274,6 +283,14 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
           <ul>{detail.tests.map(test => <li key={test.testId}>{test.authoritative ? "AUTH" : "weak"} · {test.testId}</li>)}</ul>
           {detail.rule.lineCoverage?.symbols?.length ? (
             <ul>{detail.rule.lineCoverage.symbols.map(item => <li key={`${item.file}#${item.symbol}`}>{item.file}#{item.symbol} · lines {item.covered}/{item.total}{item.branchTotal ? ` · branches ${item.branchCovered}/${item.branchTotal}` : ""}</li>)}</ul>
+          ) : null}
+          {detail.runs?.length ? (
+            <div className="board-rule-runs">
+              <strong>Last runs</strong>
+              {detail.runs.slice(0, 5).map((run, index) => (
+                <pre key={index} className={`board-rule-run ${run.status}`}>{run.status}: {(run.output ?? "").slice(-600)}</pre>
+              ))}
+            </div>
           ) : null}
         </div>
       ) : null}

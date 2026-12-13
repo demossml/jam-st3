@@ -4664,3 +4664,10 @@
 
 .board-rule-trend-wrap { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; }
 .board-rule-trend-axis { font-size: 9px; color: #9ca3af; }
+
+@keyframes st3-rule-fail-pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(217,48,37,.65); } 50% { box-shadow: 0 0 0 5px rgba(217,48,37,0); } }
+.board-rule-badge[data-status="failing"] { animation: st3-rule-fail-pulse 1.2s infinite; cursor: pointer; }
+.board-rule-detail { position: fixed; right: 16px; top: 72px; z-index: 120; width: min(420px, calc(100vw - 32px)); background: #fff; box-shadow: 0 12px 40px rgba(15,23,42,.25); }
+.board-rule-runs { margin-top: 8px; }
+.board-rule-run { max-height: 90px; overflow: auto; background: #f8fafc; padding: 4px; font-size: 10px; }
+.board-rule-run.fail { border-left: 3px solid #d93025; }

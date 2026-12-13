@@ -25,10 +25,10 @@ items there may already be done.
 
 ## Remaining for pilot approval
 
-- [ ] Rules detail as true modal, not inline block.
-- [ ] Last run output in rule detail.
-- [ ] FAIL pulse on rule badge.
-- [ ] Badge click opens rule detail.
+- [x] Rules detail modal.
+- [x] Last run output in rule detail.
+- [x] FAIL pulse on rule badge.
+- [x] Badge click opens rule detail.
 - [ ] Launchd reboot test (requires reboot).
 - [ ] One real project block implemented through T3 with tests.
 - [ ] Final go/no-go sign-off.
