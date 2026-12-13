@@ -1,6 +1,14 @@
-# Jam
+# Jam + St3
+
+> **This fork adds St3** - a skill/tool layer that connects the Jam board to an
+> external coding agent such as T3 Code. The AI lives outside the board; Jam is
+> the visual instrument the agent reads and writes through MCP and the bridge.
+>
+> Full St3 documentation: [tools/st3-skill/README.md](tools/st3-skill/README.md)
 
 [![CI](https://github.com/rusintez/jam/actions/workflows/ci.yml/badge.svg)](https://github.com/rusintez/jam/actions/workflows/ci.yml)
+
+## Jam
 
 An open-source collaborative whiteboard and node-graph editor built with React,
 [ui-sdk](https://ui-sdk.dev/), and Cloudflare Workers.
