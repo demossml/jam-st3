@@ -90,8 +90,61 @@ export const indexTypeScript = (file: string, text: string): ICodeIndex => {
   return { file, hash, symbols, statements };
 };
 
-export const indexFile = (file: string): ICodeIndex =>
-  indexTypeScript(file, readFileSync(file, "utf8"));
+const lineAt = (text: string, offset: number) => text.slice(0, offset).split("\n").length;
+
+const matchingBraceLine = (text: string, openOffset: number) => {
+  let depth = 0;
+  for (let index = openOffset; index < text.length; index += 1) {
+    if (text[index] === "{") depth += 1;
+    else if (text[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return lineAt(text, index);
+    }
+  }
+  return lineAt(text, text.length);
+};
+
+export const indexKotlin = (file: string, text: string): ICodeIndex => {
+  const hash = createHash("sha256").update(text).digest("hex");
+  const symbols: ICodeSymbol[] = [];
+  const classRanges: Array<{ name: string; start: number; end: number }> = [];
+  const classPattern = /^[ \t]*(?:(?:data|sealed|abstract|open|internal|private|public|protected)\s+)*(class|interface|object|enum class)\s+([A-Za-z_]\w*)/gm;
+  for (const match of text.matchAll(classPattern)) {
+    const offset = match.index ?? 0;
+    const open = text.indexOf("{", offset);
+    const end = open >= 0 ? text.lastIndexOf("}", matchingBraceOffset(text, open)) : offset;
+    const name = match[2]!;
+    classRanges.push({ name, start: offset, end });
+    symbols.push({ id: `${file}#${name}`, file, name, kind: "class", startLine: lineAt(text, offset), endLine: lineAt(text, end) });
+  }
+  const funPattern = /^[ \t]*(?:(?:private|public|internal|protected|open|override|suspend|inline|operator)\s+)*fun\s+(?:<[^>]+>\s*)?([A-Za-z_]\w*)\s*\(/gm;
+  for (const match of text.matchAll(funPattern)) {
+    const offset = match.index ?? 0;
+    const name = match[1]!;
+    const parent = classRanges.find(range => offset > range.start && offset < range.end)?.name;
+    const open = text.indexOf("{", offset);
+    const end = open >= 0 ? text.lastIndexOf("}", matchingBraceOffset(text, open)) : offset;
+    symbols.push({ id: `${file}#${parent ? `${parent}.` : ""}${name}`, file, name, kind: parent ? "method" : "function", startLine: lineAt(text, offset), endLine: lineAt(text, end), parent });
+  }
+  return { file, hash, symbols, statements: [] };
+};
+
+const matchingBraceOffset = (text: string, openOffset: number) => {
+  let depth = 0;
+  for (let index = openOffset; index < text.length; index += 1) {
+    if (text[index] === "{") depth += 1;
+    else if (text[index] === "}") {
+      depth -= 1;
+      if (depth === 0) return index;
+    }
+  }
+  return text.length;
+};
+
+export const indexFile = (file: string): ICodeIndex => {
+  const text = readFileSync(file, "utf8");
+  return /\.kts?$/.test(file) ? indexKotlin(file, text) : indexTypeScript(file, text);
+};
 
 export type ICodeCandidate = {
   codeRef: string;
@@ -125,7 +178,7 @@ const walk = (root: string, dir: string, out: string[], limit: number) => {
     if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git" || entry.name === ".wrangler") continue;
     const rel = dir ? `${dir}/${entry.name}` : entry.name;
     if (entry.isDirectory()) walk(root, rel, out, limit);
-    else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) out.push(rel);
+    else if (/\.(ts|tsx|js|jsx|kt|kts)$/.test(entry.name)) out.push(rel);
   }
 };
 

@@ -356,7 +356,7 @@ evidence-backed findings.
 
 - board blocks, hypotheses, issues, expansion state;
 - explicit or auto-resolved `codeRefs`;
-- TypeScript code index;
+- TypeScript/Kotlin code index;
 - API/storage/test extractors;
 - optional DeepSeek semantic pass.
 
@@ -518,3 +518,5 @@ validation, expansion and analysis layers.
 
 The board canvas remains available for humans. St3 is the part that makes it a
 tool for an external agent.
+
+Code index languages: `.ts`, `.tsx`, `.js`, `.jsx`, `.kt`, `.kts`.

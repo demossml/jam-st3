@@ -2,7 +2,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, relative } from "node:path";
-import { indexTypeScript, type ICodeSymbol } from "../expand/code-index";
+import { indexFile, type ICodeSymbol } from "../expand/code-index";
 
 export type CodeApi = { method: string; path: string; line: number };
 export type CodeStorage = { mechanism: string; name: string; line: number };
@@ -35,7 +35,7 @@ export const listCodeFiles = (roots: string[], limit = 3_000) => {
       if (EXCLUDED.has(entry.name)) continue;
       const rel = dir ? `${dir}/${entry.name}` : entry.name;
       if (entry.isDirectory()) walk(root, rel);
-      else if (/\.(ts|tsx|js|jsx)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
+      else if (/\.(ts|tsx|js|jsx|kt|kts)$/.test(entry.name) && !entry.name.endsWith(".d.ts")) {
         files.push({ path: join(root, rel), rel: relative(root, join(root, rel)), root });
       }
     }
@@ -72,7 +72,7 @@ export const scanCodeRoots = (roots: string[]): CodeFile[] => {
     const isTest = /(^|\/)(tests?|__tests__)\//.test(file.rel) || /\.(test|spec)\.[tj]sx?$/.test(file.rel);
     let symbols: ICodeSymbol[] = [];
     try {
-      symbols = indexTypeScript(file.path, text).symbols;
+      symbols = indexFile(file.path).symbols;
     } catch {
       symbols = [];
     }

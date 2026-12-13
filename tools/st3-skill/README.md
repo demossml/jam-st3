@@ -713,7 +713,7 @@ Code resolution: `board_code_resolve`. HTTP bridge endpoints:
 `/st3/expand`, `/st3/collapse`, `/st3/code-map`, `/st3/refresh`,
 `/st3/expansions/*`, `/st3/code-resolve`.
 
-The TypeScript code index extracts functions, methods, classes, arrow-function
+The TypeScript/Kotlin code index extracts functions, methods, classes, arrow-function
 variables, line ranges, API routes, storage mechanisms and test files.
 
 ## Analysis skill
@@ -810,3 +810,5 @@ t3 thread start <project> "<implementation prompt>" \
 - No automatic merge/push; changes belong to the T3 worktree and must be
   reviewed.
 
+
+Code index languages: `.ts`, `.tsx`, `.js`, `.jsx`, `.kt`, `.kts`.
