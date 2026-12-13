@@ -78,6 +78,7 @@ const main = async () => {
     send: (docId, text, mode) => bridge.send(docId, text, mode),
     log,
     db,
+    tenantId: config.tenantId,
     allowedDocs: config.jamDocs,
     codeRoots: config.codeRoots,
   });

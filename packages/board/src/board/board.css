@@ -4607,3 +4607,28 @@
   color: #6b7280;
   overflow-wrap: anywhere;
 }
+
+.board-rule-badge {
+  position: absolute;
+  z-index: 6;
+  transform: translate(-100%, -50%);
+  border: 1px solid #6b7280;
+  border-radius: 999px;
+  background: #f3f4f6;
+  color: #374151;
+  font-size: 10px;
+  line-height: 1;
+  padding: 4px 6px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.board-rule-badge[data-status="passing"] { border-color: #15803d; background: #dcfce7; color: #166534; }
+.board-rule-badge[data-status="failing"] { border-color: #d93025; background: #fee2e2; color: #991b1b; animation: st3-issue-pulse 1.8s ease-in-out infinite; }
+.board-rule-badge[data-status="covered"] { border-color: #d97706; background: #fffbeb; color: #b45309; }
+.board-rule-badge[data-status="stale"] { border-color: #d97706; background: #fffbeb; color: #b45309; }
+.board-rules-section { margin: 12px 0; border-top: 1px solid #e5e7eb; padding-top: 10px; }
+.board-rules-section > header { display: flex; justify-content: space-between; align-items: center; }
+.board-rules-section ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.board-rules-section li { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: center; font-size: 12px; }
+.board-rules-section li small { grid-column: 2; color: #6b7280; }
+.board-rules-section li > span { font-family: ui-monospace, monospace; font-size: 10px; }

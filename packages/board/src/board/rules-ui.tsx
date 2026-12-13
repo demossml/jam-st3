@@ -1,0 +1,140 @@
+/* oxlint-disable max-lines-per-function, react/set-state-in-effect */
+import * as React from "react";
+
+const BRIDGE = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
+
+type RuleStatus = "draft" | "active" | "covered" | "passing" | "failing" | "unknown" | "stale" | "dismissed";
+type Rule = {
+  id: string;
+  title: string;
+  statement: string;
+  blockIds: string[];
+  severity: string;
+  status: RuleStatus;
+  codeRefs: string[];
+};
+
+const label = (status: RuleStatus) =>
+  status === "passing" ? "PASS" :
+  status === "failing" ? "FAIL" :
+  status === "stale" ? "STALE" :
+  status === "covered" ? "NO TEST" :
+  status === "dismissed" ? "DISMISSED" : "DRAFT";
+
+export function RulesBadges({
+  docId,
+  state,
+}: {
+  docId?: string;
+  state: {
+    doc: {
+      objects: Record<string, { issue?: unknown }>;
+      sizes: Record<string, { width: number; height: number }>;
+    };
+    positions: Record<string, { x: number; y: number }>;
+  };
+}) {
+  const [rules, setRules] = React.useState<Rule[]>([]);
+  React.useEffect(() => {
+    if (!docId) return;
+    const load = () => {
+      void fetch(`${BRIDGE}/st3/rules?docId=${encodeURIComponent(docId)}`)
+        .then(response => response.json())
+        .then(data => setRules(Array.isArray(data.rules) ? data.rules : []))
+        .catch(() => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, 5000);
+    return () => window.clearInterval(timer);
+  }, [docId]);
+  const byBlock = new Map<string, Rule>();
+  const rank: Record<RuleStatus, number> = {
+    failing: 6, stale: 5, unknown: 4, covered: 3, active: 2, draft: 1, passing: 0, dismissed: -1,
+  };
+  for (const rule of rules) {
+    for (const blockId of rule.blockIds) {
+      const current = byBlock.get(blockId);
+      if (!current || rank[rule.status] > rank[current.status]) byBlock.set(blockId, rule);
+    }
+  }
+  return (
+    <>
+      {[...byBlock.entries()].map(([blockId, rule]) => {
+        const position = state.positions[blockId];
+        const size = state.doc.sizes[blockId];
+        if (!position || !size) return null;
+        return (
+          <div
+            key={`rule-${blockId}`}
+            className="board-rule-badge"
+            data-status={rule.status}
+            style={{ left: position.x + size.width, top: position.y }}
+            title={`${rule.title}\n${rule.statement}`}
+          >
+            {label(rule.status)}
+          </div>
+        );
+      })}
+    </>
+  );
+}
+
+export function RulesSection({ docId }: { docId?: string }) {
+  const [rules, setRules] = React.useState<Rule[]>([]);
+  const [busy, setBusy] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+  const load = React.useCallback(async () => {
+    if (!docId) return;
+    const response = await fetch(`${BRIDGE}/st3/rules?docId=${encodeURIComponent(docId)}`);
+    const data = (await response.json().catch(() => ({}))) as { rules?: Rule[]; error?: string };
+    if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+    setRules(data.rules ?? []);
+  }, [docId]);
+  React.useEffect(() => {
+    void load().catch(() => undefined);
+  }, [load]);
+  const run = async (action: "extract" | "run", ruleId?: string) => {
+    if (!docId) return;
+    setBusy(true); setError(null);
+    try {
+      const response = await fetch(
+        action === "extract" ? `${BRIDGE}/st3/rules/extract` : `${BRIDGE}/st3/rules/${ruleId}/run`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ docId }),
+        },
+      );
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+      await load();
+    } catch (cause) {
+      setError(String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="board-rules-section">
+      <header>
+        <strong>Business rules</strong>
+        <span>
+          <button type="button" onClick={() => void run("extract")} disabled={busy}>Extract</button>
+        </span>
+      </header>
+      {error ? <p className="board-issue-error">{error}</p> : null}
+      {rules.length === 0 ? <p>No explicit RULE/INVARIANT blocks yet.</p> : (
+        <ul>
+          {rules.map(rule => (
+            <li key={rule.id} data-status={rule.status}>
+              <span>{label(rule.status)}</span>
+              <strong>{rule.title}</strong>
+              <small>{rule.severity} · {rule.blockIds.join(", ")}</small>
+              <button type="button" onClick={() => void run("run", rule.id)} disabled={busy}>Run</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}

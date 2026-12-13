@@ -9,6 +9,11 @@ import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
 import { indexFile, searchSymbols } from "./expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "./analysis/run";
+import { getRule, listRuleTests, listRules, listTestIndex, upsertRule } from "./analysis/rule-store";
+import { extractRules } from "./analysis/rules-extract";
+import { linkRulesToTests, runRule } from "./analysis/rule-engine";
+import { refreshTestIndex } from "./analysis/test-index";
+
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
 import { createJob } from "./jobs";
@@ -119,6 +124,7 @@ export type IActionDeps = {
     mode?: "queue" | "steer",
   ) => Promise<unknown>;
   log: ILogger;
+  tenantId?: string;
   allowedDocs?: string[];
   db?: DatabaseSync;
   codeRoots?: string[];
@@ -377,12 +383,34 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/expansions/complete" &&
       url.pathname !== "/st3/expansions/fail" &&
       url.pathname !== "/st3/code-resolve" &&
-      !url.pathname.startsWith("/st3/analysis")
+      !url.pathname.startsWith("/st3/analysis") &&
+      !url.pathname.startsWith("/st3/rules") &&
+      !url.pathname.startsWith("/st3/tests")
     )
       return false;
     cors(request, response);
     if (request.method === "OPTIONS") {
       response.writeHead(204).end();
+      return true;
+    }
+    if (request.method === "GET" && url.pathname === "/st3/rules") {
+      if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
+      const docId = url.searchParams.get("docId") ?? "";
+      if (!docId) { json(response, 400, { error: "docId required" }); return true; }
+      json(response, 200, { rules: listRules(deps.db, docId) });
+      return true;
+    }
+    if (request.method === "GET" && url.pathname.startsWith("/st3/rules/")) {
+      if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
+      const id = url.pathname.split("/").pop() ?? "";
+      const rule = getRule(deps.db, id);
+      if (!rule) { json(response, 404, { error: "rule not found" }); return true; }
+      json(response, 200, { rule, tests: listRuleTests(deps.db, id) });
+      return true;
+    }
+    if (request.method === "GET" && url.pathname === "/st3/tests") {
+      if (!deps.db) { json(response, 400, { error: "BRIDGE_DB required" }); return true; }
+      json(response, 200, { tests: listTestIndex(deps.db) });
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/analysis/diff") {
@@ -603,6 +631,30 @@ export const createActionHandler = (deps: IActionDeps) => {
         const query = textField(body, "query") || parent.text;
         const candidates = resolveCodeCandidates(deps.codeRoots, query);
         json(response, 200, { ok: true, query, candidates });
+      } else if (url.pathname === "/st3/tests/refresh") {
+        if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
+        const tests = refreshTestIndex(deps.db, deps.codeRoots);
+        const linked = linkRulesToTests(deps.db, listRules(deps.db, textField(body, "docId") ?? ""));
+        json(response, 200, { ok: true, tests: tests.length, linked });
+      } else if (url.pathname === "/st3/rules/extract") {
+        if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
+        const docId = textField(body, "docId");
+        if (!docId) throw new ActionError(400, "docId required");
+        const read = await deps.board.read(docId);
+        const ids = Array.isArray(body.rootObjectIds) ? body.rootObjectIds.map(String) : (read.snapshot?.doc.order ?? []);
+        const drafts = extractRules(read.snapshot ?? emptySnapshot(), ids, docId);
+        const rules = drafts.map(draft => upsertRule(deps.db!, draft, deps.tenantId));
+        refreshTestIndex(deps.db, deps.codeRoots);
+        const linked = linkRulesToTests(deps.db, rules);
+        json(response, 200, { ok: true, rules, linked });
+      } else if (url.pathname.startsWith("/st3/rules/") && url.pathname.endsWith("/run")) {
+        if (!deps.db || !deps.codeRoots?.length) throw new ActionError(400, "db and codeRoots required");
+        const id = url.pathname.split("/")[3] ?? "";
+        const rule = getRule(deps.db, id);
+        if (!rule) throw new ActionError(404, "rule not found");
+        const read = await deps.board.read(rule.docId);
+        const result = await runRule({ db: deps.db, rule, cwd: deps.codeRoots[0]!, boardRev: read.rev, command: process.env.ST3_TEST_COMMAND });
+        json(response, 200, { ok: true, ...result });
       } else if (url.pathname === "/st3/analysis/start") {
         const docId = textField(body, "docId");
         if (!docId || !deps.db || !deps.codeRoots?.length) throw new ActionError(400, "docId, db, codeRoots required");

@@ -1,0 +1,161 @@
+import { createHash, randomUUID } from "node:crypto";
+import type { DatabaseSync } from "node:sqlite";
+import type {
+  IBusinessRule,
+  IBusinessRuleDraft,
+  IRuleRun,
+  IRuleTest,
+  ITestCaseIndex,
+  RuleStatus,
+} from "./rule-types";
+
+const ruleId = (draft: IBusinessRuleDraft) =>
+  `rule-${createHash("sha1")
+    .update([draft.docId, [...draft.blockIds].sort().join(","), draft.statement.trim()].join("|"))
+    .digest("hex")
+    .slice(0, 18)}`;
+
+const parseJson = <T>(value: string, fallback: T): T => {
+  try { return JSON.parse(value) as T; } catch { return fallback; }
+};
+
+const rowToRule = (row: Record<string, unknown>): IBusinessRule => ({
+  id: String(row.id),
+  tenantId: String(row.tenant_id),
+  docId: String(row.doc_id),
+  blockIds: parseJson<string[]>(String(row.block_ids_json), []),
+  title: String(row.title),
+  statement: String(row.statement),
+  kind: String(row.kind) as IBusinessRule["kind"],
+  severity: String(row.severity) as IBusinessRule["severity"],
+  source: String(row.source) as IBusinessRule["source"],
+  confidence: Number(row.confidence),
+  status: String(row.status) as RuleStatus,
+  codeRefs: parseJson<string[]>(String(row.code_refs_json), []),
+  evidence: parseJson<unknown[]>(String(row.evidence_json), []),
+  createdAt: Number(row.created_at),
+  updatedAt: Number(row.updated_at),
+});
+
+export const upsertRule = (
+  db: DatabaseSync,
+  draft: IBusinessRuleDraft,
+  tenantId = "default",
+): IBusinessRule => {
+  const id = ruleId(draft);
+  const now = Date.now();
+  const status = draft.status ?? "draft";
+  db.prepare(
+    `INSERT INTO business_rules
+      (id, tenant_id, doc_id, block_ids_json, title, statement, kind, severity, source,
+       confidence, status, code_refs_json, evidence_json, created_at, updated_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+     ON CONFLICT(id) DO UPDATE SET
+       title=excluded.title,
+       statement=excluded.statement,
+       kind=excluded.kind,
+       severity=excluded.severity,
+       confidence=excluded.confidence,
+       code_refs_json=excluded.code_refs_json,
+       evidence_json=excluded.evidence_json,
+       updated_at=excluded.updated_at`,
+  ).run(
+    id, tenantId, draft.docId, JSON.stringify(draft.blockIds), draft.title, draft.statement,
+    draft.kind, draft.severity, draft.source, draft.confidence, status,
+    JSON.stringify(draft.codeRefs), JSON.stringify(draft.evidence), now, now,
+  );
+  return getRule(db, id)!;
+};
+
+export const getRule = (db: DatabaseSync, id: string): IBusinessRule | null => {
+  const row = db.prepare("SELECT * FROM business_rules WHERE id = ?").get(id) as
+    | Record<string, unknown>
+    | undefined;
+  return row ? rowToRule(row) : null;
+};
+
+export const listRules = (db: DatabaseSync, docId: string): IBusinessRule[] => {
+  const rows = db.prepare("SELECT * FROM business_rules WHERE doc_id = ? ORDER BY updated_at DESC").all(docId) as Array<Record<string, unknown>>;
+  return rows.map(rowToRule);
+};
+
+export const setRuleStatus = (db: DatabaseSync, id: string, status: RuleStatus) => {
+  db.prepare("UPDATE business_rules SET status = ?, updated_at = ? WHERE id = ?").run(status, Date.now(), id);
+};
+
+export const linkRuleTest = (db: DatabaseSync, link: IRuleTest) => {
+  db.prepare(
+    "INSERT OR REPLACE INTO rule_tests (rule_id, test_id, confidence, source) VALUES (?,?,?,?)",
+  ).run(link.ruleId, link.testId, link.confidence, link.source);
+};
+
+export const listRuleTests = (db: DatabaseSync, ruleId: string): IRuleTest[] => {
+  const rows = db.prepare("SELECT * FROM rule_tests WHERE rule_id = ?").all(ruleId) as Array<{
+    rule_id: string; test_id: string; confidence: number; source: IRuleTest["source"];
+  }>;
+  return rows.map(row => ({
+    ruleId: row.rule_id,
+    testId: row.test_id,
+    confidence: row.confidence,
+    source: row.source,
+  }));
+};
+
+export const replaceTestIndex = (db: DatabaseSync, tests: ITestCaseIndex[]) => {
+  db.prepare("DELETE FROM test_index").run();
+  const insert = db.prepare(
+    "INSERT INTO test_index (test_id, file, symbol, name, code_hash, updated_at) VALUES (?,?,?,?,?,?)",
+  );
+  for (const test of tests) {
+    insert.run(test.id, test.file, test.symbol ?? null, test.name, test.codeHash, test.updatedAt);
+  }
+};
+
+export const listTestIndex = (db: DatabaseSync): ITestCaseIndex[] => {
+  const rows = db.prepare("SELECT * FROM test_index ORDER BY file, name").all() as Array<{
+    test_id: string; file: string; symbol: string | null; name: string; code_hash: string; updated_at: number;
+  }>;
+  return rows.map(row => ({
+    id: row.test_id,
+    file: row.file,
+    symbol: row.symbol ?? undefined,
+    name: row.name,
+    codeHash: row.code_hash,
+    updatedAt: row.updated_at,
+  }));
+};
+
+export const insertRuleRun = (db: DatabaseSync, run: Omit<IRuleRun, "id">) => {
+  const id = `run-${randomUUID()}`;
+  db.prepare(
+    `INSERT INTO rule_runs
+      (id, rule_id, test_id, status, duration_ms, output, code_hash, board_rev, started_at, finished_at)
+     VALUES (?,?,?,?,?,?,?,?,?,?)`,
+  ).run(
+    id, run.ruleId, run.testId ?? null, run.status, run.durationMs, run.output,
+    run.codeHash, run.boardRev, run.startedAt, run.finishedAt,
+  );
+  return id;
+};
+
+export const listRuleRuns = (db: DatabaseSync, ruleId: string, limit = 20): IRuleRun[] => {
+  const rows = db.prepare(
+    "SELECT * FROM rule_runs WHERE rule_id = ? ORDER BY started_at DESC LIMIT ?",
+  ).all(ruleId, limit) as Array<Record<string, unknown>>;
+  return rows.map(row => ({
+    id: String(row.id),
+    ruleId: String(row.rule_id),
+    testId: row.test_id ? String(row.test_id) : undefined,
+    status: String(row.status) as IRuleRun["status"],
+    durationMs: Number(row.duration_ms),
+    output: String(row.output),
+    codeHash: String(row.code_hash),
+    boardRev: Number(row.board_rev),
+    startedAt: Number(row.started_at),
+    finishedAt: Number(row.finished_at),
+  }));
+};
+
+export const clearRuleTests = (db: DatabaseSync, ruleId: string) => {
+  db.prepare("DELETE FROM rule_tests WHERE rule_id = ?").run(ruleId);
+};

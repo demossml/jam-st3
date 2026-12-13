@@ -1,6 +1,7 @@
 /* oxlint-disable complexity, max-lines-per-function */
 import * as React from "react";
 import { createPortal } from "react-dom";
+import { RulesSection } from "./rules-ui";
 
 const BRIDGE = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
 
@@ -186,6 +187,7 @@ export function AnalysisPanel({
                     ))}
                   </ul>
                 ) : null}
+                <RulesSection docId={docId} />
                 <footer>
                   <button
                     type="button"

@@ -55,6 +55,11 @@ import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
 import { searchSymbols } from "../expand/code-index";
 import { applyAutoRefs, applyFindings, diffAnalysis, getAnalysis, runAnalysis } from "../analysis/run";
+import { getRule, listRuleRuns, listRuleTests, listRules, upsertRule } from "../analysis/rule-store";
+import { extractRules } from "../analysis/rules-extract";
+import { linkRulesToTests, runRule } from "../analysis/rule-engine";
+import { refreshTestIndex } from "../analysis/test-index";
+
 import {
   validateBoard,
   validateDiagram,
@@ -73,7 +78,8 @@ import {
 export type IToolContext = {
   board: IBoardClient;
   allowWrite: boolean;
-  allowedDocs?: string[];
+  tenantId?: string;
+ allowedDocs?: string[];
   codeRoots?: string[];
   db?: DatabaseSync;
   noteWrite?: (docId: string, rev: number) => void;
@@ -673,7 +679,7 @@ const SCHEMAS: IToolDefinition[] = [
   },
 ];
 
-export const toolDefinitions = () => [...SCHEMAS, ...FOCUS_SCHEMAS, ...EXPAND_SCHEMAS];
+export const toolDefinitions = () => [...SCHEMAS, ...FOCUS_SCHEMAS, ...EXPAND_SCHEMAS, ...RULE_SCHEMAS];
 
 type IHandler = (
   context: IToolContext,
@@ -1615,6 +1621,43 @@ const analysisDiffTool: IHandler = async (context, args) => {
   return diffAnalysis(context.db, str(args, "fromRun"), str(args, "toRun"));
 };
 
+const ruleListTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return { rules: listRules(context.db, docIdOf(args)) };
+};
+
+const ruleExtractTool: IHandler = async (context, args) => {
+  if (!context.db || !context.codeRoots?.length) throw new Error("db and codeRoots required");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const ids = Array.isArray(args.rootObjectIds) ? args.rootObjectIds.map(String) : (read.snapshot?.doc.order ?? []);
+  const drafts = extractRules(read.snapshot ?? emptySnapshot(), ids, docId);
+  const rules = drafts.map(draft => upsertRule(context.db!, draft, context.tenantId ?? "default"));
+  refreshTestIndex(context.db, context.codeRoots);
+  const linked = linkRulesToTests(context.db, rules);
+  return { rules, linked };
+};
+
+const ruleRunTool: IHandler = async (context, args) => {
+  if (!context.db || !context.codeRoots?.length) throw new Error("db and codeRoots required");
+  const rule = getRule(context.db, str(args, "ruleId"));
+  if (!rule) throw new Error("rule not found");
+  const read = await context.board.read(rule.docId);
+  return runRule({ db: context.db, rule, cwd: context.codeRoots[0]!, boardRev: read.rev, command: process.env.ST3_TEST_COMMAND });
+};
+
+const testIndexRefreshTool: IHandler = async (context) => {
+  if (!context.db || !context.codeRoots?.length) throw new Error("db and codeRoots required");
+  const tests = refreshTestIndex(context.db, context.codeRoots);
+  return { tests: tests.length };
+};
+
+const testResultsTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const ruleId = str(args, "ruleId");
+  return { tests: listRuleTests(context.db, ruleId), runs: listRuleRuns(context.db, ruleId) };
+};
+
 const EXPAND_SCHEMAS: IToolDefinition[] = [
   { name: "board_expand_block", description: "Expand a block into child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, level: { type: "number" }, codeHash: { type: "string" }, generatorVersion: { type: "number" }, children: { type: "array", items: { type: "object" } } }, required: ["docId", "parentId", "children"], additionalProperties: false } },
   { name: "board_collapse_block", description: "Collapse or expand child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, collapsed: { type: "boolean" } }, required: ["docId", "parentId"], additionalProperties: false } },
@@ -1626,6 +1669,14 @@ const EXPAND_SCHEMAS: IToolDefinition[] = [
  { name: "analysis_diff", description: "Compare findings between two analysis runs.", inputSchema: { type: "object", properties: { fromRun: { type: "string" }, toRun: { type: "string" } }, required: ["fromRun", "toRun"], additionalProperties: false } },
   { name: "analysis_cancel", description: "Cancel an analysis run.", inputSchema: { type: "object", properties: { runId: { type: "string" } }, required: ["runId"], additionalProperties: false } },
   { name: "board_code_resolve", description: "Resolve a block text to code symbol candidates.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, query: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
+];
+
+const RULE_SCHEMAS: IToolDefinition[] = [
+  { name: "business_rule_list", description: "List business rules for a board.", inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false } },
+  { name: "business_rule_extract", description: "Extract explicit business rules from blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, rootObjectIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false } },
+  { name: "business_rule_run", description: "Run linked tests for a business rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
+  { name: "test_index_refresh", description: "Refresh the test index from code roots.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "test_results", description: "List test links and runs for a rule.", inputSchema: { type: "object", properties: { ruleId: { type: "string" } }, required: ["ruleId"], additionalProperties: false } },
 ];
 
 const HANDLERS: Record<string, IHandler> = {
@@ -1661,6 +1712,11 @@ const HANDLERS: Record<string, IHandler> = {
   board_collapse_block: collapseBlockTool,
   board_children: childrenTool,
   board_code_resolve: codeResolveTool,
+ test_results: testResultsTool,
+ test_index_refresh: testIndexRefreshTool,
+ business_rule_run: ruleRunTool,
+ business_rule_extract: ruleExtractTool,
+ business_rule_list: ruleListTool,
   analysis_cancel: analysisCancelTool,
   analysis_diff: analysisDiffTool,
  analysis_apply_refs: analysisApplyRefsTool,

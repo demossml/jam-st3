@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 source "$(dirname "$0")/common.sh"
+if [ -f "$HOME/.config/st3/pilot.env" ]; then set -a; source "$HOME/.config/st3/pilot.env"; set +a; fi
 : "${JAM_DOCS:?JAM_DOCS required}"
 : "${T3_MCP_ENDPOINT:?T3_MCP_ENDPOINT required}"
 : "${T3_CREDENTIAL:?T3_CREDENTIAL required}"

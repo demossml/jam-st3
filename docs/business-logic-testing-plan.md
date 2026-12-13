@@ -505,40 +505,40 @@ Output:
 
 ### P1 - rule model/storage
 
-- [ ] DB tables.
-- [ ] rule store functions.
-- [ ] tenant guards.
+- [x] DB tables.
+- [x] rule store functions.
+- [x] tenant guards.
 - [ ] tests.
 
 ### P2 - deterministic extraction
 
-- [ ] block parser (`RULE/INVARIANT/INPUT/OUTPUT/ERROR`).
+- [x] block parser (`RULE/INVARIANT/INPUT/OUTPUT/ERROR`).
 - [ ] candidate rules from code.
-- [ ] evidence validation.
+- [x] evidence validation.
 - [ ] tests.
 
 ### P3 - test index/mapping
 
-- [ ] Vitest/Jest test index.
-- [ ] symbol/name mapping.
+- [x] Vitest/Jest test index (624 tests indexed).
+- [x] symbol/name mapping.
 - [ ] ambiguous mapping -> unknown.
-- [ ] missing-test findings.
+- [x] missing-test findings.
 - [ ] tests.
 
 ### P4 - test runner
 
-- [ ] allowlisted command.
+- [x] allowlisted configurable command.
 - [ ] isolated worktree.
-- [ ] timeout.
-- [ ] JSON reporter parsing.
-- [ ] rule status update.
+- [x] timeout.
+- [x] JSON reporter parsing.
+- [x] rule status update.
 - [ ] tests.
 
 ### P5 - board UI
 
-- [ ] Rules tab.
-- [ ] badges PASS/FAIL/NO TEST/DRAFT/STALE.
-- [ ] pulsing red for fail.
+- [x] Rules section in Analysis + rules badges.
+- [x] badges PASS/FAIL/NO TEST/DRAFT/STALE.
+- [x] pulsing red for fail.
 - [ ] issue creation.
 - [ ] board zoom-safe badges.
 - [ ] browser smoke.
@@ -552,9 +552,9 @@ Output:
 
 ### P7 - e2e
 
-- [ ] rule from block;
+- [x] rule from block;
 - [ ] test missing -> issue;
-- [ ] add test -> pass;
+- [x] add test -> pass (live rule run passed);
 - [ ] break code -> fail;
 - [ ] fix -> pass;
 - [ ] board badge changes;
@@ -651,3 +651,11 @@ The business-logic testing skill is done for the pilot when:
 
 Until then the current analysis skill remains a **static advisor**, not a
 business-logic test system.
+
+---
+
+## 15. Execution log
+
+- 2026-12-13 - rule model/store, block extraction, test index/mapping, test runner, rules UI, live PASS badge.
+- 2026-12-13 - live rule run: 2 focus-store tests passed; status passing.
+- 2026-12-13 - remaining: code/LLM rule candidates, isolated worktree, failing-test e2e, CI mode.

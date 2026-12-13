@@ -1,0 +1,81 @@
+import assert from "node:assert/strict";
+import { describe, it } from "vitest";
+import { openDb } from "../src/db";
+import type { IBoardSnapshot } from "../src/protocol/types";
+import { extractRules } from "../src/analysis/rules-extract";
+import { linkRuleTest, listRules, replaceTestIndex, upsertRule } from "../src/analysis/rule-store";
+import { mapRuleTests } from "../src/analysis/test-index";
+import { runRule } from "../src/analysis/rule-engine";
+
+const snapshot = (): IBoardSnapshot => ({
+  doc: {
+    version: 1,
+    title: "rules",
+    objects: {
+      a: {
+        id: "a",
+        kind: "rect",
+        text: "RULE: user cannot publish without email\nINVARIANT: email required\nINPUT: user.email: string\nOUTPUT: publish: boolean\nCODE: src/publish.ts#publish",
+        color: "shape-gray-tint",
+        provenance: { state: "implemented", codeRefs: ["src/publish.ts#publish"] },
+      },
+    },
+    connectors: [],
+    sizes: { a: { width: 200, height: 64 } },
+    order: ["a"],
+    groups: [],
+  },
+  positions: { a: { x: 0, y: 0 } },
+});
+
+describe("business rules", () => {
+  it("extracts, stores and maps a rule", () => {
+    const db = openDb(":memory:");
+    const drafts = extractRules(snapshot(), ["a"], "doc");
+    assert.equal(drafts.length, 1);
+    assert.match(drafts[0]!.statement, /email required/);
+    const rule = upsertRule(db, drafts[0]!);
+    assert.equal(listRules(db, "doc").length, 1);
+    replaceTestIndex(db, [{
+      id: "tests/publish.test.ts#publish requires email",
+      file: "tests/publish.test.ts",
+      symbol: "publish",
+      name: "publish requires email",
+      codeHash: "h",
+      updatedAt: Date.now(),
+    }]);
+    const tests = mapRuleTests(rule, [{
+      id: "tests/publish.test.ts#publish requires email",
+      file: "tests/publish.test.ts",
+      symbol: "publish",
+      name: "publish requires email",
+      codeHash: "h",
+      updatedAt: Date.now(),
+    }]);
+    assert.ok(tests.length > 0);
+    linkRuleTest(db, tests[0]!);
+  });
+
+  it("runs linked tests and stores pass status", async () => {
+    const db = openDb(":memory:");
+    const rule = upsertRule(db, extractRules(snapshot(), ["a"], "doc")[0]!);
+    replaceTestIndex(db, [{
+      id: "tests/publish.test.ts#publish requires email",
+      file: "tests/publish.test.ts",
+      symbol: "publish",
+      name: "publish requires email",
+      codeHash: "h",
+      updatedAt: Date.now(),
+    }]);
+    linkRuleTest(db, {
+      ruleId: rule.id,
+      testId: "tests/publish.test.ts#publish requires email",
+      confidence: 1,
+      source: "explicit",
+    });
+    const command = `node -e 'console.log(JSON.stringify({testResults:[{assertionResults:[{title:"publish requires email",status:"passed",duration:2}]}]}))'`;
+    const result = await runRule({ db, rule, cwd: process.cwd(), boardRev: 1, command });
+    assert.equal(result.rule.status, "passing");
+    assert.equal(result.runs[0]?.status, "pass");
+  });
+});

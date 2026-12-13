@@ -139,6 +139,53 @@ CREATE TABLE IF NOT EXISTS focus_edges (
   edge_id TEXT NOT NULL,
   PRIMARY KEY (focus_id, edge_id)
 );
+CREATE TABLE IF NOT EXISTS business_rules (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  doc_id TEXT NOT NULL,
+  block_ids_json TEXT NOT NULL,
+  title TEXT NOT NULL,
+  statement TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  severity TEXT NOT NULL,
+  source TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  status TEXT NOT NULL,
+  code_refs_json TEXT NOT NULL,
+  evidence_json TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rule_tests (
+  rule_id TEXT NOT NULL,
+  test_id TEXT NOT NULL,
+  confidence REAL NOT NULL,
+  source TEXT NOT NULL,
+  PRIMARY KEY (rule_id, test_id)
+);
+CREATE TABLE IF NOT EXISTS test_index (
+  test_id TEXT PRIMARY KEY,
+  file TEXT NOT NULL,
+  symbol TEXT,
+  name TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rule_runs (
+  id TEXT PRIMARY KEY,
+  rule_id TEXT NOT NULL,
+  test_id TEXT,
+  status TEXT NOT NULL,
+  duration_ms INTEGER NOT NULL,
+  output TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  board_rev INTEGER NOT NULL,
+  started_at INTEGER NOT NULL,
+  finished_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_rules_doc ON business_rules(doc_id);
+CREATE INDEX IF NOT EXISTS idx_rule_tests_rule ON rule_tests(rule_id);
+CREATE INDEX IF NOT EXISTS idx_rule_runs_rule ON rule_runs(rule_id, started_at);
 CREATE TABLE IF NOT EXISTS tool_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   doc_id TEXT,

@@ -1,0 +1,76 @@
+import { spawn } from "node:child_process";
+
+export type ITestResult = {
+  name: string;
+  status: "pass" | "fail" | "skip" | "error";
+  durationMs: number;
+  output?: string;
+};
+
+export const parseVitestJson = (text: string): ITestResult[] => {
+  const trimmed = text.trim();
+  const start = trimmed.indexOf("{");
+  const end = trimmed.lastIndexOf("}");
+  if (start < 0 || end <= start) return [];
+  try {
+    const data = JSON.parse(trimmed.slice(start, end + 1)) as {
+      testResults?: Array<{
+        assertionResults?: Array<{
+          title?: string;
+          fullName?: string;
+          status?: string;
+          duration?: number;
+          failureMessages?: string[];
+        }>;
+      }>;
+    };
+    const out: ITestResult[] = [];
+    for (const file of data.testResults ?? []) {
+      for (const assertion of file.assertionResults ?? []) {
+        const name = assertion.fullName ?? assertion.title ?? "";
+        if (!name) continue;
+        const status =
+          assertion.status === "passed" ? "pass" :
+          assertion.status === "failed" ? "fail" :
+          assertion.status === "skipped" || assertion.status === "pending" ? "skip" : "error";
+        out.push({
+          name,
+          status,
+          durationMs: assertion.duration ?? 0,
+          output: assertion.failureMessages?.join("\n"),
+        });
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+};
+
+export const runTestCommand = async (input: {
+  cwd: string;
+  command: string;
+  timeoutMs?: number;
+}): Promise<{ code: number | null; output: string; durationMs: number }> => {
+  const started = Date.now();
+  return new Promise(resolve => {
+    const child = spawn(input.command, {
+      cwd: input.cwd,
+      shell: true,
+      env: { ...process.env, CI: "1" },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let output = "";
+    child.stdout.on("data", chunk => { output += chunk.toString(); });
+    child.stderr.on("data", chunk => { output += chunk.toString(); });
+    const timer = setTimeout(() => child.kill("SIGTERM"), input.timeoutMs ?? 120_000);
+    child.on("close", code => {
+      clearTimeout(timer);
+      resolve({ code, output, durationMs: Date.now() - started });
+    });
+    child.on("error", error => {
+      clearTimeout(timer);
+      resolve({ code: null, output: `${output}\n${String(error)}`, durationMs: Date.now() - started });
+    });
+  });
+};

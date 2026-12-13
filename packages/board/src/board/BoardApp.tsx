@@ -65,6 +65,7 @@ import {
 } from "./expand-ui";
 import { SyncBar } from "./sync-bar";
 import { AnalysisPanel } from "./analysis-ui";
+import { RulesBadges } from "./rules-ui";
 import { withTimeout } from "./with-timeout";
 import { shouldSkipCloudSave } from "./save-guard";
 import { mergeSnapshots } from "./merge";
@@ -6360,6 +6361,7 @@ function BoardSurface({
               )
             }
           />
+          <RulesBadges state={state} docId={docId} />
           <ConnectDropMenu state={state} api={api} />
           {state.doc.connectors
             .filter(connector => !connector.hidden)

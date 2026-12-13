@@ -85,6 +85,11 @@ describe("mcp tools", () => {
  "analysis_diff",
  "analysis_cancel",
  "board_code_resolve",
+ "business_rule_list",
+ "business_rule_extract",
+ "business_rule_run",
+ "test_index_refresh",
+ "test_results",
     ]);
   });
 
