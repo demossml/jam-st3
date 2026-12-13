@@ -138,7 +138,7 @@ settings and bridge health.
 
 ## What the agent gets
 
-St3 exposes **40 MCP tools**.
+St3 exposes **41 MCP tools**.
 
 ### Read, plan and draw
 
@@ -151,7 +151,7 @@ St3 exposes **40 MCP tools**.
 | `board_diagram` | Compile a flow diagram from nodes/edges |
 | `board_connect` | Add/update arrows only |
 | `board_align` | Align existing objects only |
-| `board_create_sections` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/size/outline of explicit ids |
+| `board_create_sections` / `board_split_sections` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/size/outline of explicit ids |
 | `board_delete_parts` | Delete explicit ids |
 | `board_layout` | Re-layout an existing diagram |
 | `board_validate` | Structural, semantic and provenance validation |

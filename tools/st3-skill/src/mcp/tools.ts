@@ -69,6 +69,7 @@ import {
   validateDiagram,
   type IValidationIssue,
 } from "../board/validate";
+import { splitSections } from "../board/sections";
 import {
   applyConnector,
   applyPatch,
@@ -710,6 +711,34 @@ const SCHEMAS: IToolDefinition[] = [
               title: { type: "string" },
               objectIds: { type: "array", minItems: 1, maxItems: 200, items: { type: "string" } },
               id: { type: "string" },
+            },
+            required: ["title", "objectIds"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["docId", "sections"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "board_split_sections",
+    description: "Split a large board into non-overlapping section tabs. Moves each object group into its own grid cell and creates a section around it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        docId: { type: "string" },
+        columns: { type: "number" },
+        gap: { type: "number" },
+        replaceSectionIds: { type: "array", items: { type: "string" } },
+        sections: {
+          type: "array", minItems: 1, maxItems: 24,
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              title: { type: "string" },
+              objectIds: { type: "array", minItems: 1, maxItems: 500, items: { type: "string" } },
             },
             required: ["title", "objectIds"],
             additionalProperties: false,
@@ -1840,6 +1869,32 @@ const createSectionsTool: IHandler = async (context, args) => {
   return { rev: result.rev, sectionIds: made };
 };
 
+const splitSectionsTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const sections = Array.isArray(args.sections) ? args.sections.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object")) : [];
+  if (sections.length === 0) throw new Error("sections required");
+  const groups = sections.map((section, index) => ({
+    id: typeof section.id === "string" ? section.id : undefined,
+    title: String(section.title ?? `Section ${index + 1}`),
+    objectIds: Array.isArray(section.objectIds) ? section.objectIds.filter((id): id is string => typeof id === "string") : [],
+  }));
+  const columns = typeof args.columns === "number" ? args.columns : undefined;
+  const gap = typeof args.gap === "number" ? args.gap : undefined;
+  const replaceSectionIds = Array.isArray(args.replaceSectionIds) ? args.replaceSectionIds.filter((id): id is string => typeof id === "string") : undefined;
+  context.beginWrite?.(docId);
+  let sectionIds: string[] = [];
+  let moved: string[] = [];
+  const result = await context.board.write(docId, current => {
+    const split = splitSections(current ?? emptySnapshot(), groups, { columns, gap, replaceSectionIds });
+    sectionIds = split.sectionIds;
+    moved = split.moved;
+    return split.snapshot;
+  });
+  context.noteWrite?.(docId, result.rev);
+  return { rev: result.rev, sectionIds, moved };
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
   board_plan_read: planRead,
@@ -1850,6 +1905,7 @@ const HANDLERS: Record<string, IHandler> = {
   board_align: alignTool,
   board_patch_parts: patchPartsTool,
  board_create_sections: createSectionsTool,
+ board_split_sections: splitSectionsTool,
  board_set_code_refs: setCodeRefsTool,
   board_delete_parts: deletePartsTool,
   board_layout: layoutTool,

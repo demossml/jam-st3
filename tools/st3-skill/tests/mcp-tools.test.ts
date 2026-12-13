@@ -70,6 +70,7 @@ describe("mcp tools", () => {
       "board_set_status",
       "board_set_code_refs",
  "board_create_sections",
+ "board_split_sections",
       "board_focus_create",
       "board_focus_get",
       "board_focus_close",
