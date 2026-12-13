@@ -1791,7 +1791,7 @@ function SelectionView({
         <button
           type="button"
           className="board-sel-action"
-          aria-label="Expand selected block"
+          aria-label="Развернуть выбранный блок"
           title="Expand block"
           disabled={!docId || state.selected.length !== 1}
           onClick={() => {
@@ -1812,8 +1812,8 @@ function SelectionView({
         <button
           type="button"
           className="board-sel-action"
-          aria-label="Open code map"
-          title="Code map"
+          aria-label="Открыть карту кода"
+          title="Открыть карту кода"
           disabled={!docId || state.selected.length !== 1}
           onClick={() => {
             if (docId && state.selected.length === 1)
@@ -1825,7 +1825,7 @@ function SelectionView({
         <button
           type="button"
           className="board-sel-action"
-          aria-label="Collapse selected block"
+          aria-label="Свернуть выбранный блок"
           title="Collapse block"
           disabled={!docId || state.selected.length !== 1}
           onClick={() => {

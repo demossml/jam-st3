@@ -4452,3 +4452,7 @@
   font: inherit;
 }
 .board-object-menu button:hover { background: var(--b-hover); }
+
+.board-object.st3-expanding { animation: st3-expanding-pulse 1s ease-in-out infinite; outline: 2px dashed #2563eb; outline-offset: 3px; }
+.board-expand-pending { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 95; pointer-events: none; background: #1f2937; color: #fff; padding: 8px 12px; border-radius: 8px; font-size: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.2); }
+@keyframes st3-expanding-pulse { 0%,100% { opacity: 1; } 50% { opacity: .45; } }

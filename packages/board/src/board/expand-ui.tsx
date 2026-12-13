@@ -228,6 +228,8 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
     y: number;
   } | null>(null);
   const [codeMap, setCodeMap] = React.useState<string | null>(null);
+  const [pending, setPending] = React.useState<string | null>(null);
+  const [notice, setNotice] = React.useState<string | null>(null);
   React.useEffect(() => {
     const handler = (event: MouseEvent) => {
       const target = event.target as HTMLElement | null;
@@ -243,14 +245,43 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
     return () => window.removeEventListener("contextmenu", handler);
   }, []);
   const current = menu;
-  const run = (level: number) => {
+  const run = async (level: number) => {
     if (!docId || !current) return;
-    void fetch(`${BRIDGE}/st3/expand`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ docId, parentId: current.parentId, level }),
-    });
+    const parentId = current.parentId;
     setMenu(null);
+    setPending(parentId);
+    setNotice("Разворачиваю блок…");
+    const element = document.querySelector(
+      `[data-object-id="${CSS.escape(parentId)}"]`,
+    );
+    element?.classList.add("st3-expanding");
+    try {
+      const response = await fetch(`${BRIDGE}/st3/expand`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ docId, parentId, level }),
+      });
+      const data = (await response.json().catch(() => ({}))) as {
+        error?: string;
+        queued?: boolean;
+      };
+      if (!response.ok)
+        throw new Error(data.error ?? `HTTP ${response.status}`);
+      setNotice(
+        data.queued
+          ? "Задача на разложение отправлена в T3."
+          : "Блок разложен.",
+      );
+    } catch (error) {
+      setNotice(
+        `Не удалось разложить: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    } finally {
+      setTimeout(() => {
+        element?.classList.remove("st3-expanding");
+        setPending(null);
+      }, 8_000);
+    }
   };
   return (
     <>
@@ -260,14 +291,23 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
           style={{ left: current.x, top: current.y }}
           onPointerDown={event => event.stopPropagation()}
         >
-          <button type="button" onClick={() => run(1)}>
-            Expand L1
-          </button>
-          <button type="button" onClick={() => run(2)}>
-            Expand code L2
+          <button
+            type="button"
+            title="Разложить блок на логические подблоки с помощью агента"
+            onClick={() => void run(1)}
+          >
+            Разложить на подблоки
           </button>
           <button
             type="button"
+            title="Разложить по codeRefs и функциям из кода"
+            onClick={() => void run(2)}
+          >
+            Разложить по коду
+          </button>
+          <button
+            type="button"
+            title="Свернуть дочерние блоки"
             onClick={() => {
               if (!docId) return;
               void fetch(`${BRIDGE}/st3/collapse`, {
@@ -282,20 +322,30 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
               setMenu(null);
             }}
           >
-            Collapse
+            Свернуть
           </button>
           <button
             type="button"
+            title="Открыть карту кода и функций"
             onClick={() => {
               setCodeMap(current.parentId);
               setMenu(null);
             }}
           >
-            Code map
+            Карта кода
           </button>
-          <button type="button" onClick={() => setMenu(null)}>
-            Close
+          <button
+            type="button"
+            title="Закрыть меню"
+            onClick={() => setMenu(null)}
+          >
+            Закрыть
           </button>
+        </div>
+      ) : null}
+      {pending ? (
+        <div className="board-expand-pending">
+          ⏳ {notice ?? "Разворачиваю…"}
         </div>
       ) : null}
       {codeMap ? (
