@@ -67,6 +67,12 @@ function CodeMapBody({
         startLine: number;
         endLine: number;
       }>;
+      statements?: Array<{
+        kind: string;
+        text: string;
+        startLine: number;
+        endLine: number;
+      }>;
     }>;
     error?: string;
   } | null;
@@ -86,6 +92,19 @@ function CodeMapBody({
               </li>
             ))}
           </ul>
+          {file.statements?.length ? (
+            <details>
+              <summary>Строки: {file.statements.length}</summary>
+              <ol start={file.statements[0]?.startLine ?? 1}>
+                {file.statements.slice(0, 200).map((statement, index) => (
+                  <li key={`${file.file}:stmt:${statement.startLine}:${index}`}>
+                    L{statement.startLine}–{statement.endLine} {statement.kind}:{" "}
+                    {statement.text}
+                  </li>
+                ))}
+              </ol>
+            </details>
+          ) : null}
         </section>
       ))}
     </>
@@ -158,6 +177,12 @@ export function CodeMapPanel({
       symbols: Array<{
         name: string;
         kind: string;
+        startLine: number;
+        endLine: number;
+      }>;
+      statements?: Array<{
+        kind: string;
+        text: string;
         startLine: number;
         endLine: number;
       }>;

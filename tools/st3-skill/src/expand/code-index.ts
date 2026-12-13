@@ -12,10 +12,18 @@ export type ICodeSymbol = {
   parent?: string;
 };
 
+export type ICodeStatement = {
+  kind: string;
+  text: string;
+  startLine: number;
+  endLine: number;
+};
+
 export type ICodeIndex = {
   file: string;
   hash: string;
   symbols: ICodeSymbol[];
+  statements: ICodeStatement[];
 };
 
 const lineOf = (source: ts.SourceFile, position: number) =>
@@ -25,6 +33,7 @@ export const indexTypeScript = (file: string, text: string): ICodeIndex => {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
   const hash = createHash("sha256").update(text).digest("hex");
   const symbols: ICodeSymbol[] = [];
+  const statements: ICodeStatement[] = [];
 
   const add = (
     name: string,
@@ -55,11 +64,19 @@ export const indexTypeScript = (file: string, text: string): ICodeIndex => {
     if (ts.isFunctionDeclaration(node) && node.name) {
       add(node.name.text, "function", node, parent);
     }
+    if (ts.isStatement(node) && statements.length < 500) {
+      statements.push({
+        kind: ts.SyntaxKind[node.kind] ?? "Statement",
+        text: node.getText(source).replace(/\s+/g, " ").slice(0, 240),
+        startLine: lineOf(source, node.getStart(source)),
+        endLine: lineOf(source, node.getEnd()),
+      });
+    }
     ts.forEachChild(node, child => visit(child, parent));
   };
 
   visit(source);
-  return { file, hash, symbols };
+  return { file, hash, symbols, statements };
 };
 
 export const indexFile = (file: string): ICodeIndex =>

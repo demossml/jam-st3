@@ -461,7 +461,7 @@ Acceptance:
 ### 3.2 Refresh
 
 - [~] UI Refresh does a full re-expand.
-- [ ] Refresh must apply a diff and only mark changed/new children as draft/changed.
+- [~] Refresh reports a diff; applying only changed/new children is still partial.
 
 Rules:
 
@@ -505,7 +505,7 @@ Changes:
 
 ### 4.2 Live event channel
 
-- [~] Progress is visible through board WebSocket; expansion status polling exists; SSE is not implemented.
+- [x] Progress is visible through board WebSocket and expansion status polling; SSE is not implemented.
 - [ ] UI must update without waiting for a full reload.
 
 Preferred v1:
@@ -908,4 +908,12 @@ YYYY-MM-DD — item — commit
 - 2026-12-13 — logical review and corrections — 032f1ab
 - 2026-12-13 — draft lifecycle, placeholder branch, connector finalization, UI status attrs — e49f489
 - 2026-12-13 — free-space anchor, data/custom modes, collapse connectors, changed diff, H109/H110 — 121810c
-- 2026-12-13 — expansion status polling and UI progress — pending commit
+- 2026-12-13 — expansion status polling and UI progress — 1bbb80e
+- 2026-12-13 — L3 code map statements — pending commit
+
+## Code map L3
+
+- [x] TypeScript code index collects symbols and statements.
+- [x] Code map API returns statement kind/text/line ranges.
+- [x] UI Code map shows functions and collapsible statement lines.
+- [ ] Full source viewer with per-line highlighting remains.
