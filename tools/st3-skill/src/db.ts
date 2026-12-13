@@ -154,13 +154,21 @@ CREATE TABLE IF NOT EXISTS business_rules (
   code_refs_json TEXT NOT NULL,
   evidence_json TEXT NOT NULL,
   created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
+  updated_at INTEGER NOT NULL,
+  approved_at INTEGER,
+  approved_by TEXT,
+  last_run_at INTEGER,
+  code_hash TEXT,
+  test_hash TEXT,
+  coverage TEXT NOT NULL DEFAULT 'uncovered'
 );
 CREATE TABLE IF NOT EXISTS rule_tests (
   rule_id TEXT NOT NULL,
   test_id TEXT NOT NULL,
   confidence REAL NOT NULL,
   source TEXT NOT NULL,
+  authoritative INTEGER NOT NULL DEFAULT 0,
+  approved_at INTEGER,
   PRIMARY KEY (rule_id, test_id)
 );
 CREATE TABLE IF NOT EXISTS test_index (
@@ -186,6 +194,27 @@ CREATE TABLE IF NOT EXISTS rule_runs (
 CREATE INDEX IF NOT EXISTS idx_rules_doc ON business_rules(doc_id);
 CREATE INDEX IF NOT EXISTS idx_rule_tests_rule ON rule_tests(rule_id);
 CREATE INDEX IF NOT EXISTS idx_rule_runs_rule ON rule_runs(rule_id, started_at);
+CREATE TABLE IF NOT EXISTS rule_coverage (
+  rule_id TEXT PRIMARY KEY,
+  linked_tests INTEGER NOT NULL,
+  authoritative_tests INTEGER NOT NULL,
+  passed INTEGER NOT NULL,
+  failed INTEGER NOT NULL,
+  skipped INTEGER NOT NULL,
+  errored INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS rule_test_proposals (
+  id TEXT PRIMARY KEY,
+  rule_id TEXT NOT NULL,
+  framework TEXT NOT NULL,
+  test_path TEXT NOT NULL,
+  patch TEXT NOT NULL,
+  status TEXT NOT NULL,
+  output TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tool_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   doc_id TEXT,
@@ -203,6 +232,16 @@ export const openDb = (path: string) => {
   const db = new DatabaseSync(path);
   try { db.exec("ALTER TABLE jobs ADD COLUMN last_prompt_block TEXT"); } catch {}
   try { db.exec("ALTER TABLE jobs ADD COLUMN error TEXT"); } catch {}
+  for (const sql of [
+    "ALTER TABLE business_rules ADD COLUMN approved_at INTEGER",
+    "ALTER TABLE business_rules ADD COLUMN approved_by TEXT",
+    "ALTER TABLE business_rules ADD COLUMN last_run_at INTEGER",
+    "ALTER TABLE business_rules ADD COLUMN code_hash TEXT",
+    "ALTER TABLE business_rules ADD COLUMN test_hash TEXT",
+    "ALTER TABLE business_rules ADD COLUMN coverage TEXT NOT NULL DEFAULT 'uncovered'",
+    "ALTER TABLE rule_tests ADD COLUMN authoritative INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE rule_tests ADD COLUMN approved_at INTEGER",
+  ]) { try { db.exec(sql); } catch {} }
 
   db.exec("PRAGMA busy_timeout = 5000");
   db.exec("PRAGMA journal_mode = WAL");
