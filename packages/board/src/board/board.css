@@ -4708,3 +4708,5 @@
   flex-shrink: 1;
 }
 .board-top .board-section-tabs button { padding: 4px 8px; font-size: 11px; }
+
+.board-section-tab-count { margin-left: 5px; font-size: 9px; opacity: .65; }

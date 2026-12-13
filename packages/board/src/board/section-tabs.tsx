@@ -1,10 +1,10 @@
 import * as React from "react";
+import { sectionContents } from "./section";
+import type { BoardDoc, Point } from "./model";
 
 type SectionTabState = {
-  doc: {
-    order: string[];
-    objects: Record<string, { kind?: string; text?: string }>;
-  };
+  doc: BoardDoc;
+  positions: Record<string, Point>;
 };
 
 export function SectionTabs({
@@ -40,6 +40,7 @@ export function SectionTabs({
           onClick={() => onChange(id)}
         >
           {state.doc.objects[id]?.text?.trim() || "Section"}
+          <span className="board-section-tab-count">{sectionContents(id, state.doc, state.positions).length}</span>
         </button>
       ))}
     </div>

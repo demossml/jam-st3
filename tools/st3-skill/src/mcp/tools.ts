@@ -1719,7 +1719,14 @@ const analysisDiffTool: IHandler = async (context, args) => {
 const ruleListTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   const docId = docIdOf(args);
-  const rules = listRules(context.db, docId).map(rule => {
+  const active = getActiveTab(context.db, docId);
+  let scoped = listRules(context.db, docId);
+  if (active) {
+    const read = await context.board.read(docId);
+    const allowed = new Set(tabContext(read.snapshot ?? emptySnapshot(), active).objects.map(object => object.id));
+    scoped = scoped.filter(rule => rule.blockIds.some(id => allowed.has(id)));
+  }
+  const rules = scoped.map(rule => {
     const current = context.codeRoots?.[0] ? markRuleStale(context.db!, rule, context.codeRoots[0]) : rule;
     return { ...current, lineCoverage: context.codeRoots?.[0] ? ruleLineCoverage(context.codeRoots[0], current.codeRefs) : undefined };
   });
@@ -1731,7 +1738,9 @@ const ruleExtractTool: IHandler = async (context, args) => {
   if (!context.db || !context.codeRoots?.length) throw new Error("db and codeRoots required");
   const docId = docIdOf(args);
   const read = await context.board.read(docId);
-  const ids = Array.isArray(args.rootObjectIds) ? args.rootObjectIds.map(String) : (read.snapshot?.doc.order ?? []);
+  const active = getActiveTab(context.db, docId);
+  const activeIds = active ? tabContext(read.snapshot ?? emptySnapshot(), active).objects.map(object => object.id) : null;
+  const ids = Array.isArray(args.rootObjectIds) ? args.rootObjectIds.map(String) : (activeIds ?? read.snapshot?.doc.order ?? []);
   const drafts = extractRules(read.snapshot ?? emptySnapshot(), ids, docId);
   const useLlm = args.useLlm === true || process.env.ST3_RULE_LLM === "on";
   if (useLlm) {
