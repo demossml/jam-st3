@@ -329,8 +329,11 @@ const writeReport = (file: string, data: unknown, html = false) => {
   const value = data as Record<string, unknown>;
   const sections: string[] = [];
   if (Array.isArray(value.files)) {
-    sections.push(`<h2>Coverage (${value.files.length} files)</h2><p>tests ${escape(value.tests)} · linked ${escape(value.linkedTests)} · unlinked ${escape(value.unlinkedTests)}</p>` + table(
-      (value.files as Array<Record<string, unknown>>).map(item => [item.file, item.passed, item.failed, item.skipped, item.total]),
+    const files = value.files as Array<Record<string, unknown>>;
+    sections.push(`<h2>Coverage (${files.length} files)</h2><p>tests ${escape(value.tests)} · linked ${escape(value.linkedTests)} · unlinked ${escape(value.unlinkedTests)}</p>`);
+    if (files.length === 0) sections.push("<p>No suite run yet. Run rules or tests to collect coverage.</p>");
+    else sections.push(table(
+      files.map(item => [item.file, item.passed, item.failed, item.skipped, item.total]),
       ["file", "passed", "failed", "skipped", "total"],
     ));
   }

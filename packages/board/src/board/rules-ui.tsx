@@ -80,7 +80,7 @@ export function RulesBadges({
   );
 }
 
-export function RulesSection({ docId }: { docId?: string }) {
+export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: string[] }) {
   const [rules, setRules] = React.useState<Rule[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
@@ -213,6 +213,7 @@ export function RulesSection({ docId }: { docId?: string }) {
         <ul>
           {rules
             .filter(rule => filter === "all" || rule.status === filter)
+            .filter(rule => !blockIds?.length || rule.blockIds.some(id => blockIds.includes(id)))
             .toSorted((a, b) => sort === "status" ? a.status.localeCompare(b.status) : sort === "updated" ? (b.updatedAt ?? 0) - (a.updatedAt ?? 0) : ["blocker", "high", "medium", "low"].indexOf(a.severity) - ["blocker", "high", "medium", "low"].indexOf(b.severity))
             .map(rule => (
             <li key={rule.id} data-status={rule.status}>

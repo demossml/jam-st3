@@ -30,6 +30,7 @@ export function AnalysisPanel({
   const [findings, setFindings] = React.useState<Finding[]>([]);
   const [error, setError] = React.useState<string | null>(null);
   const [tab, setTab] = React.useState<"findings" | "rules">("findings");
+  const [ruleBlocks, setRuleBlocks] = React.useState<string[]>([]);
   const [filter, setFilter] = React.useState<
     "all" | "blocker" | "high" | "medium" | "low"
   >("all");
@@ -185,6 +186,9 @@ export function AnalysisPanel({
                         </small>
                         <p>{finding.detail}</p>
                         <em>{finding.recommendation}</em>
+                        {finding.blockIds.length ? (
+                          <button type="button" onClick={() => { setRuleBlocks(finding.blockIds); setTab("rules"); }}>Rules</button>
+                        ) : null}
                         {finding.codeRefs?.length ? (
                           <div className="board-analysis-refs">
                             {finding.codeRefs.slice(0, 4).join(" · ")}
@@ -196,7 +200,7 @@ export function AnalysisPanel({
                 ) : null}
                   </>
                 ) : (
-                  <RulesSection docId={docId} />
+                  <RulesSection docId={docId} blockIds={ruleBlocks} />
                 )}
                 <footer>
                   <button
