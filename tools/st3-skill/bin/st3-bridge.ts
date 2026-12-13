@@ -16,6 +16,9 @@ import { startCodeWatcher } from "../src/sync-watch";
 import { getSyncSetting } from "../src/db";
 import { recoverBridgeState } from "../src/startup";
 import { runSync } from "../src/sync";
+import { refreshTestIndex } from "../src/analysis/test-index";
+import { listAllRules } from "../src/analysis/rule-store";
+import { linkRulesToTests } from "../src/analysis/rule-engine";
 
 const configPath =
   process.argv.find(arg => arg.startsWith("--config="))?.slice(9) ??
@@ -85,6 +88,13 @@ const main = async () => {
   const server = await startServer(config, actions, startedAt, db);
   await bridge.start();
   const stopWatcher = startCodeWatcher(config.codeRoots, () => {
+    try {
+      const tests = refreshTestIndex(db, config.codeRoots);
+      const linked = linkRulesToTests(db, listAllRules(db));
+      log.info("test index refreshed by watcher", { tests: tests.length, linked });
+    } catch (error) {
+      log.warn("test index refresh failed", { error: String(error) });
+    }
     for (const docId of bridge.docs()) {
       const auto = config.autoSync || Boolean(getSyncSetting(db, docId)?.auto);
       if (!auto) continue;

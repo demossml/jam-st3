@@ -481,3 +481,5 @@ business-logic test system.
 - 2026-12-13 - empty POST body parsing fixed for approve/dismiss/reopen.
 
 - 2026-12-13 - live pass-after-fail verified; temp test/rule/block removed.
+
+- 2026-12-13 - watcher verified: touching a test refreshes index and relinks rules.
