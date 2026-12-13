@@ -2873,6 +2873,7 @@ function DocumentStatus({
   onToggleAgent,
   onShare,
   onTitleChange,
+  sectionTabs,
 }: {
   title: string;
   users: IBoardPresenceUser[];
@@ -2893,6 +2894,7 @@ function DocumentStatus({
   onToggleAgent: () => void;
   onShare: () => void;
   onTitleChange: (title: string) => void;
+  sectionTabs?: React.ReactNode;
 }) {
   const [accountOpen, setAccountOpen] = React.useState(false);
   const accountRef = React.useRef<HTMLDivElement>(null);
@@ -3041,6 +3043,7 @@ function DocumentStatus({
             </span>
           </>
         ) : null}
+        {sectionTabs}
         <span className="board-status-divider" aria-hidden="true" />
         {user ? (
           <div className="board-user" ref={accountRef}>
@@ -6164,7 +6167,6 @@ function BoardSurface({
   return (
     <>
       <BoardFrame className="board-frame">
-        <SectionTabs state={state} active={activeSection} onChange={setActiveSection} />
         <AdaptiveGrid
           zoom={zoom}
           x={state.viewport.x}
@@ -6591,6 +6593,7 @@ function BoardSurface({
               setAgentOpen(false);
               setActiveCommentId(null);
             }}
+            sectionTabs={<SectionTabs state={state} active={activeSection} onChange={setActiveSection} />}
             onToggleAgent={() => {
               setAgentOpen(open => !open);
               setCommentsOpen(false);

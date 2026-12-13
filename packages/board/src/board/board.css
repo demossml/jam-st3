@@ -4697,3 +4697,14 @@
   cursor: pointer;
 }
 .board-section-tabs button[data-active] { background: #111827; color: #fff; }
+
+.board-top .board-section-tabs {
+  position: static;
+  transform: none;
+  box-shadow: none;
+  background: transparent;
+  padding: 0 2px;
+  max-width: min(42vw, 560px);
+  flex-shrink: 1;
+}
+.board-top .board-section-tabs button { padding: 4px 8px; font-size: 11px; }
