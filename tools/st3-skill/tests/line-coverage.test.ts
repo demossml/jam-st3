@@ -53,3 +53,15 @@ describe("coverage snapshots", () => {
     assert.equal(history[1]?.percent, 50);
   });
 });
+
+describe("coverage retention", () => {
+  it("keeps snapshots per document", () => {
+    const db = openDb(":memory:");
+    recordCoverageSnapshot(db, "other", [{ file: "b.ts", covered: 1, total: 2, percent: 50 }]);
+    for (let index = 0; index < 55; index += 1) recordCoverageSnapshot(db, "doc", [{ file: "a.ts", covered: index, total: 100, percent: index }]);
+    const docHistory = listCoverageHistory(db, "doc", 100);
+    const otherHistory = listCoverageHistory(db, "other", 100);
+    assert.equal(docHistory.length, 50);
+    assert.equal(otherHistory.length, 1);
+  });
+});

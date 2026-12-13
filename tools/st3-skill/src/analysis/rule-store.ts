@@ -254,7 +254,7 @@ export const recordCoverageSnapshot = (db: DatabaseSync, docId: string, files: A
   const id = `cov-${randomUUID()}`;
   db.prepare("INSERT INTO coverage_snapshots (id, doc_id, percent, files_json, suite_id, created_at) VALUES (?,?,?,?,?,?)")
     .run(id, docId, percent, JSON.stringify(files), suiteId ?? null, Date.now());
-  db.prepare("DELETE FROM coverage_snapshots WHERE id NOT IN (SELECT id FROM coverage_snapshots ORDER BY created_at DESC LIMIT 50)").run();
+  db.prepare("DELETE FROM coverage_snapshots WHERE doc_id = ? AND id NOT IN (SELECT id FROM coverage_snapshots WHERE doc_id = ? ORDER BY created_at DESC LIMIT 50)").run(docId, docId);
   return { id, percent, covered, total };
 };
 
