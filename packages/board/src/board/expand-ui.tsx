@@ -1,3 +1,4 @@
+/* oxlint-disable max-lines-per-function */
 import * as React from "react";
 import { createPortal } from "react-dom";
 
@@ -90,6 +91,32 @@ function CodeMapBody({
   );
 }
 
+function RefreshButton({
+  docId,
+  parentId,
+  onRefresh,
+}: {
+  docId?: string;
+  parentId: string;
+  onRefresh: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => {
+        if (!docId) return;
+        void fetch(`${BRIDGE}/st3/expand`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ docId, parentId, level: 2 }),
+        }).then(onRefresh);
+      }}
+    >
+      Refresh
+    </button>
+  );
+}
+
 export function CodeMapPanel({
   docId,
   parentId,
@@ -111,6 +138,7 @@ export function CodeMapPanel({
     }>;
     error?: string;
   } | null>(null);
+  const [reload, setReload] = React.useState(0);
   React.useEffect(() => {
     if (!docId) return;
     fetch(`${BRIDGE}/st3/code-map`, {
@@ -121,7 +149,7 @@ export function CodeMapPanel({
       .then(response => response.json())
       .then(setData)
       .catch(error => setData({ error: String(error) }));
-  }, [docId, parentId]);
+  }, [docId, parentId, reload]);
   return createPortal(
     <div className="board-codemap-backdrop" onPointerDown={onClose}>
       <div
@@ -129,10 +157,17 @@ export function CodeMapPanel({
         onPointerDown={event => event.stopPropagation()}
       >
         <header>
-          <span>Code map · {parentId}</span>
-          <button type="button" onClick={onClose}>
-            ×
-          </button>
+          <span>Focus / {parentId}</span>
+          <span>
+            <RefreshButton
+              docId={docId}
+              parentId={parentId}
+              onRefresh={() => setReload(value => value + 1)}
+            />
+            <button type="button" onClick={onClose}>
+              ×
+            </button>
+          </span>
         </header>
         <CodeMapBody data={data} />
       </div>
