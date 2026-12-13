@@ -64,6 +64,8 @@ import {
   ObjectExpansionMenu,
 } from "./expand-ui";
 import { SyncBar } from "./sync-bar";
+import { SectionTabs } from "./section-tabs";
+import { sectionContents } from "./section";
 import { AnalysisPanel } from "./analysis-ui";
 import { RulesBadges } from "./rules-ui";
 import { withTimeout } from "./with-timeout";
@@ -4971,6 +4973,7 @@ function BoardSurface({
   role: BoardRole;
   user?: BoardUser | null;
 }) {
+  const [activeSection, setActiveSection] = React.useState<string | null>(null);
   const [chromeHidden, setChromeHidden] = React.useState(false);
   const readOnly = role === "viewer";
   const [shareOpen, setShareOpen] = React.useState(false);
@@ -6081,7 +6084,10 @@ function BoardSurface({
   };
 
   const renderedOrder = React.useMemo(() => {
-    if (state.doc.order.length <= 80) return state.doc.order;
+    const baseOrder = activeSection
+      ? [activeSection, ...sectionContents(activeSection, state.doc, state.positions)]
+      : state.doc.order;
+    if (baseOrder.length <= 80) return baseOrder;
     const view = api.viewport.visible();
     const scale = state.viewport.zoom || 1;
     const rawWidth = view.right - view.left;
@@ -6093,7 +6099,7 @@ function BoardSurface({
     const padX = Math.max(600 / scale, width);
     const padY = Math.max(600 / scale, height);
     const selected = new Set(state.selected);
-    return state.doc.order.filter(id => {
+    return baseOrder.filter(id => {
       if (selected.has(id) || state.editing === id) return true;
       const position = state.positions[id];
       const size = state.doc.sizes[id];
@@ -6106,6 +6112,7 @@ function BoardSurface({
       );
     });
   }, [
+    activeSection,
     api,
     state.doc.order,
     state.doc.sizes,
@@ -6148,9 +6155,16 @@ function BoardSurface({
     }),
   });
 
+  const visibleConnectors = React.useMemo(() => {
+    if (!activeSection) return state.doc.connectors;
+    const inside = new Set([activeSection, ...sectionContents(activeSection, state.doc, state.positions)]);
+    return state.doc.connectors.filter(connector => inside.has(connector.from.objectId) && inside.has(connector.to.objectId));
+  }, [activeSection, state.doc, state.positions]);
+
   return (
     <>
       <BoardFrame className="board-frame">
+        <SectionTabs state={state} active={activeSection} onChange={setActiveSection} />
         <AdaptiveGrid
           zoom={zoom}
           x={state.viewport.x}
@@ -6202,7 +6216,7 @@ function BoardSurface({
                 <path d="M5 0 L10 5 L5 10 L0 5 Z" fill="context-stroke" />
               </marker>
             </defs>
-            {state.doc.connectors
+            {visibleConnectors
               .filter(connector => !connector.hidden)
               .map(connector => (
                 <BoardConnector
@@ -6211,7 +6225,7 @@ function BoardSurface({
                   className="board-edge"
                 />
               ))}
-            {state.doc.connectors
+            {visibleConnectors
               .filter(connector => !connector.hidden)
               .map(connector => (
                 <path
@@ -6269,7 +6283,7 @@ function BoardSurface({
             height={3000}
             aria-hidden="true"
           >
-            {state.doc.connectors
+            {visibleConnectors
               .filter(connector => !connector.hidden)
               .map(connector => {
                 const style = connectorStyle(connector);
@@ -6363,7 +6377,7 @@ function BoardSurface({
           />
           <RulesBadges state={state} docId={docId} />
           <ConnectDropMenu state={state} api={api} />
-          {state.doc.connectors
+          {visibleConnectors
             .filter(connector => !connector.hidden)
             .map(connector => {
               if (!connector.label || labelEdit?.id === connector.id)

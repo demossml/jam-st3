@@ -4671,3 +4671,29 @@
 .board-rule-runs { margin-top: 8px; }
 .board-rule-run { max-height: 90px; overflow: auto; background: #f8fafc; padding: 4px; font-size: 10px; }
 .board-rule-run.fail { border-left: 3px solid #d93025; }
+
+.board-section-tabs {
+  position: absolute;
+  z-index: 60;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 4px;
+  max-width: calc(100% - 24px);
+  overflow-x: auto;
+  padding: 4px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .92);
+  box-shadow: 0 4px 18px rgba(15, 23, 42, .16);
+}
+.board-section-tabs button {
+  border: 0;
+  border-radius: 7px;
+  padding: 5px 10px;
+  background: transparent;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.board-section-tabs button[data-active] { background: #111827; color: #fff; }

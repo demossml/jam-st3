@@ -695,6 +695,31 @@ const SCHEMAS: IToolDefinition[] = [
       additionalProperties: false,
     },
   },
+  {
+    name: "board_create_sections",
+    description: "Create section-tab containers around groups of existing objects. Each section becomes a board tab in the UI.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        docId: { type: "string" },
+        sections: {
+          type: "array", minItems: 1, maxItems: 24,
+          items: {
+            type: "object",
+            properties: {
+              title: { type: "string" },
+              objectIds: { type: "array", minItems: 1, maxItems: 200, items: { type: "string" } },
+              id: { type: "string" },
+            },
+            required: ["title", "objectIds"],
+            additionalProperties: false,
+          },
+        },
+      },
+      required: ["docId", "sections"],
+      additionalProperties: false,
+    },
+  },
 ];
 
 export const toolDefinitions = () => [...SCHEMAS, ...FOCUS_SCHEMAS, ...EXPAND_SCHEMAS, ...RULE_SCHEMAS];
@@ -1003,6 +1028,7 @@ const alignTool: IHandler = async (context, args) => {
     : undefined;
   const diagramId = optionalString(args.diagramId, "diagramId");
   context.beginWrite?.(docId);
+  const made: string[] = [];
   const result = await context.board.write(docId, current => {
     const base = current ?? emptySnapshot();
     const targets =
@@ -1780,6 +1806,40 @@ const setCodeRefsTool: IHandler = async (context, args) => {
   return { rev: result.rev, objectIds, codeRefs };
 };
 
+const createSectionsTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const sections = Array.isArray(args.sections) ? args.sections.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object")) : [];
+  if (sections.length === 0) throw new Error("sections required");
+  context.beginWrite?.(docId);
+  const made: string[] = [];
+  const result = await context.board.write(docId, current => {
+    const next = structuredClone(current ?? emptySnapshot());
+    for (const [index, section] of sections.entries()) {
+      const ids = Array.isArray(section.objectIds) ? section.objectIds.filter((id): id is string => typeof id === "string" && Boolean(next.doc.objects[id])) : [];
+      if (ids.length === 0) continue;
+      const boxes = ids.map(id => ({ position: next.positions[id], size: next.doc.sizes[id] })).filter((item): item is { position: { x: number; y: number }; size: { width: number; height: number } } => Boolean(item.position && item.size));
+      if (boxes.length === 0) continue;
+      const left = Math.min(...boxes.map(item => item.position.x)) - 48;
+      const top = Math.min(...boxes.map(item => item.position.y)) - 72;
+      const right = Math.max(...boxes.map(item => item.position.x + item.size.width)) + 48;
+      const bottom = Math.max(...boxes.map(item => item.position.y + item.size.height)) + 48;
+      const base = typeof section.id === "string" && section.id ? section.id : `section-${index + 1}`;
+      let id = base;
+      let suffix = 2;
+      while (next.doc.objects[id]) id = `${base}-${suffix++}`;
+      next.doc.objects[id] = { id, kind: "section", text: String(section.title ?? `Section ${index + 1}`), color: "shape-white" };
+      next.doc.sizes[id] = { width: right - left, height: bottom - top };
+      next.positions[id] = { x: left, y: top };
+      next.doc.order.unshift(id);
+      made.push(id);
+    }
+    return next;
+  });
+  context.noteWrite?.(docId, result.rev);
+  return { rev: result.rev, sectionIds: made };
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
   board_plan_read: planRead,
@@ -1789,6 +1849,7 @@ const HANDLERS: Record<string, IHandler> = {
   board_connect: connectTool,
   board_align: alignTool,
   board_patch_parts: patchPartsTool,
+ board_create_sections: createSectionsTool,
  board_set_code_refs: setCodeRefsTool,
   board_delete_parts: deletePartsTool,
   board_layout: layoutTool,

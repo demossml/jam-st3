@@ -133,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (39)
+### MCP tools (40)
 
 | Tool | Purpose |
 |---|---|
@@ -144,7 +144,7 @@ st3 uninstall [--purge]
 | `board_diagram` | Compile a flow diagram from a semantic spec |
 | `board_connect` | Add/update arrows only; does not touch blocks |
 | `board_align` | Align existing positions only |
-| `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/kind/size/outline only |
+| `board_create_sections` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/kind/size/outline only |
 | `board_delete_parts` | Delete explicit object ids only |
 | `board_layout` | Relayout existing diagram scope |
 | `board_validate` | Structural + semantic validation |

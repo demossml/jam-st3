@@ -138,7 +138,7 @@ settings and bridge health.
 
 ## What the agent gets
 
-St3 exposes **39 MCP tools**.
+St3 exposes **40 MCP tools**.
 
 ### Read, plan and draw
 
@@ -151,7 +151,7 @@ St3 exposes **39 MCP tools**.
 | `board_diagram` | Compile a flow diagram from nodes/edges |
 | `board_connect` | Add/update arrows only |
 | `board_align` | Align existing objects only |
-| `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/size/outline of explicit ids |
+| `board_create_sections` (section tabs from object groups), `board_set_code_refs` (set `provenance.codeRefs` on blocks without provenance), `board_patch_parts` | Patch text/color/size/outline of explicit ids |
 | `board_delete_parts` | Delete explicit ids |
 | `board_layout` | Re-layout an existing diagram |
 | `board_validate` | Structural, semantic and provenance validation |
@@ -280,6 +280,14 @@ For useful analysis, attach exact refs such as
 `backend/src/loyalty/phone.ts#normalizePhoneRu` to the relevant blocks.
 
 ---
+
+## Section tabs
+
+Board `section` objects are shown as browser-like tabs. `All` shows the full
+board; selecting a section hides objects and connectors outside that section,
+so each logical diagram can be viewed and edited independently. T3 can split a
+large board into tabs with `board_create_sections`: pass logical groups and the
+tool creates section containers around them.
 
 ## Focus scopes
 
