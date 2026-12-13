@@ -318,11 +318,36 @@ const status = async () => {
 
 const writeReport = (file: string, data: unknown, html = false) => {
   const json = JSON.stringify(data, null, 2);
-  if (html || file.endsWith(".html")) {
-    writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>St3 report</title><style>body{font:13px/1.5 ui-monospace,monospace;padding:24px;background:#0b1020;color:#e5e7eb}pre{white-space:pre-wrap}</style><h1>St3 report</h1><pre>${json.replace(/&/g, "&amp;").replace(/</g, "&lt;")}</pre>`);
-  } else {
+  if (!html && !file.endsWith(".html")) {
     writeFileSync(file, json);
+    return;
   }
+  const escape = (value: unknown) => String(value ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;");
+  const table = (rows: Array<Array<unknown>>, head: string[]) => `
+    <table><thead><tr>${head.map(cell => `<th>${escape(cell)}</th>`).join("")}</tr></thead>
+    <tbody>${rows.map(row => `<tr>${row.map(cell => `<td>${escape(cell)}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  const value = data as Record<string, unknown>;
+  const sections: string[] = [];
+  if (Array.isArray(value.findings)) {
+    sections.push(`<h2>Findings (${value.findings.length})</h2>` + table(
+      (value.findings as Array<Record<string, unknown>>).map(item => [item.severity, item.category, item.title, (item.blockIds as unknown[] | undefined)?.join(", ")]),
+      ["severity", "category", "title", "blocks"],
+    ));
+  }
+  if (Array.isArray(value.results)) {
+    sections.push(`<h2>Rules (${value.results.length})</h2>` + table(
+      (value.results as Array<Record<string, unknown>>).map(item => {
+        const rule = (item.rule ?? {}) as Record<string, unknown>;
+        return [rule.status, rule.severity, rule.title];
+      }),
+      ["status", "severity", "rule"],
+    ));
+  }
+  if (Array.isArray(value.matched)) {
+    sections.push(`<h2>Compare</h2><p>matched ${value.matched.length} · onlyA ${(value.onlyA as unknown[] | undefined)?.length ?? 0} · onlyB ${(value.onlyB as unknown[] | undefined)?.length ?? 0}</p>`);
+  }
+  if (sections.length === 0) sections.push(`<h2>Raw</h2><pre>${escape(json)}</pre>`);
+  writeFileSync(file, `<!doctype html><meta charset="utf-8"><title>St3 report</title><style>body{font:13px/1.5 ui-monospace,monospace;padding:24px;background:#f8fafc;color:#0f172a}table{border-collapse:collapse;width:100%;margin:8px 0 20px}th,td{border:1px solid #cbd5e1;padding:6px;text-align:left;vertical-align:top}th{background:#e2e8f0}pre{white-space:pre-wrap}</style><h1>St3 report</h1>${sections.join("")}`);
 };
 
 const runAnalysis = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {

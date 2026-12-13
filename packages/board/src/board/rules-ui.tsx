@@ -1,4 +1,4 @@
-/* oxlint-disable max-lines-per-function, react/set-state-in-effect */
+/* oxlint-disable max-lines-per-function, complexity, react/set-state-in-effect */
 import * as React from "react";
 
 const BRIDGE = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
@@ -87,6 +87,8 @@ export function RulesSection({ docId }: { docId?: string }) {
   const [detail, setDetail] = React.useState<{ rule: Rule; tests: Array<{ testId: string; authoritative: boolean; source: string }> } | null>(null);
   const [proposal, setProposal] = React.useState<{ id: string; testPath: string; patch: string } | null>(null);
   const [filter, setFilter] = React.useState<string>("all");
+  const [compareDoc, setCompareDoc] = React.useState("");
+  const [compare, setCompare] = React.useState<{ matched?: unknown[]; onlyA?: unknown[]; onlyB?: unknown[] } | null>(null);
   const [coverage, setCoverage] = React.useState<{ tests: number; linkedTests: number; unlinkedTests: number; latest: { passed: number; failed: number; total: number } | null } | null>(null);
   const [sort, setSort] = React.useState<"severity" | "status" | "updated">("severity");
   const load = React.useCallback(async () => {
@@ -132,6 +134,17 @@ export function RulesSection({ docId }: { docId?: string }) {
     } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
   };
 
+  const compareRules = async () => {
+    if (!docId || !compareDoc.trim()) return;
+    setError(null);
+    try {
+      const response = await fetch(`${BRIDGE}/st3/rules/compare`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docA: docId, docB: compareDoc.trim() }) });
+      const data = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
+      setCompare(data as typeof compare);
+    } catch (cause) { setError(String(cause)); }
+  };
+
   const openRule = async (ruleId: string) => {
     setError(null);
     try {
@@ -170,6 +183,8 @@ export function RulesSection({ docId }: { docId?: string }) {
         <strong>Business rules</strong>
         <small>{coverage ? `${coverage.tests} tests · ${coverage.linkedTests} linked · ${coverage.unlinkedTests} unlinked${coverage.latest ? ` · ${coverage.latest.passed}/${coverage.latest.total} pass` : ""}` : ""}</small>
         <span>
+          <input value={compareDoc} onChange={event => setCompareDoc(event.target.value)} placeholder="doc B" aria-label="Compare document" />
+          <button type="button" onClick={() => void compareRules()} disabled={busy || !compareDoc.trim()}>Compare</button>
           <select value={filter} onChange={event => setFilter(event.target.value)} aria-label="Rule filter">
             <option value="all">all</option>
             <option value="passing">passing</option>
@@ -206,6 +221,7 @@ export function RulesSection({ docId }: { docId?: string }) {
           ))}
         </ul>
       )}
+      {compare ? <p className="board-rule-compare">A/B: matched {compare.matched?.length ?? 0} · onlyA {compare.onlyA?.length ?? 0} · onlyB {compare.onlyB?.length ?? 0}</p> : null}
       {detail ? (
         <div className="board-rule-detail">
           <header><strong>{detail.rule.title}</strong><button type="button" onClick={() => setDetail(null)}>Close</button></header>

@@ -4651,3 +4651,5 @@
 
 .board-analysis-tabs { display: flex; gap: 4px; margin: 6px 0 10px; }
 .board-analysis-tabs button[data-active] { background: #111827; color: #fff; }
+
+.board-rule-compare { font-size: 11px; margin: 6px 0; color: #374151; }
