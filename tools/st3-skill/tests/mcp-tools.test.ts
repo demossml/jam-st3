@@ -78,6 +78,7 @@ describe("mcp tools", () => {
       "board_expand_block",
       "board_collapse_block",
       "board_children",
+ "board_code_resolve",
     ]);
   });
 

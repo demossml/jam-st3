@@ -53,6 +53,7 @@ import { focusApi } from "../focus/api";
 import { expandScope } from "../focus/graph";
 import { applyScopedPatch } from "../focus/patch";
 import { addExpansionChildren, applyExpansion, completeExpansion, expansionChildren, setExpansionCollapsedV2, type IExpansionChildSpec } from "../expand/apply";
+import { searchSymbols } from "../expand/code-index";
 import {
   validateBoard,
   validateDiagram,
@@ -72,6 +73,7 @@ export type IToolContext = {
   board: IBoardClient;
   allowWrite: boolean;
   allowedDocs?: string[];
+  codeRoots?: string[];
   db?: DatabaseSync;
   noteWrite?: (docId: string, rev: number) => void;
   beginWrite?: (docId: string) => void;
@@ -1534,10 +1536,23 @@ const childrenTool: IHandler = async (context, args) => {
   return { parentId, childIds: expansionChildren(read.snapshot ?? emptySnapshot(), parentId) };
 };
 
+
+const codeResolveTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const parentId = str(args, "parentId");
+  if (!context.codeRoots?.length) throw new Error("codeRoots not configured");
+  const read = await context.board.read(docId);
+  const parent = read.snapshot?.doc.objects[parentId];
+  if (!parent) throw new Error("block not found");
+  const query = typeof args.query === "string" ? args.query : parent.text;
+  return { query, candidates: searchSymbols(context.codeRoots, query) };
+};
+
 const EXPAND_SCHEMAS: IToolDefinition[] = [
   { name: "board_expand_block", description: "Expand a block into child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, level: { type: "number" }, codeHash: { type: "string" }, generatorVersion: { type: "number" }, children: { type: "array", items: { type: "object" } } }, required: ["docId", "parentId", "children"], additionalProperties: false } },
   { name: "board_collapse_block", description: "Collapse or expand child blocks.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, collapsed: { type: "boolean" } }, required: ["docId", "parentId"], additionalProperties: false } },
   { name: "board_children", description: "List child ids of an expanded block.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
+  { name: "board_code_resolve", description: "Resolve a block text to code symbol candidates.", inputSchema: { type: "object", properties: { docId: { type: "string" }, parentId: { type: "string" }, query: { type: "string" } }, required: ["docId", "parentId"], additionalProperties: false } },
 ];
 
 const HANDLERS: Record<string, IHandler> = {
@@ -1572,6 +1587,7 @@ const HANDLERS: Record<string, IHandler> = {
   board_expand_block: expandBlockTool,
   board_collapse_block: collapseBlockTool,
   board_children: childrenTool,
+  board_code_resolve: codeResolveTool,
 };
 
 export const callTool = async (

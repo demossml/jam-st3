@@ -1,5 +1,7 @@
+/* oxlint-disable complexity */
 import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
+import { join, relative } from "node:path";
 import ts from "typescript";
 
 export type ICodeSymbol = {
@@ -81,3 +83,96 @@ export const indexTypeScript = (file: string, text: string): ICodeIndex => {
 
 export const indexFile = (file: string): ICodeIndex =>
   indexTypeScript(file, readFileSync(file, "utf8"));
+
+export type ICodeCandidate = {
+  codeRef: string;
+  file: string;
+  symbol: string;
+  kind: ICodeSymbol["kind"];
+  startLine: number;
+  endLine: number;
+  score: number;
+};
+
+const normalize = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^a-z0-9а-я]+/gi, " ")
+    .trim();
+
+const tokensOf = (value: string) => normalize(value).split(/\s+/).filter(Boolean);
+
+const walk = (root: string, dir: string, out: string[], limit: number) => {
+  if (out.length >= limit) return;
+  const entries = (() => {
+    try {
+      return readdirSync(join(root, dir), { withFileTypes: true });
+    } catch {
+      return [];
+    }
+  })();
+  for (const entry of entries) {
+    if (out.length >= limit) return;
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git" || entry.name === ".wrangler") continue;
+    const rel = dir ? `${dir}/${entry.name}` : entry.name;
+    if (entry.isDirectory()) walk(root, rel, out, limit);
+    else if (/\.(ts|tsx|js|jsx)$/.test(entry.name)) out.push(rel);
+  }
+};
+
+const scoreSymbol = (query: string, symbol: ICodeSymbol): number => {
+  const q = normalize(query);
+  const name = normalize(symbol.name);
+  if (!q || !name) return 0;
+  if (q === name) return 100;
+  if (q.startsWith(`${name} `)) return 95;
+  if (q.includes(name)) return 80 + Math.min(10, name.length / 5);
+  if (name.includes(q)) return 60;
+  const qTokens = new Set(tokensOf(query));
+  const nameTokens = tokensOf(symbol.name);
+  const shared = nameTokens.filter(token => qTokens.has(token)).length;
+  return shared > 0 ? 30 + shared * 5 : 0;
+};
+
+export const searchSymbols = (
+  roots: string[],
+  query: string,
+  limit = 5,
+): ICodeCandidate[] => {
+  const files: string[] = [];
+  for (const root of roots) walk(root, "", files, 5_000);
+  const candidates: ICodeCandidate[] = [];
+  for (const root of roots) {
+    for (const rel of files) {
+      const full = join(root, rel);
+      let index: ICodeIndex;
+      try {
+        index = indexFile(full);
+      } catch {
+        continue;
+      }
+      for (const symbol of index.symbols) {
+        const score = scoreSymbol(query, symbol);
+        if (score <= 0) continue;
+        candidates.push({
+          codeRef: relative(root, full),
+          file: full,
+          symbol: symbol.name,
+          kind: symbol.kind,
+          startLine: symbol.startLine,
+          endLine: symbol.endLine,
+          score,
+        });
+      }
+    }
+  }
+  const unique = new Map<string, ICodeCandidate>();
+  for (const candidate of candidates) {
+    const key = `${candidate.codeRef}#${candidate.symbol}`;
+    const existing = unique.get(key);
+    if (!existing || candidate.score > existing.score) unique.set(key, candidate);
+  }
+  return [...unique.values()]
+    .toSorted((a, b) => b.score - a.score || a.symbol.localeCompare(b.symbol))
+    .slice(0, limit);
+};

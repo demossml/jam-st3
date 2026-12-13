@@ -292,15 +292,52 @@ export function ObjectExpansionMenu({ docId }: { docId?: string }) {
     );
     element?.classList.add("st3-expanding");
     try {
-      const response = await fetch(`${BRIDGE}/st3/expand`, {
+      let response = await fetch(`${BRIDGE}/st3/expand`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ docId, parentId, level, mode, modeInput }),
       });
-      const data = (await response.json().catch(() => ({}))) as {
+      let data = (await response.json().catch(() => ({}))) as {
         error?: string;
         queued?: boolean;
+        candidates?: Array<{
+          codeRef: string;
+          symbol: string;
+          kind: string;
+          startLine: number;
+          endLine: number;
+        }>;
       };
+      if (response.status === 409 && data.candidates?.length) {
+        const choice = window.prompt(
+          [
+            "Найдено несколько совпадений:",
+            ...data.candidates.map(
+              (candidate, index) =>
+                `${index + 1}. ${candidate.symbol} (${candidate.kind}, L${candidate.startLine}-${candidate.endLine})`,
+            ),
+          ].join("\n"),
+          "1",
+        );
+        const picked = data.candidates[Number(choice) - 1];
+        if (!picked) {
+          setNotice("Разложение по коду отменено.");
+          return;
+        }
+        response = await fetch(`${BRIDGE}/st3/expand`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            docId,
+            parentId,
+            level,
+            mode,
+            modeInput,
+            codeRef: picked.codeRef,
+          }),
+        });
+        data = await response.json().catch(() => ({}));
+      }
       if (!response.ok)
         throw new Error(data.error ?? `HTTP ${response.status}`);
       setNotice(

@@ -7,7 +7,7 @@ import { emptySnapshot } from "./board/snapshot";
 import { createHash } from "node:crypto";
 import { resolve, relative } from "node:path";
 import { addExpansionChildren, applyExpansion, completeExpansion, failExpansion, setExpansionCollapsedV2, startDraftExpansion } from "./expand/apply";
-import { indexFile } from "./expand/code-index";
+import { indexFile, searchSymbols } from "./expand/code-index";
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
 import { createJob } from "./jobs";
@@ -296,13 +296,14 @@ const expandFromCode = async (
   deps: IActionDeps,
   docId: string,
   parentId: string,
+  codeRefOverride?: string,
 ) => {
   if (!deps.codeRoots?.length) throw new ActionError(400, "codeRoots not configured");
   const read = await deps.board.read(docId);
   const snapshot = read.snapshot ?? emptySnapshot();
   const parent = snapshot.doc.objects[parentId];
   if (!parent) throw new ActionError(404, "parent block not found");
-  const refs = parent.provenance?.codeRefs ?? [];
+  const refs = codeRefOverride ? [codeRefOverride] : (parent.provenance?.codeRefs ?? []);
   if (refs.length === 0) throw new ActionError(400, "codeRefs missing");
   const indexed = refs.map(ref => indexFile(safeCodePath(deps.codeRoots!, ref)));
   const codeHash = createHash("sha256")
@@ -357,7 +358,8 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/refresh" &&
       url.pathname !== "/st3/expansions/children" &&
       url.pathname !== "/st3/expansions/complete" &&
-      url.pathname !== "/st3/expansions/fail"
+      url.pathname !== "/st3/expansions/fail" &&
+      url.pathname !== "/st3/code-resolve"
     )
       return false;
     cors(request, response);
@@ -478,7 +480,24 @@ export const createActionHandler = (deps: IActionDeps) => {
           }
           json(response, 200, { ok: true, queued: status === "draft", reused: status !== "draft", parentId, level: 1, expansionId, anchor, status });
         } else {
-          json(response, 200, { ok: true, ...(await expandFromCode(deps, docId, parentId)) });
+          const read = await deps.board.read(docId);
+          const parent = read.snapshot?.doc.objects[parentId];
+          const explicit = textField(body, "codeRef");
+          let codeRef = explicit || undefined;
+          if (!codeRef) {
+            const refs = parent?.provenance?.codeRefs ?? [];
+            if (refs.length === 0) {
+              if (!deps.codeRoots?.length) throw new ActionError(400, "codeRoots not configured");
+              const candidates = searchSymbols(deps.codeRoots, parent?.text ?? "");
+              if (candidates.length === 0) throw new ActionError(400, "код для этого блока не найден");
+              if (candidates.length > 1) {
+                json(response, 409, { error: "ambiguous_code_refs", candidates });
+                return true;
+              }
+              codeRef = candidates[0]!.codeRef;
+            }
+          }
+          json(response, 200, { ok: true, ...(await expandFromCode(deps, docId, parentId, codeRef)) });
         }
       } else if (url.pathname === "/st3/collapse") {
         const docId = textField(body, "docId");
@@ -528,6 +547,16 @@ export const createActionHandler = (deps: IActionDeps) => {
         const refs = parent.provenance?.codeRefs ?? [];
         const files = refs.map(ref => indexFile(safeCodePath(deps.codeRoots!, ref)));
         json(response, 200, { ok: true, files });
+      } else if (url.pathname === "/st3/code-resolve") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        if (!docId || !parentId || !deps.codeRoots?.length) throw new ActionError(400, "docId, parentId, codeRoots required");
+        const read = await deps.board.read(docId);
+        const parent = read.snapshot?.doc.objects[parentId];
+        if (!parent) throw new ActionError(404, "block not found");
+        const query = textField(body, "query") || parent.text;
+        const candidates = searchSymbols(deps.codeRoots, query);
+        json(response, 200, { ok: true, query, candidates });
       } else if (url.pathname === "/st3/expansions/children") {
         const docId = textField(body, "docId");
         const parentId = textField(body, "parentId");

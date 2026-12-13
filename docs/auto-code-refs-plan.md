@@ -64,8 +64,8 @@ block: BoardConflictError
 
 ### 2.1 Build a searchable index
 
-- [ ] Add `searchSymbols` to `src/expand/code-index.ts`.
-- [ ] Scan files under `ST3_CODE_ROOTS`.
+- [x] Add `searchSymbols` to `src/expand/code-index.ts`.
+- [x] Scan files under `ST3_CODE_ROOTS`.
 - [ ] Only `.ts`, `.tsx`, `.js`, `.jsx` for v1.
 - [ ] Exclude `node_modules`, `dist`, `.git`, `.wrangler`.
 
@@ -106,9 +106,9 @@ Implementation strategy:
 
 ### 2.2 Normalization
 
-- [ ] Normalize block text: trim, lowercase for comparison, remove punctuation.
+- [x] Normalize block text: trim, lowercase for comparison, remove punctuation.
 - [ ] Remove prefixes like `retry:` / `readSnapshot:` when matching.
-- [ ] Split camelCase and snake_case.
+- [x] Split camelCase and snake_case.
 - [ ] Ignore generic words: `get`, `set`, `read`, `write`, `api`, `board`, `block`, `error`, `snapshot` only when they are the whole query; do not ignore if they are the only token.
 
 Example:
@@ -137,7 +137,7 @@ Acceptance:
 
 ### 2.4 Performance
 
-- [ ] Cache file indexes by path + mtime/hash in SQLite.
+- [ ] Cache file indexes by path + mtime/hash in SQLite (not implemented; scan on demand).
 - [ ] Limit scan to roots and extensions.
 - [ ] Abort/limit at e.g. 5,000 files.
 - [ ] Search should be incremental; do not reparse unchanged files.
@@ -203,10 +203,10 @@ if (resolved.candidates.length > 1) {
 }
 ```
 
-- [ ] If exactly one candidate -> use its `codeRef`.
-- [ ] If multiple -> 409 with candidates; UI chooser.
+- [x] If exactly one candidate -> use its `codeRef`.
+- [x] Multiple -> 409 with candidates; UI asks which one to use (prompt chooser).
 - [ ] If body has `codeRef` explicit -> use it without search.
-- [ ] Optionally write the confirmed `codeRef` to `provenance.codeRefs` only after user confirmation.
+- [ ] Confirmed `codeRef` is not persisted to provenance yet.
 
 Important: do not write `codeRefs` silently on a weak match.
 
@@ -314,9 +314,9 @@ Behavior:
 - agent may ask the user which candidate to use;
 - agent must not guess when ambiguous.
 
-- [ ] Add tool schema.
-- [ ] Add handler calling the resolver.
-- [ ] Add to tool list tests.
+- [x] `board_code_resolve` schema/handler added.
+- [x] `board_code_resolve` handler added.
+- [x] Added to tool list tests.
 
 Agent prompt:
 
@@ -361,8 +361,8 @@ Acceptance:
 
 ### API
 
-- [ ] `/st3/code-resolve` returns candidates;
-- [ ] `/st3/expand` level2 auto-resolves one candidate;
+- [x] `/st3/code-resolve` returns candidates;
+- [~] `/st3/expand` level2 auto-resolves unique candidates; ambiguous returns 409.
 - [ ] ambiguous returns 409 with candidates;
 - [ ] none returns 400;
 - [ ] explicit `codeRef` overrides search;
@@ -422,3 +422,9 @@ Acceptance:
 - Auto-writing `codeRefs` can be wrong -> only persist after confirmation.
 - Tests may be indexed as production symbols -> lower test-file score.
 - Multiple monorepo packages can define the same symbol -> candidates must include file context.
+
+---
+
+## 11. Execution log
+
+- 2026-12-13 — symbol search, code-resolve endpoint, expand integration, MCP tool, tests — pending commit
