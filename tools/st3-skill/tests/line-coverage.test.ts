@@ -32,12 +32,14 @@ describe("rule line coverage", () => {
     const root = mkdtempSync(join(tmpdir(), "st3-rule-lines-"));
     writeFileSync(join(root, "a.ts"), "export function foo() {\n  return 1;\n}\nexport function bar() {\n  return 2;\n}\n");
     const file = join(root, "coverage-final.json");
-    writeFileSync(file, JSON.stringify({ "a.ts": { path: "a.ts", statementMap: { "0": { start: { line: 1 }, end: { line: 3 } }, "1": { start: { line: 4 }, end: { line: 6 } } }, s: { "0": 1, "1": 0 } } }));
+    writeFileSync(file, JSON.stringify({ "a.ts": { path: "a.ts", statementMap: { "0": { start: { line: 1 }, end: { line: 3 } }, "1": { start: { line: 4 }, end: { line: 6 } } }, s: { "0": 1, "1": 0 }, branchMap: { "0": { locations: [{ start: { line: 2 }, end: { line: 2 } }] } }, b: { "0": [1, 0] } } }));
     process.env.ST3_COVERAGE_FILE = file;
     const result = ruleLineCoverage(root, ["a.ts#foo"]);
     delete process.env.ST3_COVERAGE_FILE;
     assert.equal(result.total, 3);
     assert.equal(result.covered, 3);
+    assert.equal(result.branchCovered, 1);
+    assert.equal(result.branchTotal, 2);
   });
 });
 

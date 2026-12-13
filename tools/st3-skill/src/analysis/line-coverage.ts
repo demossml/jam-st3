@@ -54,6 +54,8 @@ export const ruleLineCoverage = (root: string, codeRefs: string[]) => {
   const { raw } = loadCoverageRaw(root);
   let covered = 0;
   let total = 0;
+  let branchCovered = 0;
+  let branchTotal = 0;
   for (const ref of codeRefs) {
     const [rel, symbol] = ref.split("#");
     if (!rel || !symbol) continue;
@@ -75,6 +77,13 @@ export const ruleLineCoverage = (root: string, codeRefs: string[]) => {
     }
     total += lines.size;
     covered += [...lines.values()].filter(Boolean).length;
+    for (const [id, branch] of Object.entries(entry[1].branchMap ?? {})) {
+      const inRange = branch.locations.some(location => location.start.line <= end && location.end.line >= start);
+      if (!inRange) continue;
+      const counts = entry[1].b?.[id] ?? [];
+      branchTotal += counts.length;
+      branchCovered += counts.filter(count => count > 0).length;
+    }
   }
-  return { covered, total, percent: total ? Math.round((covered / total) * 100) : null };
+  return { covered, total, percent: total ? Math.round((covered / total) * 100) : null, branchCovered, branchTotal, branchPercent: branchTotal ? Math.round((branchCovered / branchTotal) * 100) : null };
 };
