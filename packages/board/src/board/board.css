@@ -4386,7 +4386,7 @@
 .board-expansion-badge {
   position: absolute;
   z-index: 5;
-  transform: translate(-50%, -50%) scale(var(--board-inv, 1));
+  transform: translate(-50%, -50%);
   border: 1px solid #2563eb;
   border-radius: 999px;
   background: #eff6ff;
