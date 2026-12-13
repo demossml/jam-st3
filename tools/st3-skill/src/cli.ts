@@ -51,7 +51,7 @@ const printHelp = () => {
   process.stdout.write(`st3 - St3 board skill for T3 Code
 
 Usage:
-  st3 install [--jam URL] [--doc ID] [--thread ID] [--project ID]
+  st3 install [--tenant ID] [--jam URL] [--doc ID] [--thread ID] [--project ID]
               [--t3-endpoint URL] [--jam-token TOKEN] [--jam-cookie COOKIE]
               [--project-dir DIR] [--no-service]
   st3 uninstall [--purge] [--project-dir DIR]
@@ -102,6 +102,7 @@ const installInputs = () => {
     paths,
     projectDir,
     credential: credentialOf(),
+    tenantId: pickOptional(get("tenant"), process.env.ST3_TENANT_ID) ?? "default",
     projectId: pickOptional(get("project"), process.env.T3_PROJECT_ID),
     threadId: pickOptional(get("thread"), process.env.T3_THREAD_ID),
     t3Endpoint: pick(
@@ -119,6 +120,7 @@ const installInputs = () => {
 
 const writeInstallConfig = (input: ReturnType<typeof installInputs>) => {
   writeConfigFile(input.paths.config, {
+    tenantId: input.tenantId,
     jamUrl: input.jamUrl,
     jamDocs: input.docs,
     jamToken: input.jamToken,

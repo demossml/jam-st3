@@ -67,6 +67,7 @@ import {
 export type IToolContext = {
   board: IBoardClient;
   allowWrite: boolean;
+  allowedDocs?: string[];
   db?: DatabaseSync;
   noteWrite?: (docId: string, rev: number) => void;
   beginWrite?: (docId: string) => void;

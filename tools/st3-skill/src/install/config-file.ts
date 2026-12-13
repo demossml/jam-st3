@@ -8,6 +8,7 @@ import {
 import { dirname } from "node:path";
 
 export type IInstallConfig = {
+  tenantId: string;
   jamUrl: string;
   jamDocs: string[];
   jamToken?: string;

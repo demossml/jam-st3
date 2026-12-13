@@ -7,6 +7,7 @@ import { readConfig, readConfigFile } from "../src/config";
 
 const base = {
   JAM_API: "http://127.0.0.1:8787",
+  JAM_DOCS: "doc-default",
   T3_MCP_ENDPOINT: "http://127.0.0.1:3773/mcp",
   T3_CREDENTIAL: "credential",
   T3_PROJECT_ID: "project",
@@ -18,7 +19,8 @@ describe("config", () => {
     assert.equal(config.port, 8790);
     assert.equal(config.coalesceMs, 200);
     assert.equal(config.pollMs, 300);
-    assert.deepEqual(config.jamDocs, []);
+    assert.deepEqual(config.jamDocs, ["doc-default"]);
+    assert.equal(config.tenantId, "default");
   });
 
   it("parses doc allowlist and numeric overrides", () => {
@@ -32,6 +34,10 @@ describe("config", () => {
     assert.deepEqual(config.jamDocs, ["doc-a", "doc-b"]);
     assert.equal(config.port, 9001);
     assert.equal(config.coalesceMs, 50);
+  });
+
+  it("rejects a missing docs allowlist", () => {
+    assert.throws(() => readConfig({ ...base, JAM_DOCS: undefined }), /jamDocs/);
   });
 
   it("rejects a missing api url", () => {

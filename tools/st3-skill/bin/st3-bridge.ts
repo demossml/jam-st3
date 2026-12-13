@@ -66,6 +66,7 @@ const main = async () => {
     send: (docId, text, mode) => bridge.send(docId, text, mode),
     log,
     db,
+    allowedDocs: config.jamDocs,
     codeRoots: config.codeRoots,
   });
   const server = await startServer(config, actions, startedAt);
@@ -82,7 +83,7 @@ const main = async () => {
       );
     }
   });
-  log.info("st3 bridge listening", { port: server.port });
+  log.info("st3 bridge listening", { port: server.port, tenantId: config.tenantId, docs: config.jamDocs });
   const stop = async () => {
     stopWatcher();
     bridge.stop();

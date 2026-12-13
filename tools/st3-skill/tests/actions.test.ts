@@ -106,6 +106,23 @@ describe("action handler", () => {
     assert.equal(current.value.doc.objects.a?.outline, undefined);
   });
 
+  it("rejects a doc outside the tenant allowlist", async () => {
+    const { board } = fakeBoard();
+    const handler = createActionHandler({
+      board,
+      log,
+      allowedDocs: ["doc-a"],
+      send: async () => undefined,
+    });
+    const { res, out } = response();
+    await handler(
+      request({ docId: "doc-b", issueId: "issue-1", action: "dismiss" }),
+      res,
+    );
+    assert.equal(out.status, 403);
+    assert.match(out.body ?? "", /not allowed/);
+  });
+
   it("sends a prompt and marks the issue fixing", async () => {
     const { board, current } = fakeBoard();
     let message = "";

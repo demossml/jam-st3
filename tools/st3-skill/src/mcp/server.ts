@@ -31,10 +31,19 @@ const handleCall = async (
   params: Record<string, unknown>,
 ) => {
   try {
+    const args = (params.arguments ?? {}) as Record<string, unknown>;
+    const docId = args.docId;
+    if (
+      context.allowedDocs?.length &&
+      typeof docId === "string" &&
+      !context.allowedDocs.includes(docId)
+    ) {
+      throw new Error(`docId is not allowed for this tenant: ${docId}`);
+    }
     const result = await callTool(
       context,
       String(params.name ?? ""),
-      (params.arguments ?? {}) as Record<string, unknown>,
+      args,
     );
     respond(id, {
       content: [{ type: "text", text: JSON.stringify(result) }],

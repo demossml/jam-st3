@@ -74,6 +74,7 @@ describe("config file", () => {
     const dir = mkdtempSync(join(tmpdir(), "st3-config-"));
     const path = join(dir, "config.json");
     writeConfigFile(path, {
+      tenantId: "default",
       jamUrl: "http://127.0.0.1:8787",
       jamDocs: ["doc"],
       t3Endpoint: "http://127.0.0.1:3773/mcp",

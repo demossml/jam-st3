@@ -9,8 +9,9 @@ const zUrl = z
   .refine(value => URL.canParse(value), "expected absolute url");
 
 export const zConfig = z.object({
+  tenantId: z.string().min(1).default("default"),
   jamApi: zUrl,
-  jamDocs: z.array(z.string().min(1)),
+  jamDocs: z.array(z.string().min(1)).min(1),
   jamToken: z.string().min(1).optional(),
   jamCookie: z.string().min(1).optional(),
   codeRoots: z.array(z.string()).default([]),
@@ -40,6 +41,7 @@ const integer = (value: string | undefined, fallback: number) => {
 
 export const readConfig = (env: IEnv): IConfig => {
   const result = zConfig.safeParse({
+    tenantId: env.ST3_TENANT_ID,
     jamApi: env.JAM_API,
     jamDocs: list(env.JAM_DOCS),
     jamToken: env.JAM_TOKEN,
@@ -69,6 +71,7 @@ const text = (value: unknown) =>
 export const readConfigFile = (path: string, env: IEnv = process.env) => {
   const raw = JSON.parse(readFileSync(path, "utf8")) as Record<string, unknown>;
   const merged: IEnv = {
+    ST3_TENANT_ID: text(raw.tenantId),
     JAM_API: text(raw.jamUrl),
     JAM_DOCS: Array.isArray(raw.jamDocs) ? raw.jamDocs.join(",") : "",
     JAM_TOKEN: text(raw.jamToken),

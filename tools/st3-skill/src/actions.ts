@@ -114,6 +114,7 @@ export type IActionDeps = {
     mode?: "queue" | "steer",
   ) => Promise<unknown>;
   log: ILogger;
+  allowedDocs?: string[];
   db?: DatabaseSync;
   codeRoots?: string[];
 };
@@ -297,6 +298,10 @@ export const createActionHandler = (deps: IActionDeps) => {
     }
     if (request.method === "GET" && url.pathname === "/st3/jobs/active") {
       const docId = url.searchParams.get("docId") ?? "";
+      if (deps.allowedDocs?.length && docId && !deps.allowedDocs.includes(docId)) {
+        json(response, 403, { error: "docId is not allowed for this tenant" });
+        return true;
+      }
       if (!deps.db || !docId) {
         json(response, 400, { error: "docId required" });
         return true;
@@ -314,6 +319,14 @@ export const createActionHandler = (deps: IActionDeps) => {
         string,
         unknown
       >;
+      const requestedDoc = typeof body.docId === "string" ? body.docId : undefined;
+      if (
+        deps.allowedDocs?.length &&
+        requestedDoc &&
+        !deps.allowedDocs.includes(requestedDoc)
+      ) {
+        throw new ActionError(403, `docId is not allowed for this tenant: ${requestedDoc}`);
+      }
       if (url.pathname === "/st3/jobs") {
         const docId = textField(body, "docId");
         const proposalId = textField(body, "proposalId") || undefined;
@@ -329,6 +342,9 @@ export const createActionHandler = (deps: IActionDeps) => {
         if (!jobId || !deps.db) throw new ActionError(400, "jobId and db required");
         const row = deps.db.prepare("SELECT doc_id,current_block_id FROM jobs WHERE id=?").get(jobId) as {doc_id:string;current_block_id?:string}|undefined;
         if (!row) throw new ActionError(404, "job not found");
+        if (deps.allowedDocs?.length && !deps.allowedDocs.includes(row.doc_id)) {
+          throw new ActionError(403, "job belongs to another tenant");
+        }
         deps.db.prepare("UPDATE jobs SET status='cancelled',updated_at=? WHERE id=?").run(Date.now(), jobId);
         if (row.current_block_id) {
           await deps.board.write(row.doc_id, current => {

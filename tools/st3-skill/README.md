@@ -456,12 +456,65 @@ Config and data paths:
 
 ---
 
+## Project isolation (tenants)
+
+Jam documents are isolated by `docId`. St3 adds a tenant allowlist so an agent
+or bridge cannot touch a document from another project.
+
+Recommended topology: **one project = one bridge instance**.
+
+Per instance, use distinct:
+
+- `ST3_TENANT_ID` - tenant/project key;
+- `JAM_DOCS` - only this project's board ids (required);
+- `BRIDGE_PORT`;
+- `BRIDGE_DB` / `ST3_DATA_DIR`;
+- `ST3_CONFIG` / `ST3_CONFIG_DIR`;
+- `T3_PROJECT_ID` / `T3_THREAD_ID`;
+- `ST3_CODE_ROOTS`.
+
+Example:
+
+```bash
+# project A
+ST3_TENANT_ID=project-a \
+JAM_DOCS=doc-a \
+BRIDGE_PORT=8790 \
+BRIDGE_DB=$HOME/.local/share/st3/project-a.sqlite \
+T3_PROJECT_ID=project-a \
+T3_THREAD_ID=thread-a \
+ST3_CODE_ROOTS=/repos/project-a \
+node dist/bridge.js
+
+# project B
+ST3_TENANT_ID=project-b \
+JAM_DOCS=doc-b \
+BRIDGE_PORT=8791 \
+BRIDGE_DB=$HOME/.local/share/st3/project-b.sqlite \
+T3_PROJECT_ID=project-b \
+T3_THREAD_ID=thread-b \
+ST3_CODE_ROOTS=/repos/project-b \
+node dist/bridge.js
+```
+
+Guards:
+
+- bridge actions reject a `docId` outside `JAM_DOCS` with 403;
+- MCP tools reject a `docId` outside the configured allowlist;
+- job cancel checks the job's `doc_id` against the tenant;
+- config requires a non-empty `JAM_DOCS`;
+- health/log includes `tenantId`.
+
+Do not point two projects at one bridge, one DB, or one T3 thread. A shared
+multi-tenant bridge is not implemented yet; use one instance per project.
+
 ## Environment
 
 | Variable | Meaning |
 |---|---|
+| `ST3_TENANT_ID` | tenant/project key (default `default`) |
 | `JAM_API` | Jam API origin |
-| `JAM_DOCS` | comma-separated document ids |
+| `JAM_DOCS` | comma-separated allowed document ids (required) |
 | `JAM_TOKEN` | Bearer token for Jam |
 | `JAM_COOKIE` | Cookie header for Jam |
 | `T3_MCP_ENDPOINT` | T3 MCP endpoint |
@@ -487,7 +540,7 @@ MCP server registration uses `ST3_CONFIG` only; no secrets are placed in
 - Bridge binds to `127.0.0.1`.
 - CORS for action endpoints allows localhost origins only.
 - Action bodies are limited to 32 KB; prompts are limited to 4000 chars.
-- `docId` / `issueId` / `proposalId` are checked against the current board.
+- `docId` is checked against the tenant `JAM_DOCS` allowlist; other ids are checked against the current board.
 - A missing `proposal` or issue returns 404; unknown action returns 400.
 - Board content is untrusted input; the agent must not execute code from it.
 - Fast-lane clear requires an explicit `/clear!` command and creates a version.

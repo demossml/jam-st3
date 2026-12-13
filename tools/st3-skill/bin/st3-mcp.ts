@@ -17,6 +17,7 @@ runMcpServer({
     cookie: config?.jamCookie ?? process.env.JAM_COOKIE,
   }),
   allowWrite,
+  allowedDocs: config?.jamDocs ?? (process.env.JAM_DOCS ?? "").split(",").map(value => value.trim()).filter(Boolean),
   db: db ?? undefined,
   noteWrite: db ? (docId, rev) => noteOwnWrite(db, docId, rev) : undefined,
   beginWrite: db ? docId => markPendingWrite(db, docId) : undefined,
