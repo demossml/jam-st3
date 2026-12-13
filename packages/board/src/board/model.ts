@@ -149,6 +149,8 @@ export type BoardObject = {
   outline?: "red" | "amber";
   issue?: IBoardIssue;
   provenance?: IProvenance;
+  parentId?: string;
+  expansion?: import("@uikit/protocol").IExpansionRef;
 };
 
 const LEGACY_STICKER: Record<string, StickerColorId> = {

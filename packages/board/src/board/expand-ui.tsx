@@ -1,3 +1,4 @@
+/* oxlint-disable complexity */
 /* oxlint-disable max-lines-per-function */
 import * as React from "react";
 import { createPortal } from "react-dom";
@@ -105,11 +106,36 @@ function RefreshButton({
       type="button"
       onClick={() => {
         if (!docId) return;
-        void fetch(`${BRIDGE}/st3/expand`, {
+        void fetch(`${BRIDGE}/st3/refresh`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ docId, parentId, level: 2 }),
-        }).then(onRefresh);
+          body: JSON.stringify({ docId, parentId }),
+        })
+          .then(response => response.json())
+          .then(
+            (diff: {
+              stale?: boolean;
+              added?: string[];
+              removed?: string[];
+            }) => {
+              const changed =
+                diff.stale ||
+                (diff.added?.length ?? 0) > 0 ||
+                (diff.removed?.length ?? 0) > 0;
+              if (
+                changed &&
+                !window.confirm(
+                  `Обновить expansion? +${diff.added?.length ?? 0} / -${diff.removed?.length ?? 0}`,
+                )
+              )
+                return;
+              return fetch(`${BRIDGE}/st3/expand`, {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ docId, parentId, level: 2 }),
+              }).then(onRefresh);
+            },
+          );
       }}
     >
       Refresh
@@ -174,4 +200,23 @@ export function CodeMapPanel({
     </div>,
     document.body,
   );
+}
+
+export function CodeMapPortal({ docId }: { docId?: string }) {
+  const [parentId, setParentId] = React.useState<string | null>(null);
+  React.useEffect(() => {
+    const handler = (event: Event) => {
+      const detail = (event as CustomEvent<{ parentId?: string }>).detail;
+      if (detail?.parentId) setParentId(detail.parentId);
+    };
+    window.addEventListener("st3:code-map", handler);
+    return () => window.removeEventListener("st3:code-map", handler);
+  }, []);
+  return parentId ? (
+    <CodeMapPanel
+      docId={docId}
+      parentId={parentId}
+      onClose={() => setParentId(null)}
+    />
+  ) : null;
 }

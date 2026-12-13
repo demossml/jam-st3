@@ -58,7 +58,7 @@ import { toggleToolbarMenu, type ToolbarMenu } from "./toolbar-menu";
 import { AgentErrorBoundary } from "./agent-boundary";
 import { IssueBadges } from "./issues";
 import { ProposalBadges, ProposalFilter, hasOpenProposals } from "./proposals";
-import { CodeMapPanel, ExpansionBadges } from "./expand-ui";
+import { CodeMapPortal, ExpansionBadges } from "./expand-ui";
 import { SyncBar } from "./sync-bar";
 import { withTimeout } from "./with-timeout";
 import { shouldSkipCloudSave } from "./save-guard";
@@ -4972,7 +4972,6 @@ function BoardSurface({
     "all" | "implemented" | "proposed"
   >("all");
   const focusKey = `st3:focus:${docId ?? "local"}`;
-  const [codeMapParent, setCodeMapParent] = React.useState<string | null>(null);
   const [focusIds, setFocusIds] = React.useState<string[]>(() => {
     try {
       const raw = window.localStorage.getItem(focusKey);
@@ -6341,6 +6340,15 @@ function BoardSurface({
           <GapGuides guides={state.gapGuides} />
           <IssueBadges state={state} docId={docId} />
           <ProposalBadges state={state} filter={provenanceFilter} />
+          <ExpansionBadges
+            state={state}
+            docId={docId}
+            onOpen={parentId =>
+              window.dispatchEvent(
+                new CustomEvent("st3:code-map", { detail: { parentId } }),
+              )
+            }
+          />
           <ConnectDropMenu state={state} api={api} />
           {state.doc.connectors.map(connector => {
             if (!connector.label || labelEdit?.id === connector.id) return null;
@@ -6450,7 +6458,11 @@ function BoardSurface({
                   api={api}
                   docId={docId}
                   onFocus={() => setFocus(state.selected)}
-                  onCodeMap={setCodeMapParent}
+                  onCodeMap={parentId =>
+                    window.dispatchEvent(
+                      new CustomEvent("st3:code-map", { detail: { parentId } }),
+                    )
+                  }
                 />
               )}
               <ConnectorMenu state={state} api={api} />
@@ -6468,6 +6480,7 @@ function BoardSurface({
             </>
           )}
         </BoardWorld>
+        <CodeMapPortal docId={docId} />
         {commentMode && canComment ? (
           <div
             className="board-comment-placer"

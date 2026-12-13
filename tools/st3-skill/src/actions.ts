@@ -352,7 +352,8 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/jobs/active" &&
       url.pathname !== "/st3/expand" &&
       url.pathname !== "/st3/collapse" &&
-      url.pathname !== "/st3/code-map"
+      url.pathname !== "/st3/code-map" &&
+      url.pathname !== "/st3/refresh"
     )
       return false;
     cors(request, response);
@@ -444,6 +445,24 @@ export const createActionHandler = (deps: IActionDeps) => {
         );
         if (deps.db) (await import("./db")).noteOwnWrite(deps.db, docId, result.rev);
         json(response, 200, { ok: true, rev: result.rev, parentId, collapsed });
+      } else if (url.pathname === "/st3/refresh") {
+        const docId = textField(body, "docId");
+        const parentId = textField(body, "parentId");
+        if (!docId || !parentId || !deps.codeRoots?.length) throw new ActionError(400, "docId, parentId, codeRoots required");
+        const read = await deps.board.read(docId);
+        const snapshot = read.snapshot ?? emptySnapshot();
+        const parent = snapshot.doc.objects[parentId];
+        if (!parent) throw new ActionError(404, "parent block not found");
+        const refs = parent.provenance?.codeRefs ?? [];
+        const indexed = refs.map(ref => indexFile(safeCodePath(deps.codeRoots!, ref)));
+        const codeHash = createHash("sha256").update(indexed.map(item => item.hash).join("|")).digest("hex");
+        const symbols = indexed.flatMap(item => item.symbols.filter(symbol => symbol.kind !== "class"));
+        const nextIds = symbols.slice(0, 64).map(symbol => `${parentId}/c-${createHash("sha1").update(symbol.id).digest("hex").slice(0, 8)}`);
+        const currentIds = parent.expansion?.childIds ?? [];
+        const added = nextIds.filter(id => !currentIds.includes(id));
+        const removed = currentIds.filter(id => !nextIds.includes(id));
+        const stale = Boolean(parent.expansion && parent.expansion.codeHash !== codeHash);
+        json(response, 200, { ok: true, stale, added, removed, codeHash, children: nextIds });
       } else if (url.pathname === "/st3/code-map") {
         const docId = textField(body, "docId");
         const parentId = textField(body, "parentId");
