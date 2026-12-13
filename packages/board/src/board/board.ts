@@ -915,6 +915,147 @@ const boardPrimitive = definePrimitive({
       };
     };
 
+    const obstacleBoxes = (
+      state: BoardRenderState,
+      connector: BoardRenderState["doc"]["connectors"][number],
+      pad: number,
+      includeEndpoints = false,
+    ) => {
+      const boxes: Box[] = [];
+      for (const id of state.doc.order) {
+        if (!includeEndpoints && (id === connector.from.objectId || id === connector.to.objectId)) continue;
+        const object = state.doc.objects[id];
+        if (!object || object.hidden) continue;
+        const box = boxOf(state, id);
+        if (!box) continue;
+        boxes.push({
+          x: box.x - pad,
+          y: box.y - pad,
+          width: box.width + pad * 2,
+          height: box.height + pad * 2,
+        });
+      }
+      return boxes;
+    };
+
+    const rectsOverlap = (a: Box, b: Box) =>
+      a.x < b.x + b.width &&
+      a.x + a.width > b.x &&
+      a.y < b.y + b.height &&
+      a.y + a.height > b.y;
+
+    const pointInBox = (point: Point, box: Box) =>
+      point.x > box.x &&
+      point.x < box.x + box.width &&
+      point.y > box.y &&
+      point.y < box.y + box.height;
+
+    const segmentHitsBox = (a: Point, b: Point, box: Box) => {
+      const minX = Math.min(a.x, b.x);
+      const maxX = Math.max(a.x, b.x);
+      const minY = Math.min(a.y, b.y);
+      const maxY = Math.max(a.y, b.y);
+      if (maxX <= box.x || minX >= box.x + box.width) return false;
+      if (maxY <= box.y || minY >= box.y + box.height) return false;
+      if (a.x === b.x) return a.x > box.x && a.x < box.x + box.width;
+      if (a.y === b.y) return a.y > box.y && a.y < box.y + box.height;
+      return true;
+    };
+
+    const routeHitsBoxes = (points: Point[], boxes: Box[]) => {
+      for (let index = 1; index < points.length; index += 1) {
+        for (const box of boxes) {
+          if (segmentHitsBox(points[index - 1], points[index], box)) return true;
+        }
+      }
+      return false;
+    };
+
+    const obstacleRoute = (
+      state: BoardRenderState,
+      connector: BoardRenderState["doc"]["connectors"][number],
+      a: Point,
+      b: Point,
+      fromNormal: Point,
+      toNormal: Point,
+      obstacles: Box[],
+    ): Point[] | null => {
+      const stub = 24;
+      const a2 = { x: a.x + fromNormal.x * stub, y: a.y + fromNormal.y * stub };
+      const b2 = { x: b.x + toNormal.x * stub, y: b.y + toNormal.y * stub };
+      const minX = Math.min(a2.x, b2.x) - 280;
+      const maxX = Math.max(a2.x, b2.x) + 280;
+      const minY = Math.min(a2.y, b2.y) - 280;
+      const maxY = Math.max(a2.y, b2.y) + 280;
+      const near = obstacles
+        .filter(box => box.x < maxX && box.x + box.width > minX && box.y < maxY && box.y + box.height > minY)
+        .slice(0, 32);
+      if (near.length === 0) return null;
+      const xs = [...new Set([a2.x, b2.x, (a2.x + b2.x) / 2, ...near.flatMap(box => [box.x, box.x + box.width])])].sort((x, y) => x - y);
+      const ys = [...new Set([a2.y, b2.y, (a2.y + b2.y) / 2, ...near.flatMap(box => [box.y, box.y + box.height])])].sort((y, x) => y - x);
+      const width = xs.length;
+      const blocked = (point: Point) => near.some(box => pointInBox(point, box));
+      const clear = (from: Point, to: Point) => !near.some(box => segmentHitsBox(from, to, box));
+      const startIndex = ys.findIndex(y => y === a2.y) * width + xs.findIndex(x => x === a2.x);
+      const endIndex = ys.findIndex(y => y === b2.y) * width + xs.findIndex(x => x === b2.x);
+      if (startIndex < 0 || endIndex < 0) return null;
+      const best = new Map<number, number>([[startIndex, 0]]);
+      const previous = new Map<number, number>();
+      const visited = new Set<number>();
+      while (visited.size < xs.length * ys.length) {
+        let current = -1;
+        let cost = Infinity;
+        for (const [index, value] of best) {
+          if (!visited.has(index) && value < cost) {
+            current = index;
+            cost = value;
+          }
+        }
+        if (current < 0 || current === endIndex) break;
+        visited.add(current);
+        const xIndex = current % width;
+        const yIndex = Math.floor(current / width);
+        const neighbors = [current - 1, current + 1, current - width, current + width];
+        for (const next of neighbors) {
+          if (next < 0 || next >= xs.length * ys.length || visited.has(next)) continue;
+          const nextX = next % width;
+          const nextY = Math.floor(next / width);
+          if (Math.abs(nextX - xIndex) + Math.abs(nextY - yIndex) !== 1) continue;
+          const from = { x: xs[xIndex], y: ys[yIndex] };
+          const to = { x: xs[nextX], y: ys[nextY] };
+          if (blocked(from) || blocked(to) || !clear(from, to)) continue;
+          const nextCost = cost + Math.abs(to.x - from.x) + Math.abs(to.y - from.y);
+          if (nextCost < (best.get(next) ?? Infinity)) {
+            best.set(next, nextCost);
+            previous.set(next, current);
+          }
+        }
+      }
+      if (!best.has(endIndex) || !previous.has(endIndex)) return null;
+      const path: Point[] = [];
+      for (let index = endIndex; index !== startIndex; index = previous.get(index)!) {
+        path.unshift({ x: xs[index % width], y: ys[Math.floor(index / width)] });
+      }
+      path.unshift(a2);
+      return [a, ...simplifyRoute(path), b];
+    };
+
+    const routedGeometry = (route: Point[], style: ReturnType<typeof connectorStyle>) => {
+      const linePoints = route.map(point => ({ ...point }));
+      if (style.start === "arrow") linePoints[0] = trimTo(linePoints[0], linePoints[1], arrowInset);
+      if (style.end === "arrow") {
+        const last = linePoints.length - 1;
+        linePoints[last] = trimTo(linePoints[last], linePoints[last - 1], arrowInset);
+      }
+      return {
+        path: roundedPath(route),
+        linePath: roundedPath(linePoints),
+        mid: polylineMidpoint(route),
+        points: route,
+        samples: route,
+      };
+    };
+
     const connectorGeometry = (state: BoardRenderState, id: string) => {
       const connector = state.doc.connectors.find(item => item.id === id);
       if (!connector) return null;
@@ -922,6 +1063,20 @@ const boardPrimitive = definePrimitive({
       if (!points) return null;
       const { a, b, fromNormal, toNormal } = points;
       const style = connectorStyle(connector);
+      const obstacles = obstacleBoxes(state, connector, 12);
+      const baseSamples =
+        style.join === "straight"
+          ? [a, b]
+          : style.join === "elbow"
+            ? customElbowRoute(a, b, fromNormal, toNormal, connector.waypoints)
+            : (() => {
+                const controls = curveControls(a, b, fromNormal, toNormal);
+                return curveSamples(a, controls.c1, controls.c2, b);
+              })();
+      if (routeHitsBoxes(baseSamples, obstacles)) {
+        const route = obstacleRoute(state, connector, a, b, fromNormal, toNormal, obstacles);
+        if (route) return routedGeometry(route, style);
+      }
       if (style.join === "straight") {
         const lineA = style.start === "arrow" ? trimTo(a, b, arrowInset) : a;
         const lineB = style.end === "arrow" ? trimTo(b, a, arrowInset) : b;
@@ -993,6 +1148,7 @@ const boardPrimitive = definePrimitive({
       id: string,
       at = 0.5,
     ) => {
+      const connector = state.doc.connectors.find(item => item.id === id);
       const samples = connectorGeometry(state, id)?.samples ?? [];
       if (samples.length < 2) return null;
       const lengths = samples
@@ -1002,18 +1158,35 @@ const boardPrimitive = definePrimitive({
         );
       const total = lengths.reduce((sum, length) => sum + length, 0);
       if (total <= 0.001) return samples[0];
-      let target = Math.min(0.95, Math.max(0.05, at)) * total;
-      for (let index = 0; index < lengths.length; index += 1) {
-        if (target <= lengths[index]) {
-          const u = lengths[index] ? target / lengths[index] : 0;
-          return {
-            x: samples[index].x + (samples[index + 1].x - samples[index].x) * u,
-            y: samples[index].y + (samples[index + 1].y - samples[index].y) * u,
-          };
+      const pointAt = (fraction: number) => {
+        let target = Math.min(0.95, Math.max(0.05, fraction)) * total;
+        for (let index = 0; index < lengths.length; index += 1) {
+          if (target <= lengths[index]) {
+            const u = lengths[index] ? target / lengths[index] : 0;
+            return {
+              x: samples[index].x + (samples[index + 1].x - samples[index].x) * u,
+              y: samples[index].y + (samples[index + 1].y - samples[index].y) * u,
+            };
+          }
+          target -= lengths[index];
         }
-        target -= lengths[index];
+        return samples[samples.length - 1];
+      };
+      if (!connector?.label) return pointAt(at);
+      const width = Math.max(56, connector.label.length * 6.5 + 18);
+      const height = 26;
+      const boxes = obstacleBoxes(state, connector, 6, true);
+      for (const candidate of [at, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8]) {
+        const point = pointAt(candidate);
+        const labelBox = {
+          x: point.x - width / 2,
+          y: point.y - height / 2,
+          width,
+          height,
+        };
+        if (!boxes.some(box => rectsOverlap(labelBox, box))) return point;
       }
-      return samples[samples.length - 1];
+      return pointAt(at);
     };
 
     const connectorLabelPosition = (
