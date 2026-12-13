@@ -4636,3 +4636,15 @@
 .board-rule-proposal { margin-top: 10px; border: 1px solid #d1d5db; border-radius: 8px; padding: 8px; }
 .board-rule-proposal header { display: flex; justify-content: space-between; gap: 8px; }
 .board-rule-proposal pre { max-height: 160px; overflow: auto; font-size: 10px; white-space: pre-wrap; }
+
+.board-rule-detail {
+  margin-top: 8px;
+  padding: 8px;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  max-height: 220px;
+  overflow: auto;
+}
+.board-rule-detail header { display: flex; justify-content: space-between; gap: 8px; }
+.board-rule-detail ul { margin: 6px 0 0; padding-left: 16px; font-size: 11px; }
+.board-rule-detail li { overflow-wrap: anywhere; }

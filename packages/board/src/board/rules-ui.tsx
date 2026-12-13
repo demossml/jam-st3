@@ -83,6 +83,7 @@ export function RulesSection({ docId }: { docId?: string }) {
   const [rules, setRules] = React.useState<Rule[]>([]);
   const [busy, setBusy] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  const [detail, setDetail] = React.useState<{ rule: Rule; tests: Array<{ testId: string; authoritative: boolean; source: string }> } | null>(null);
   const [proposal, setProposal] = React.useState<{ id: string; testPath: string; patch: string } | null>(null);
   const load = React.useCallback(async () => {
     if (!docId) return;
@@ -125,6 +126,16 @@ export function RulesSection({ docId }: { docId?: string }) {
     } catch (cause) { setError(String(cause)); } finally { setBusy(false); }
   };
 
+  const openRule = async (ruleId: string) => {
+    setError(null);
+    try {
+      const response = await fetch(`${BRIDGE}/st3/rules/${ruleId}`);
+      const data = (await response.json().catch(() => ({}))) as { rule?: Rule; tests?: Array<{ testId: string; authoritative: boolean; source: string }>; error?: string };
+      if (!response.ok || !data.rule) throw new Error(data.error ?? `HTTP ${response.status}`);
+      setDetail({ rule: data.rule, tests: data.tests ?? [] });
+    } catch (cause) { setError(String(cause)); }
+  };
+
   const generate = async (ruleId: string) => {
     setBusy(true); setError(null);
     try {
@@ -162,7 +173,7 @@ export function RulesSection({ docId }: { docId?: string }) {
           {rules.map(rule => (
             <li key={rule.id} data-status={rule.status}>
               <span>{label(rule.status)}</span>
-              <strong>{rule.title}</strong>
+              <strong onClick={() => void openRule(rule.id)} role="button" tabIndex={0}>{rule.title}</strong>
               <small>{rule.severity} · {rule.blockIds.join(", ")}</small>
               <button type="button" onClick={() => void act(rule.id, "approve")} disabled={busy}>Approve</button>
               <button type="button" onClick={() => void act(rule.id, "dismiss")} disabled={busy}>Dismiss</button>
@@ -172,6 +183,14 @@ export function RulesSection({ docId }: { docId?: string }) {
           ))}
         </ul>
       )}
+      {detail ? (
+        <div className="board-rule-detail">
+          <header><strong>{detail.rule.title}</strong><button type="button" onClick={() => setDetail(null)}>Close</button></header>
+          <p>{detail.rule.statement}</p>
+          <small>{detail.rule.status} · {detail.rule.severity}</small>
+          <ul>{detail.tests.map(test => <li key={test.testId}>{test.authoritative ? "AUTH" : "weak"} · {test.testId}</li>)}</ul>
+        </div>
+      ) : null}
       {proposal ? (
         <div className="board-rule-proposal">
           <header><strong>{proposal.testPath}</strong><button type="button" onClick={() => void applyProposal()} disabled={busy}>Apply</button></header>
