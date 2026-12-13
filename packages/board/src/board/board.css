@@ -4658,3 +4658,6 @@
 .board-rule-coverage-files ul { max-height: 120px; overflow: auto; margin: 4px 0; padding-left: 14px; }
 
 .board-rule-coverage-history { display: block; margin-top: 4px; color: #6b7280; }
+
+.board-rule-trend { display: inline-flex; align-items: flex-end; gap: 2px; height: 18px; vertical-align: middle; }
+.board-rule-trend i { display: block; width: 3px; background: #2563eb; border-radius: 1px 1px 0 0; }

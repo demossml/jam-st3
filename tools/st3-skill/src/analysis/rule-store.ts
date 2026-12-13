@@ -247,13 +247,13 @@ export const listAllRules = (db: DatabaseSync): IBusinessRule[] => {
   return rows.map(rowToRule);
 };
 
-export const recordCoverageSnapshot = (db: DatabaseSync, docId: string, files: Array<{ file: string; covered: number; total: number; percent: number }>) => {
+export const recordCoverageSnapshot = (db: DatabaseSync, docId: string, files: Array<{ file: string; covered: number; total: number; percent: number }>, suiteId?: string) => {
   const total = files.reduce((sum, item) => sum + item.total, 0);
   const covered = files.reduce((sum, item) => sum + item.covered, 0);
   const percent = total ? Math.round((covered / total) * 100) : 0;
   const id = `cov-${randomUUID()}`;
-  db.prepare("INSERT INTO coverage_snapshots (id, doc_id, percent, files_json, created_at) VALUES (?,?,?,?,?)")
-    .run(id, docId, percent, JSON.stringify(files), Date.now());
+  db.prepare("INSERT INTO coverage_snapshots (id, doc_id, percent, files_json, suite_id, created_at) VALUES (?,?,?,?,?,?)")
+    .run(id, docId, percent, JSON.stringify(files), suiteId ?? null, Date.now());
   db.prepare("DELETE FROM coverage_snapshots WHERE id NOT IN (SELECT id FROM coverage_snapshots ORDER BY created_at DESC LIMIT 50)").run();
   return { id, percent, covered, total };
 };

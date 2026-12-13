@@ -5,6 +5,7 @@ import { join } from "node:path";
 export type ITestConfig = {
   framework: "vitest" | "jest";
   command: string[];
+  coverageCommand?: string[];
   timeoutMs: number;
   isolatedWorktree: boolean;
   allowedRoots?: string[];

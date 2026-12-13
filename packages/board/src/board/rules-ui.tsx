@@ -81,6 +81,12 @@ export function RulesBadges({
   );
 }
 
+const Trend = ({ values }: { values: number[] }) => (
+  <span className="board-rule-trend" aria-label="line coverage trend">
+    {values.map((value, index) => <i key={index} style={{ height: `${Math.max(8, Math.min(100, value))}%` }} title={`${value}%`} />)}
+  </span>
+);
+
 export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: string[] }) {
   const [rules, setRules] = React.useState<Rule[]>([]);
   const [busy, setBusy] = React.useState(false);
@@ -185,7 +191,7 @@ export function RulesSection({ docId, blockIds }: { docId?: string; blockIds?: s
         <strong>Business rules</strong>
         <small>{coverage ? `${coverage.tests} tests · ${coverage.linkedTests} linked · ${coverage.unlinkedTests} unlinked${coverage.latest ? ` · ${coverage.latest.passed}/${coverage.latest.total} pass` : ""}` : ""}</small>
         {coverage?.lineHistory?.length ? (
-          <small className="board-rule-coverage-history">line trend: {coverage.lineHistory.slice(0, 5).map(item => `${item.percent}%`).join(" → ")}</small>
+          <small className="board-rule-coverage-history">line trend: <Trend values={coverage.lineHistory.slice(0, 10).toReversed().map(item => item.percent)} /> {coverage.lineHistory.slice(0, 5).map(item => `${item.percent}%`).join(" → ")}</small>
         ) : null}
         {coverage?.history?.length ? (
           <small className="board-rule-coverage-history">history: {coverage.history.slice(0, 5).map(item => `${item.passed}/${item.total}`).join(" → ")}</small>

@@ -74,9 +74,16 @@ export const runRule = async (deps: {
       : runTestCommand({ cwd, command }),
   );
   const parsed = parseVitestJson(result.output);
-  recordSuiteRun(deps.db, deps.rule.docId, parsed);
+  const suite = recordSuiteRun(deps.db, deps.rule.docId, parsed);
+  if (config?.coverageCommand?.length) {
+    try {
+      await runTestCommand({ cwd: deps.cwd, command: config.coverageCommand[0]!, args: config.coverageCommand.slice(1), timeoutMs: config.timeoutMs });
+    } catch {
+      // coverage is supplementary; test result remains authoritative
+    }
+  }
   const lines = readLineCoverage(deps.cwd);
-  if (lines.files.length) recordCoverageSnapshot(deps.db, deps.rule.docId, lines.files);
+  if (lines.files.length) recordCoverageSnapshot(deps.db, deps.rule.docId, lines.files, suite.id);
   const runs: IRuleRun[] = [];
   for (const link of authoritative) {
     const matched = parsed.find(item =>
