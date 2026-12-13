@@ -136,7 +136,7 @@ const flushDoc = async (state: IBridgeState, docId: string) => {
 const stripMetadata = (snapshot: IBoardSnapshot) => {
   const clean = structuredClone(snapshot);
   for (const id of Object.keys(clean.doc.objects)) {
-    if (!isDiagnosticId(id)) {
+    if (!isDiagnosticId(id) && !id.startsWith("pilot-e2e-")) {
       delete clean.doc.objects[id]?.provenance;
       delete clean.doc.objects[id]?.outline;
       delete clean.doc.objects[id]?.issue;
