@@ -1,0 +1,16 @@
+[
+  {
+    "id": "instantiate-audit-template",
+    "fixture": "workflow",
+    "tool": "template_instantiate",
+    "args": { "templateId": "audit-code", "variables": { "projectName": "Acme" } },
+    "expect": { "activeTab": "created", "minObjects": 5 }
+  },
+  {
+    "id": "open-workflow-via-template",
+    "fixture": "empty",
+    "tool": "board_open_workflow",
+    "args": { "request": "Открой приёмку и списание" },
+    "expect": { "action": "created", "activeTab": "created", "minObjects": 5 }
+  }
+]

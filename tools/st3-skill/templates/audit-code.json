@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "audit-code",
+  "version": 1,
+  "title": "Аудит кода",
+  "description": "Стартовая вкладка для аудита кода: scope, evidence, findings, fixes и проверка.",
+  "category": "audit",
+  "aliases": ["аудит", "audit", "аудит кода", "code audit", "ревью кода"],
+  "tags": ["security", "audit", "findings", "review"],
+  "tabKind": "workflow",
+  "variables": [
+    { "key": "projectName", "label": "Проект", "type": "text", "required": true, "default": "Проект" },
+    { "key": "entryRef", "label": "Основной codeRef", "type": "codeRef", "required": false, "default": "src/index.ts#main" }
+  ],
+  "objects": [
+    { "key": "scope", "kind": "sticky", "text": "Scope аудита\n{{projectName}}", "color": "sticky-yellow", "position": { "x": 0, "y": 0 } },
+    { "key": "evidence", "kind": "rect", "text": "Доказательства\n\n{{entryRef}}", "color": "shape-gray-tint", "position": { "x": 280, "y": 0 }, "provenance": { "state": "proposed", "codeRefs": ["{{entryRef}}"] } },
+    { "key": "findings", "kind": "rect", "text": "Findings\n\n- confirmed\n- hypothesis\n- не проверено", "color": "shape-red-tint", "position": { "x": 560, "y": 0 } },
+    { "key": "fixes", "kind": "rect", "text": "Исправления\n\n- patch\n- test\n- verification", "color": "shape-green-tint", "position": { "x": 840, "y": 0 } },
+    { "key": "verify", "kind": "ellipse", "text": "Verification\n\nпроверки после последнего изменения", "color": "shape-green-tint", "position": { "x": 1120, "y": 0 } }
+  ],
+  "connectors": [
+    { "from": "scope", "to": "evidence" },
+    { "from": "evidence", "to": "findings" },
+    { "from": "findings", "to": "fixes" },
+    { "from": "fixes", "to": "verify" }
+  ],
+  "memory": {
+    "summary": "Аудит кода: {{projectName}}",
+    "openQuestions": ["Какие файлы входят в scope?", "Какие findings подтверждены PoC?"],
+    "verified": [],
+    "unknowns": ["Нет проверенных доказательств до начала аудита"]
+  }
+}

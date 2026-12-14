@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "receiving-writeoff",
+  "version": 1,
+  "title": "Приёмка -> Списание",
+  "description": "Сценарий приёмки товара, партий, остатков и списания.",
+  "category": "business-logic",
+  "aliases": ["приемка", "приёмка", "списание", "склад", "закупки", "receiving", "writeoff"],
+  "tags": ["warehouse", "receiving", "writeoff", "inventory"],
+  "tabKind": "workflow",
+  "variables": [
+    { "key": "warehouse", "label": "Склад / система", "type": "text", "required": true, "default": "Склад" },
+    { "key": "codeRef", "label": "CodeRef складской логики", "type": "codeRef", "required": false, "default": "src/inventory.ts#writeoff" }
+  ],
+  "objects": [
+    { "key": "receive", "kind": "ellipse", "text": "Приёмка товара\n{{warehouse}}", "color": "shape-green-tint", "position": { "x": 0, "y": 0 } },
+    { "key": "batch", "kind": "rect", "text": "Партии / накладные", "color": "shape-gray-tint", "position": { "x": 280, "y": 0 } },
+    { "key": "stock", "kind": "rect", "text": "Остатки\n\nqty / reservations", "color": "shape-blue-tint", "position": { "x": 560, "y": 0 } },
+    { "key": "writeoff", "kind": "rect", "text": "Списание\n{{codeRef}}", "color": "shape-red-tint", "position": { "x": 840, "y": 0 }, "provenance": { "state": "proposed", "codeRefs": ["{{codeRef}}"] } },
+    { "key": "reconcile", "kind": "ellipse", "text": "Сверка\n\nstock -> ledger", "color": "shape-green-tint", "position": { "x": 1120, "y": 0 } }
+  ],
+  "connectors": [
+    { "from": "receive", "to": "batch" },
+    { "from": "batch", "to": "stock" },
+    { "from": "stock", "to": "writeoff" },
+    { "from": "writeoff", "to": "reconcile" }
+  ],
+  "memory": {
+    "summary": "Приёмка -> Списание: {{warehouse}}",
+    "openQuestions": ["Как учитываются партии и сроки?", "Кто инициирует списание?", "Как проверяется отрицательный остаток?"],
+    "verified": [],
+    "unknowns": ["Нужно привязать бизнес-правила и тесты"]
+  }
+}

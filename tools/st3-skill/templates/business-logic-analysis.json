@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "business-logic-analysis",
+  "version": 1,
+  "title": "Анализ бизнес-логики",
+  "description": "Вкладка для разбора бизнес-правил, инвариантов, edge cases и тестов.",
+  "category": "business-logic",
+  "aliases": ["бизнес-логика", "business logic", "правила", "business rules", "инварианты"],
+  "tags": ["rules", "invariants", "tests", "analysis"],
+  "tabKind": "workflow",
+  "variables": [
+    { "key": "domain", "label": "Домен", "type": "text", "required": true, "default": "Домен" },
+    { "key": "codeRef", "label": "CodeRef правила", "type": "codeRef", "required": false, "default": "src/domain.ts#rule" }
+  ],
+  "objects": [
+    { "key": "domain", "kind": "sticky", "text": "Домен\n{{domain}}", "color": "sticky-blue", "position": { "x": 0, "y": 0 } },
+    { "key": "rule", "kind": "rect", "text": "RULE: опиши правило\nINVARIANT: всегда true\nINPUT: ...\nOUTPUT: ...\nERROR: ...\nCODE: {{codeRef}}", "color": "shape-gray-tint", "position": { "x": 280, "y": 0 }, "provenance": { "state": "proposed", "codeRefs": ["{{codeRef}}"] } },
+    { "key": "edge", "kind": "diamond", "text": "Edge cases\n\n- пустые данные\n- границы\n- ошибки", "color": "shape-orange-tint", "position": { "x": 560, "y": 0 } },
+    { "key": "tests", "kind": "rect", "text": "Linked tests\n\n- positive\n- negative\n- boundary", "color": "shape-green-tint", "position": { "x": 840, "y": 0 } },
+    { "key": "evidence", "kind": "ellipse", "text": "Evidence\n\n- codeRef\n- test\n- run result", "color": "shape-blue-tint", "position": { "x": 1120, "y": 0 } }
+  ],
+  "connectors": [
+    { "from": "domain", "to": "rule" },
+    { "from": "rule", "to": "edge" },
+    { "from": "edge", "to": "tests" },
+    { "from": "tests", "to": "evidence" }
+  ],
+  "memory": {
+    "summary": "Бизнес-логика: {{domain}}",
+    "openQuestions": ["Какое правило является authoritative?", "Какие тесты покрывают граничные случаи?"],
+    "verified": [],
+    "unknowns": ["Правило ещё не одобрено и не запущено"]
+  }
+}

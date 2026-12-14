@@ -138,7 +138,7 @@ st3 selfcheck --file selfcheck.json
 
 ## What the agent gets
 
-### MCP tools (75)
+### MCP tools (79)
 
 | Tool | Purpose |
 |---|---|
@@ -769,6 +769,18 @@ board_workflows_list { docId }
 - **Tab memory**: `board_tab_memory_update`; context has `memory`, budget truncation, and `All` only summaries.
 - **Decisions**: `docs/decisions/`; CLI/MCP record/list/get; secret-like content rejected.
 - **Plans/selfcheck**: `st3 plan check/render/stale`, `st3 selfcheck`; evidence required for verified/done.
+
+## Tab templates
+
+Built-in templates under `templates/`: `audit-code`, `business-logic-analysis`,
+`architecture`, `receiving-writeoff`, `review-tab`, `incident-board`,
+`decision-board`.
+
+MCP: `template_list`, `template_get`, `template_preview`,
+`template_instantiate`. Templates instantiate into a new logical tab with
+blocks, connectors, codeRef placeholders and memory, without moving existing
+objects. `board_open_workflow` falls back to a matching template when no
+existing tab matches.
 
 ## Analysis skill
 

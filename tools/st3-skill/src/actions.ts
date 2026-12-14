@@ -24,6 +24,8 @@ import { extractLlmRules } from "./analysis/llm-rules";
 import { applyTestProposal, generateTestProposal, getTestProposal } from "./analysis/rule-proposals";
 import { linkRulesToTests, markRuleStale, runRule } from "./analysis/rule-engine";
 import { refreshTestIndex } from "./analysis/test-index";
+import { findTemplateForRequest, getTemplate, listTemplates } from "./templates/catalog";
+import { instantiateTemplate, previewTemplate } from "./templates/instantiate";
 
 import { runSync } from "./sync";
 import { noteOwnWrite, recordSyncRun, setSyncSetting } from "./db";
@@ -409,6 +411,14 @@ export const createActionHandler = (deps: IActionDeps) => {
       url.pathname !== "/st3/expansions/complete" &&
       url.pathname !== "/st3/expansions/fail" &&
       url.pathname !== "/st3/code-resolve" &&
+      url.pathname !== "/st3/active-board" &&
+      url.pathname !== "/st3/actions" &&
+      url.pathname !== "/st3/action-undo" &&
+      !url.pathname.startsWith("/st3/actions/") &&
+      url.pathname !== "/st3/approvals" &&
+      url.pathname !== "/st3/approvals/resolve" &&
+      url.pathname !== "/st3/templates" &&
+      !url.pathname.startsWith("/st3/templates/") &&
       !url.pathname.startsWith("/st3/analysis") &&
       !url.pathname.startsWith("/st3/rules") &&
       !url.pathname.startsWith("/st3/tests")
@@ -503,6 +513,16 @@ export const createActionHandler = (deps: IActionDeps) => {
         if (deps.db) setActiveTab(deps.db, docId, null);
       }
       json(response, 200, tabContext(snapshot, active, definitions));
+      return true;
+    }
+    if (request.method === "GET" && url.pathname === "/st3/templates") {
+      json(response, 200, { templates: listTemplates({ query: url.searchParams.get("query") ?? undefined, category: url.searchParams.get("category") ?? undefined, tag: url.searchParams.get("tag") ?? undefined, root: process.cwd() }) });
+      return true;
+    }
+    if (request.method === "GET" && url.pathname.startsWith("/st3/templates/")) {
+      const template = getTemplate(url.pathname.slice("/st3/templates/".length), process.cwd());
+      if (!template) { json(response, 404, { error: "template_not_found" }); return true; }
+      json(response, 200, { template });
       return true;
     }
     if (request.method === "GET" && url.pathname === "/st3/active-board") {
@@ -761,6 +781,30 @@ export const createActionHandler = (deps: IActionDeps) => {
         const tests = refreshTestIndex(deps.db, deps.codeRoots);
         const linked = linkRulesToTests(deps.db, listAllRules(deps.db));
         json(response, 200, { ok: true, tests: tests.length, linked });
+      } else if (url.pathname === "/st3/templates/preview") {
+        const templateId = textField(body, "templateId");
+        if (!templateId) throw new ActionError(400, "templateId required");
+        const template = getTemplate(templateId, process.cwd());
+        if (!template) throw new ActionError(404, "template_not_found");
+        const variables = body.variables && typeof body.variables === "object" && !Array.isArray(body.variables) ? body.variables as Record<string, unknown> : {};
+        json(response, 200, previewTemplate(template, variables));
+      } else if (url.pathname === "/st3/templates/instantiate") {
+        const docId = textField(body, "docId");
+        const templateId = textField(body, "templateId");
+        if (!docId || !templateId) throw new ActionError(400, "docId and templateId required");
+        assertActiveBoardMatch(deps, docId);
+        const template = getTemplate(templateId, process.cwd());
+        if (!template) throw new ActionError(404, "template_not_found");
+        const read = await deps.board.read(docId);
+        const snapshot = read.snapshot ?? emptySnapshot();
+        const variables = body.variables && typeof body.variables === "object" && !Array.isArray(body.variables) ? body.variables as Record<string, unknown> : {};
+        const result = instantiateTemplate(snapshot, template, variables, { tabTitle: textField(body, "tabTitle") || undefined, sourceRev: read.rev });
+        const written = await deps.board.write(docId, () => result.snapshot);
+        const beforeTab = deps.db ? getActiveTab(deps.db, docId) : null;
+        if (deps.db) setActiveTab(deps.db, docId, result.tabId);
+        deps.onEvent?.({ type: "tab.activate", docId, tabId: result.tabId });
+        if (deps.db) recordAgentAction({ db: deps.db, tenantId: deps.tenantId ?? "default", docId, tabId: result.tabId, toolName: "template_instantiate", source: "bridge", request: { templateId }, beforeRev: read.rev, afterRev: written.rev, summary: template.title, snapshot: read.snapshot, beforeTabId: beforeTab });
+        json(response, 200, { ok: true, templateId: template.id, version: template.version, tabId: result.tabId, title: result.title, objectIds: result.objectIds, connectorIds: result.connectorIds, warnings: result.warnings, rev: written.rev });
       } else if (url.pathname === "/st3/workflows/open") {
         const docId = textField(body, "docId");
         const request = textField(body, "request");
@@ -779,6 +823,17 @@ export const createActionHandler = (deps: IActionDeps) => {
           return true;
         }
         if (mode === "open") throw new ActionError(404, "workflow_not_found");
+        if (resolution.objectIds.length === 0) {
+          const matchedTemplate = findTemplateForRequest(request, process.cwd());
+          if (matchedTemplate) {
+            const templated = instantiateTemplate(snapshot, matchedTemplate, {}, { sourceRev: read.rev });
+            const written = await deps.board.write(docId, () => templated.snapshot);
+            const state = deps.db ? setActiveTab(deps.db, docId, templated.tabId) : null;
+            deps.onEvent?.({ type: "tab.activate", docId, tabId: templated.tabId, version: state?.version, eventId: state?.eventId });
+            json(response, 200, { action: "created", docId, docTitle: snapshot.doc.title, tabId: templated.tabId, title: templated.title, objectIds: templated.objectIds, templateId: matchedTemplate.id, templateVersion: matchedTemplate.version, rev: written.rev, context: workflowContext(templated.snapshot, templated.tabId) });
+            return true;
+          }
+        }
         const tab = createWorkflowTab(snapshot, { title: resolution.title, aliases: resolution.matchedTerms, description: request, objectIds: resolution.objectIds, parentTabIds: resolution.parentTabIds, clone: body.clone === true, kind: body.createKind === "diagram" ? "diagram" : "workflow", createdBy: "agent" });
         const result = await deps.board.write(docId, () => snapshot);
         const state = deps.db ? setActiveTab(deps.db, docId, tab.id) : null;

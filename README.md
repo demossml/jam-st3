@@ -273,6 +273,13 @@ Do not change code or mark implemented without my explicit approval.
   files, checks/results, unverified items, assumptions and residual risks.
   Never mark `partial` or `mitigated` work as `done`.
 
+### Workflow tabs and templates
+
+Before creating an empty workflow tab, check `template_list` or let
+`board_open_workflow` select a matching template. Use `template_preview` to show
+required variables, then `template_instantiate`; templates create a new tab and
+never move existing objects.
+
 ### Workflow tabs by intent
 
 Agents can open or create a scenario tab from natural language:
@@ -345,9 +352,33 @@ Use `decision_list`, `decision_get`, `decision_record` or
 --file` rejects pass checks without commands, missing changed files, and
 `done` claims for partial/mitigated items.
 
+## Tab templates
+
+Curated JSON starter scenarios live in `tools/st3-skill/templates/` (7 templates):
+`audit-code`, `business-logic-analysis`, `architecture`,
+`receiving-writeoff`, `review-tab`, `incident-board`, `decision-board`.
+
+MCP tools:
+
+```text
+template_list { query?, category?, tag? }
+template_get { templateId }
+template_preview { templateId, variables? }
+template_instantiate { docId, templateId, variables?, tabTitle?, mode? }
+```
+
+`template_instantiate` atomically creates a new logical tab with starter blocks,
+connectors, provenance placeholders and tab memory; it never moves existing
+objects and respects the 24-tab limit. `board_open_workflow` uses a matching
+template when no existing tab matches the request.
+
+HTTP: `GET /st3/templates`, `GET /st3/templates/:id`, `POST /st3/templates/preview`,
+`POST /st3/templates/instantiate`. UI has a `+` tab button opening the template
+gallery with required variables and Create tab.
+
 ## What the agent gets
 
-St3 exposes **75 MCP tools**.
+St3 exposes **79 MCP tools**.
 
 ### Read, plan and draw
 

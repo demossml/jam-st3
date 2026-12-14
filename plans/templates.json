@@ -1,0 +1,78 @@
+{
+  "id": "templates",
+  "version": 1,
+  "title": "Tab templates and starter scenarios",
+  "items": [
+    {
+      "id": "template-schema-catalog",
+      "title": "Template schema and catalog",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/templates.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/templates/schema.ts",
+          "tools/st3-skill/src/templates/catalog.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "template-instantiate",
+      "title": "Template instantiation engine",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/templates.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/templates/instantiate.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "template-mcp-http",
+      "title": "Template MCP and HTTP API",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/templates.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/mcp/tools.ts",
+          "tools/st3-skill/src/actions.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "template-ui",
+      "title": "Template gallery UI",
+      "status": "implemented",
+      "evidence": {
+        "tests": [],
+        "files": [
+          "packages/board/src/board/BoardApp.tsx",
+          "packages/board/src/board/section-tabs.tsx"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "template-builtins",
+      "title": "Seven curated starter templates",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/templates.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/templates/index.json"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    }
+  ]
+}

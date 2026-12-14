@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "architecture",
+  "version": 1,
+  "title": "Архитектура",
+  "description": "Стартовая архитектурная схема: клиенты, API, сервисы, хранилища и интеграции.",
+  "category": "architecture",
+  "aliases": ["архитектура", "architecture", "система", "system map", "схема сервисов"],
+  "tags": ["architecture", "services", "storage", "integrations"],
+  "tabKind": "diagram",
+  "variables": [
+    { "key": "system", "label": "Система", "type": "text", "required": true, "default": "Система" }
+  ],
+  "objects": [
+    { "key": "clients", "kind": "sticky", "text": "Клиенты\n{{system}}", "color": "sticky-yellow", "position": { "x": 0, "y": 0 } },
+    { "key": "api", "kind": "rect", "text": "API / Gateway", "color": "shape-blue-tint", "position": { "x": 280, "y": 0 } },
+    { "key": "services", "kind": "rect", "text": "Сервисы\n\n- domain\n- workers\n- external", "color": "shape-gray-tint", "position": { "x": 560, "y": 0 } },
+    { "key": "storage", "kind": "rect", "text": "Хранилища\n\n- DB\n- files\n- queue", "color": "shape-green-tint", "position": { "x": 840, "y": 0 } },
+    { "key": "integrations", "kind": "ellipse", "text": "Интеграции\n\nвнешние системы", "color": "shape-purple-tint", "position": { "x": 560, "y": 220 } }
+  ],
+  "connectors": [
+    { "from": "clients", "to": "api" },
+    { "from": "api", "to": "services" },
+    { "from": "services", "to": "storage" },
+    { "from": "services", "to": "integrations" }
+  ],
+  "memory": {
+    "summary": "Архитектура: {{system}}",
+    "openQuestions": ["Где проходит граница доверия?", "Какие интеграции критичны?"],
+    "verified": [],
+    "unknowns": ["Архитектура требует привязки к codeRefs"]
+  }
+}

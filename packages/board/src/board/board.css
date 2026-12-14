@@ -4767,3 +4767,32 @@
 .board-action-row div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .board-action-row span { color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .board-action-row button { border: 1px solid var(--b-line); border-radius: 6px; background: transparent; cursor: pointer; padding: 2px 8px; }
+
+.board-template-modal {
+  position: fixed;
+  top: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 80;
+  width: min(620px, calc(100vw - 32px));
+  max-height: 70vh;
+  overflow: auto;
+  padding: 14px;
+  border: 1px solid var(--b-line);
+  border-radius: 12px;
+  background: var(--b-panel);
+  box-shadow: 0 12px 32px rgba(15, 23, 42, .2);
+  font-size: 13px;
+}
+.board-template-modal header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+.board-template-modal header button { border: 0; background: transparent; font-size: 18px; cursor: pointer; }
+.board-template-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px; }
+.board-template-list button { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px; border: 1px solid var(--b-line); border-radius: 9px; background: transparent; text-align: left; cursor: pointer; }
+.board-template-list button span, .board-template-list button small { color: #6b7280; }
+.board-template-detail { display: flex; flex-direction: column; gap: 8px; }
+.board-template-detail label { display: flex; flex-direction: column; gap: 4px; }
+.board-template-detail input, .board-template-detail select { padding: 6px 8px; border: 1px solid var(--b-line); border-radius: 6px; background: transparent; color: inherit; }
+.board-template-back { align-self: flex-start; border: 0; background: transparent; cursor: pointer; }
+.board-template-create { align-self: flex-start; padding: 6px 12px; border: 0; border-radius: 7px; background: #111827; color: #fff; cursor: pointer; }
+.board-template-error { color: #b91c1c; }
+.board-section-tab-new { border: 1px dashed var(--b-line) !important; font-weight: 600; }

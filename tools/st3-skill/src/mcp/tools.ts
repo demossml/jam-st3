@@ -78,6 +78,8 @@ import { getAgentAction, listAgentActions, recordAgentAction, undoAgentAction } 
 import { classifyToolRisk, consumeApproval, createApproval, listApprovals, resolveApproval } from "../approvals";
 import { acquireLease, assertTabLeaseAvailable, listLeases, releaseLease, renewLease } from "../leases";
 import { getDecision, listDecisions, recordDecision } from "../decisions";
+import { findTemplateForRequest, getTemplate, listTemplates } from "../templates/catalog";
+import { instantiateTemplate, previewTemplate } from "../templates/instantiate";
 import {
   applyConnector,
   applyPatch,
@@ -786,6 +788,26 @@ const SCHEMAS: IToolDefinition[] = [
     name: "board_tab_activate",
     description: "Set the active tab for a board.",
     inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "template_list",
+    description: "List curated tab templates.",
+    inputSchema: { type: "object", properties: { query: { type: "string" }, category: { type: "string" }, tag: { type: "string" } }, additionalProperties: false },
+  },
+  {
+    name: "template_get",
+    description: "Get one template definition.",
+    inputSchema: { type: "object", properties: { templateId: { type: "string" } }, required: ["templateId"], additionalProperties: false },
+  },
+  {
+    name: "template_preview",
+    description: "Preview a template with variables and counts.",
+    inputSchema: { type: "object", properties: { templateId: { type: "string" }, variables: { type: "object" } }, required: ["templateId"], additionalProperties: false },
+  },
+  {
+    name: "template_instantiate",
+    description: "Create a new logical tab from a curated template.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, templateId: { type: "string" }, variables: { type: "object" }, tabTitle: { type: "string" }, mode: { type: "string", enum: ["new_tab", "new_diagram"] } }, required: ["docId", "templateId"], additionalProperties: false },
   },
   {
     name: "decision_list",
@@ -2156,6 +2178,18 @@ const openWorkflowTool: IHandler = async (context, args) => {
     return { action: "opened", docId, docTitle: snapshot.doc.title, tabId: resolution.tab.id, title: resolution.tab.title, score: resolution.score, matchedBy: resolution.matchedBy, context: workflowContext(snapshot, resolution.tab.id) };
   }
   if (mode === "open") throw new Error("workflow_not_found");
+  if (resolution.objectIds.length === 0) {
+    const matchedTemplate = findTemplateForRequest(request, process.cwd());
+    if (matchedTemplate) {
+      const templated = instantiateTemplate(snapshot, matchedTemplate, {}, { sourceRev: read.rev });
+      context.beginWrite?.(docId);
+      const written = await context.board.write(docId, () => templated.snapshot);
+      context.noteWrite?.(docId, written.rev);
+      if (context.db) setActiveTab(context.db, docId, templated.tabId);
+      await emitTabEvent(context, docId, templated.tabId);
+      return { action: "created", docId, docTitle: snapshot.doc.title, tabId: templated.tabId, title: templated.title, objectIds: templated.objectIds, templateId: matchedTemplate.id, templateVersion: matchedTemplate.version, rev: written.rev, context: workflowContext(templated.snapshot, templated.tabId) };
+    }
+  }
   const tab = createWorkflowTab(snapshot, {
     title: resolution.title,
     aliases: resolution.matchedTerms,
@@ -2329,6 +2363,48 @@ const decisionRecordTool: IHandler = async (context, args) => {
   return { decision };
 };
 
+
+const templateListTool: IHandler = async (_context, args) => ({
+  templates: listTemplates({
+    query: typeof args.query === "string" ? args.query : undefined,
+    category: typeof args.category === "string" ? args.category : undefined,
+    tag: typeof args.tag === "string" ? args.tag : undefined,
+    root: process.cwd(),
+  }),
+});
+const templateGetTool: IHandler = async (_context, args) => {
+  const template = getTemplate(str(args, "templateId"), process.cwd());
+  if (!template) throw new Error("template_not_found");
+  return { template };
+};
+const templatePreviewTool: IHandler = async (_context, args) => {
+  const template = getTemplate(str(args, "templateId"), process.cwd());
+  if (!template) throw new Error("template_not_found");
+  const variables = args.variables && typeof args.variables === "object" && !Array.isArray(args.variables) ? args.variables as Record<string, unknown> : {};
+  return previewTemplate(template, variables);
+};
+const templateInstantiateTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const templateId = str(args, "templateId");
+  const template = getTemplate(templateId, process.cwd());
+  if (!template) throw new Error("template_not_found");
+  const variables = args.variables && typeof args.variables === "object" && !Array.isArray(args.variables) ? args.variables as Record<string, unknown> : {};
+  const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const result = instantiateTemplate(snapshot, template, variables, { tabTitle: typeof args.tabTitle === "string" ? args.tabTitle : undefined, sourceRev: read.rev });
+  if (args.mode === "new_diagram") {
+    const tab = result.snapshot.doc.tabs?.find(item => item.id === result.tabId);
+    if (tab) tab.kind = "diagram";
+  }
+  context.beginWrite?.(docId);
+  const written = await context.board.write(docId, () => result.snapshot);
+  context.noteWrite?.(docId, written.rev);
+  if (context.db) setActiveTab(context.db, docId, result.tabId);
+  await emitTabEvent(context, docId, result.tabId);
+  return { templateId: template.id, version: template.version, tabId: result.tabId, title: result.title, objectIds: result.objectIds, connectorIds: result.connectorIds, warnings: result.warnings, rev: written.rev };
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
  board_open_workflow: openWorkflowTool,
@@ -2347,6 +2423,10 @@ const HANDLERS: Record<string, IHandler> = {
  board_tab_context: tabContextTool,
  board_tab_activate: tabActivateTool,
  board_identity: boardIdentityTool,
+ template_list: templateListTool,
+ template_get: templateGetTool,
+ template_preview: templatePreviewTool,
+ template_instantiate: templateInstantiateTool,
  board_tab_memory_update: tabMemoryUpdateTool,
  decision_list: decisionListTool,
  decision_get: decisionGetTool,
@@ -2410,7 +2490,7 @@ const HANDLERS: Record<string, IHandler> = {
 const READ_ONLY_TOOLS = new Set([
   "board_guide", "board_identity", "board_outline", "board_plan_read",
   "board_validate", "board_tabs_list", "board_tab_context", "board_workflows_list",
-  "board_actions_list", "board_action_get", "board_approval_list", "board_lease_list", "decision_list", "decision_get", "board_children", "board_focus_get",
+  "board_actions_list", "board_action_get", "board_approval_list", "board_lease_list", "decision_list", "decision_get", "template_list", "template_get", "template_preview", "board_children", "board_focus_get",
   "board_scope_outline", "board_scope_validate", "code_context",
   "analysis_findings", "analysis_diff", "business_rule_list", "test_results",
   "test_coverage",

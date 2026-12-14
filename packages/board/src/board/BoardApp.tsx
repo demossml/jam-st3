@@ -4997,6 +4997,11 @@ function BoardSurface({
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
   const [boardTabs, setBoardTabs] = React.useState<ISectionTab[]>([]);
   const [identityNotice, setIdentityNotice] = React.useState<string | null>(null);
+  const [templateOpen, setTemplateOpen] = React.useState(false);
+  const [templateList, setTemplateList] = React.useState<Array<{ id: string; title: string; description: string; category: string; objects: number }>>([]);
+  const [templateDetail, setTemplateDetail] = React.useState<{ id: string; title: string; description: string; objects: number; connectors: number; variables: Array<{ key: string; label: string; type: string; required?: boolean; default?: string; choices?: string[] }> } | null>(null);
+  const [templateVars, setTemplateVars] = React.useState<Record<string, string>>({});
+  const [templateError, setTemplateError] = React.useState<string | null>(null);
   const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
   React.useEffect(() => {
     if (!docId) return;
@@ -5123,6 +5128,32 @@ function BoardSurface({
       body: JSON.stringify({ actionId, confirm: true }),
     });
     if (!response.ok) return;
+    window.location.reload();
+  };
+  const openTemplateGallery = async () => {
+    setTemplateOpen(true); setTemplateError(null); setTemplateDetail(null);
+    const response = await fetch(`${bridgeUrl}/st3/templates`);
+    if (response.ok) {
+      const data = (await response.json()) as { templates?: Array<{ id: string; title: string; description: string; category: string; objects: number }> };
+      setTemplateList(data.templates ?? []);
+    }
+  };
+  const selectTemplate = async (id: string) => {
+    setTemplateError(null);
+    const response = await fetch(`${bridgeUrl}/st3/templates/${encodeURIComponent(id)}`);
+    if (!response.ok) { setTemplateError("Template not found"); return; }
+    const data = (await response.json()) as { template: { id: string; title: string; description: string; objects: Array<unknown>; connectors: Array<unknown>; variables: Array<{ key: string; label: string; type: string; required?: boolean; default?: string; choices?: string[] }> } };
+    const detail = { ...data.template, objects: data.template.objects.length, connectors: data.template.connectors.length };
+    setTemplateDetail(detail);
+    const defaults: Record<string, string> = {};
+    for (const variable of detail.variables) if (variable.default) defaults[variable.key] = variable.default;
+    setTemplateVars(defaults);
+  };
+  const createFromTemplate = async () => {
+    if (!docId || !templateDetail) return;
+    const response = await fetch(`${bridgeUrl}/st3/templates/instantiate`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId, templateId: templateDetail.id, variables: templateVars }) });
+    const data = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) { setTemplateError(data.error ?? "Template creation failed"); return; }
     window.location.reload();
   };
   const [chromeHidden, setChromeHidden] = React.useState(false);
@@ -6328,7 +6359,44 @@ function BoardSurface({
           y={state.viewport.y}
           step={gridWorldSpacing(zoom)}
         />
-        {actionsOpen ? (
+        {templateOpen ? (
+        <div className="board-template-modal" onPointerDown={event => event.stopPropagation()}>
+          <header><strong>New tab from template</strong><button type="button" onClick={() => setTemplateOpen(false)}>×</button></header>
+          {templateError ? <p className="board-template-error">{templateError}</p> : null}
+          {!templateDetail ? (
+            <div className="board-template-list">
+              {templateList.map(template => (
+                <button key={template.id} type="button" onClick={() => void selectTemplate(template.id)}>
+                  <strong>{template.title}</strong>
+                  <span>{template.category} · {template.objects} blocks</span>
+                  <small>{template.description}</small>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="board-template-detail">
+              <button type="button" className="board-template-back" onClick={() => setTemplateDetail(null)}>← Templates</button>
+              <h4>{templateDetail.title}</h4>
+              <p>{templateDetail.description}</p>
+              <small>{templateDetail.objects} blocks · {templateDetail.connectors} connectors</small>
+              {templateDetail.variables.map(variable => (
+                <label key={variable.key}>
+                  {variable.label}{variable.required ? " *" : ""}
+                  {variable.choices?.length ? (
+                    <select value={templateVars[variable.key] ?? ""} onChange={event => setTemplateVars(current => ({ ...current, [variable.key]: event.target.value }))}>
+                      {variable.choices.map(choice => <option key={choice} value={choice}>{choice}</option>)}
+                    </select>
+                  ) : (
+                    <input value={templateVars[variable.key] ?? ""} placeholder={variable.type} onChange={event => setTemplateVars(current => ({ ...current, [variable.key]: event.target.value }))} />
+                  )}
+                </label>
+              ))}
+              <button type="button" className="board-template-create" onClick={() => void createFromTemplate()}>Create tab</button>
+            </div>
+          )}
+        </div>
+      ) : null}
+      {actionsOpen ? (
         <div className="board-actions-panel" onPointerDown={event => event.stopPropagation()}>
           <header>
             <strong>Agent activity</strong>
@@ -6790,7 +6858,7 @@ function BoardSurface({
               setAgentOpen(false);
               setActiveCommentId(null);
             }}
-            sectionTabs={<SectionTabs tabs={boardTabs} active={activeSection} onChange={selectSection} />}
+            sectionTabs={<SectionTabs tabs={boardTabs} active={activeSection} onChange={selectSection} onNew={() => void openTemplateGallery()} />}
             onToggleAgent={() => {
               setAgentOpen(open => !open);
               setCommentsOpen(false);

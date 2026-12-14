@@ -1,0 +1,34 @@
+{
+  "schema": 1,
+  "id": "incident-board",
+  "version": 1,
+  "title": "Incident",
+  "description": "Разбор инцидента: timeline, impact, root cause, containment, follow-up.",
+  "category": "incident",
+  "aliases": ["incident", "инцидент", "postmortem", "разбор инцидента", "постмортем"],
+  "tags": ["incident", "timeline", "root-cause", "follow-up"],
+  "tabKind": "workflow",
+  "variables": [
+    { "key": "incident", "label": "Инцидент", "type": "text", "required": true, "default": "Инцидент" },
+    { "key": "service", "label": "Сервис", "type": "text", "required": false, "default": "Service" }
+  ],
+  "objects": [
+    { "key": "timeline", "kind": "sticky", "text": "Timeline\n{{incident}}", "color": "sticky-red", "position": { "x": 0, "y": 0 } },
+    { "key": "impact", "kind": "rect", "text": "Impact\n{{service}}", "color": "shape-red-tint", "position": { "x": 280, "y": 0 } },
+    { "key": "cause", "kind": "diamond", "text": "Root cause", "color": "shape-orange-tint", "position": { "x": 560, "y": 0 } },
+    { "key": "containment", "kind": "rect", "text": "Containment / fix", "color": "shape-green-tint", "position": { "x": 840, "y": 0 } },
+    { "key": "followup", "kind": "ellipse", "text": "Follow-up\n\ntests + monitoring", "color": "shape-blue-tint", "position": { "x": 1120, "y": 0 } }
+  ],
+  "connectors": [
+    { "from": "timeline", "to": "impact" },
+    { "from": "impact", "to": "cause" },
+    { "from": "cause", "to": "containment" },
+    { "from": "containment", "to": "followup" }
+  ],
+  "memory": {
+    "summary": "Инцидент: {{incident}}",
+    "openQuestions": ["Что стало root cause?", "Какие follow-up действия назначены?"],
+    "verified": [],
+    "unknowns": ["Причина и последствия ещё не подтверждены"]
+  }
+}

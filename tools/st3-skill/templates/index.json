@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "templates": [
+    "audit-code",
+    "business-logic-analysis",
+    "architecture",
+    "receiving-writeoff",
+    "review-tab",
+    "incident-board",
+    "decision-board"
+  ]
+}

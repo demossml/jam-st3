@@ -1,6 +1,6 @@
 # Implementation plan: tab templates and starter scenarios
 
-Status: proposed
+Status: implemented core (see residual)
 Priority: P0 item #1 from `docs/competitor-analysis.md`
 Goal: one-step creation of useful logical tabs/scenarios from curated templates.
 
@@ -375,3 +375,15 @@ Add to README/SKILL.md:
 - percentage of templates with required variables completed;
 - reduction in empty workflow tabs;
 - no increase in tab limit/board size failures.
+
+
+## Execution status
+
+- [x] Schema/catalog and 7 built-in templates.
+- [x] Instantiate engine with placeholders, variables, tab limit, connector rewrite, memory.
+- [x] MCP tools `template_list/get/preview/instantiate` and HTTP endpoints.
+- [x] `board_open_workflow` template fallback.
+- [x] Basic UI template gallery, variables form and create tab.
+- [x] Tests for catalog, instantiate, variables, limit, MCP action ledger.
+
+Residual: UI gallery is basic (no drag preview/thumbnail rendering), no user/project template editor, and no UI smoke automation yet.

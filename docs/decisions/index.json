@@ -5,25 +5,72 @@
       "id": "DEC-0001",
       "title": "Tabs are logical groups, not physical sections",
       "status": "accepted",
-      "scope": ["packages/board", "tools/st3-skill"],
+      "scope": [
+        "packages/board",
+        "tools/st3-skill"
+      ],
       "date": "2026-12-14",
       "decidedBy": "human",
       "reason": "Moving blocks into physical sections damaged the original board layout and mixed tabs with canvas sections.",
-      "alternatives": ["Move objects into sections", "Separate documents per tab"],
-      "consequences": ["All preserves original layout", "Tabs reference objectIds and do not move objects"],
-      "evidence": ["docs/tabs-context-autosplit-plan.md", "packages/board/src/board/section-tabs.tsx"]
+      "alternatives": [
+        "Move objects into sections",
+        "Separate documents per tab"
+      ],
+      "consequences": [
+        "All preserves original layout",
+        "Tabs reference objectIds and do not move objects"
+      ],
+      "evidence": [
+        "docs/tabs-context-autosplit-plan.md",
+        "packages/board/src/board/section-tabs.tsx"
+      ]
     },
     {
       "id": "DEC-0002",
       "title": "Auto codeRefs are off by default for analysis",
       "status": "accepted",
-      "scope": ["tools/st3-skill"],
+      "scope": [
+        "tools/st3-skill"
+      ],
       "date": "2026-12-14",
       "decidedBy": "human",
       "reason": "Conservative explicit refs avoid false high-severity findings caused by wrong symbol matches.",
-      "alternatives": ["Keep low-threshold auto-refs as evidence"],
-      "consequences": ["Analysis uses explicit provenance.codeRefs by default", "ST3_ANALYSIS_AUTO_REFS=on is opt-in"],
-      "evidence": ["docs/auto-code-refs-plan.md", "tools/st3-skill/src/analysis/run.ts"]
+      "alternatives": [
+        "Keep low-threshold auto-refs as evidence"
+      ],
+      "consequences": [
+        "Analysis uses explicit provenance.codeRefs by default",
+        "ST3_ANALYSIS_AUTO_REFS=on is opt-in"
+      ],
+      "evidence": [
+        "docs/auto-code-refs-plan.md",
+        "tools/st3-skill/src/analysis/run.ts"
+      ]
+    },
+    {
+      "id": "DEC-0003",
+      "title": "Tab templates are curated JSON starter scenarios",
+      "status": "accepted",
+      "scope": [
+        "packages/board",
+        "tools/st3-skill"
+      ],
+      "date": "2026-12-15",
+      "decidedBy": "human",
+      "reason": "One-step starting points are needed without a visual template marketplace or executable template code.",
+      "alternatives": [
+        "Hardcoded templates in UI",
+        "Remote template marketplace"
+      ],
+      "consequences": [
+        "Templates are versioned JSON under tools/st3-skill/templates",
+        "Instantiation creates a new logical tab atomically",
+        "No arbitrary scripts or remote downloads"
+      ],
+      "evidence": [
+        "docs/templates-plan.md",
+        "tools/st3-skill/templates/index.json"
+      ]
     }
   ]
 }

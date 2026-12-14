@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "review-tab",
+  "version": 1,
+  "title": "Review изменений",
+  "description": "Вкладка для ревью изменений: изменения, риски, тесты и решение.",
+  "category": "review",
+  "aliases": ["review", "ревью", "проверка изменений", "code review", "review tab"],
+  "tags": ["review", "risks", "tests", "approve"],
+  "tabKind": "workflow",
+  "variables": [
+    { "key": "change", "label": "Что ревьюим", "type": "text", "required": true, "default": "Изменение" },
+    { "key": "codeRef", "label": "CodeRef", "type": "codeRef", "required": false, "default": "src/change.ts#main" }
+  ],
+  "objects": [
+    { "key": "changes", "kind": "sticky", "text": "Изменения\n{{change}}", "color": "sticky-blue", "position": { "x": 0, "y": 0 } },
+    { "key": "risks", "kind": "diamond", "text": "Риски\n\n- security\n- data\n- regressions", "color": "shape-orange-tint", "position": { "x": 280, "y": 0 } },
+    { "key": "tests", "kind": "rect", "text": "Тесты и проверки\n{{codeRef}}", "color": "shape-green-tint", "position": { "x": 560, "y": 0 }, "provenance": { "state": "proposed", "codeRefs": ["{{codeRef}}"] } },
+    { "key": "decision", "kind": "rect", "text": "Решение\n\n- approve\n- changes requested\n- block", "color": "shape-gray-tint", "position": { "x": 840, "y": 0 } }
+  ],
+  "connectors": [
+    { "from": "changes", "to": "risks" },
+    { "from": "risks", "to": "tests" },
+    { "from": "tests", "to": "decision" }
+  ],
+  "memory": {
+    "summary": "Review: {{change}}",
+    "openQuestions": ["Какие проверки ещё не запущены?", "Есть ли блокирующие риски?"],
+    "verified": [],
+    "unknowns": ["Review ещё не завершён"]
+  }
+}

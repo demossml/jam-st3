@@ -67,6 +67,11 @@ Usage:
   st3 stop
   st3 analysis --doc ID [--root OBJECT_ID] [--json] [--fail-on high]
   st3 rules [--doc ID] [--json]
+  st3 eval [--cases file.json] [--json] [--out file]
+  st3 security [--json] [--id AUD-XXX]
+  st3 decisions [--json] [--id DEC-0001] [--add file.json]
+  st3 plan --check|--render|--stale [--file manifest.json]
+  st3 selfcheck --file selfcheck.json
 
 Install writes ~/.config/st3/config.json (0600), copies SKILL.md into
 ~/.claude/skills, ~/.agents/skills, ~/.opencode/skills, registers the st3 MCP
