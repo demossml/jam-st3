@@ -4703,9 +4703,25 @@
   transform: none;
   box-shadow: none;
   background: transparent;
-  padding: 0 2px;
   max-width: min(42vw, 560px);
   flex-shrink: 1;
+  align-items: flex-start;
+  /* reserve a real strip below the labels for the horizontal scrollbar */
+  padding: 0 2px 7px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(17, 24, 39, .28) transparent;
+  scrollbar-gutter: stable;
+}
+.board-top .board-section-tabs::-webkit-scrollbar {
+  height: 4px;
+}
+.board-top .board-section-tabs::-webkit-scrollbar-track {
+  margin-top: 3px;
+  background: transparent;
+}
+.board-top .board-section-tabs::-webkit-scrollbar-thumb {
+  background: rgba(17, 24, 39, .28);
+  border-radius: 999px;
 }
 .board-top .board-section-tabs button { padding: 4px 8px; font-size: 11px; }
 
