@@ -66,12 +66,14 @@ export const runRule = async (deps: {
   }
   const config = readTestConfig(deps.cwd);
   const hashes = ruleInputHashes(deps.rule, deps.cwd, authoritative);
+  const linkedFiles = [...new Set(authoritative.map(test => test.testId.split("#")[0]!.replace(/^[a-f0-9]{12}:/, "")))];
   const command = deps.command ?? process.env.ST3_TEST_COMMAND ?? "pnpm exec vitest run --reporter=json";
+  const filteredCommand = linkedFiles.length ? `${command} ${linkedFiles.map(file => JSON.stringify(file)).join(" ")}` : command;
   const isolated = deps.isolated ?? config?.isolatedWorktree ?? process.env.ST3_TEST_WORKTREE === "1";
   const execution = await withIsolatedWorktree(deps.cwd, isolated, async cwd => {
     const test = config
-      ? await runTestCommand({ cwd, command: config.command[0]!, args: config.command.slice(1), timeoutMs: config.timeoutMs })
-      : await runTestCommand({ cwd, command });
+      ? await runTestCommand({ cwd, command: config.command[0]!, args: [...config.command.slice(1), ...linkedFiles], timeoutMs: config.timeoutMs })
+      : await runTestCommand({ cwd, command: filteredCommand });
     if (config?.coverageCommand?.length) {
       try {
         await runTestCommand({ cwd, command: config.coverageCommand[0]!, args: config.coverageCommand.slice(1), timeoutMs: config.coverageTimeoutMs ?? config.timeoutMs });

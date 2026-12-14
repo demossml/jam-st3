@@ -237,6 +237,12 @@ export type BoardGroup = {
   objectIds: string[];
 };
 
+export type BoardTab = {
+  id: string;
+  title: string;
+  objectIds: string[];
+};
+
 export type BoardDoc = {
   version: 1;
   title: string;
@@ -245,6 +251,7 @@ export type BoardDoc = {
   sizes: Record<string, Size>;
   order: string[];
   groups?: BoardGroup[];
+  tabs?: BoardTab[];
 };
 
 export type BoardStateDoc = {

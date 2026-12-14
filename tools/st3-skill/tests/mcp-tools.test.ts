@@ -74,6 +74,7 @@ describe("mcp tools", () => {
  "board_tabs_list",
  "board_tab_context",
  "board_tab_activate",
+ "board_unsplit_tabs",
  "board_auto_split_tabs",
       "board_focus_create",
       "board_focus_get",

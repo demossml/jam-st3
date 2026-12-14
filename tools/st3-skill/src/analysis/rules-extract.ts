@@ -83,3 +83,21 @@ export const extractRules = (
   }
   return out;
 };
+
+export const extractRulesDiagnostics = (
+  snapshot: IBoardSnapshot,
+  ids: string[],
+  docId: string,
+): { drafts: IBusinessRuleDraft[]; blocksScanned: number; skipped: Array<{ id: string; reason: string }> } => {
+  const drafts: IBusinessRuleDraft[] = [];
+  const skipped: Array<{ id: string; reason: string }> = [];
+  for (const id of ids) {
+    const object = snapshot.doc.objects[id];
+    if (!object) { skipped.push({ id, reason: "missing object" }); continue; }
+    const rule = parseRuleBlock(snapshot, id, docId);
+    if (!rule) { skipped.push({ id, reason: "no RULE or INVARIANT line" }); continue; }
+    if (rule.codeRefs.length === 0) skipped.push({ id, reason: "rule has no codeRefs" });
+    drafts.push(rule);
+  }
+  return { drafts, blocksScanned: ids.length, skipped };
+};

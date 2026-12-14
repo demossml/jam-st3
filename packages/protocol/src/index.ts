@@ -142,6 +142,13 @@ export const zBoardGroup = z.object({
   objectIds: z.array(z.string().min(1).max(120)).max(5_000),
 });
 
+export const zBoardTab = z.object({
+  id: z.string().min(1).max(120),
+  title: z.string().min(1).max(200),
+  objectIds: z.array(z.string().min(1).max(120)).max(5_000),
+});
+export type IBoardTab = z.infer<typeof zBoardTab>;
+
 export const zBoardDoc = z
   .object({
     version: z.literal(1),
@@ -151,6 +158,7 @@ export const zBoardDoc = z
     sizes: z.record(z.string(), zSize),
     order: z.array(z.string().min(1).max(120)).max(5_000),
     groups: z.array(zBoardGroup).max(1_000).optional(),
+    tabs: z.array(zBoardTab).max(24).optional(),
   })
   .superRefine((doc, ctx) => {
     const ids = new Set(doc.order);

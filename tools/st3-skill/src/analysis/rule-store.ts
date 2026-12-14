@@ -108,12 +108,19 @@ export const listRuleTests = (db: DatabaseSync, ruleId: string): IRuleTest[] => 
 };
 
 export const replaceTestIndex = (db: DatabaseSync, tests: ITestCaseIndex[]) => {
-  db.prepare("DELETE FROM test_index").run();
-  const insert = db.prepare(
-    "INSERT INTO test_index (test_id, file, symbol, name, code_hash, updated_at) VALUES (?,?,?,?,?,?)",
-  );
-  for (const test of tests) {
-    insert.run(test.id, test.file, test.symbol ?? null, test.name, test.codeHash, test.updatedAt);
+  db.exec("BEGIN");
+  try {
+    db.prepare("DELETE FROM test_index").run();
+    const insert = db.prepare(
+      "INSERT INTO test_index (test_id, file, symbol, name, code_hash, updated_at) VALUES (?,?,?,?,?,?)",
+    );
+    for (const test of tests) {
+      insert.run(test.id, test.file, test.symbol ?? null, test.name, test.codeHash, test.updatedAt);
+    }
+    db.exec("COMMIT");
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw new Error(`test index replacement failed: ${String(error)}`);
   }
 };
 

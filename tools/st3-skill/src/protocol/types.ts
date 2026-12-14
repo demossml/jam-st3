@@ -69,6 +69,12 @@ export type IBoardGroup = {
   [key: string]: unknown;
 };
 
+export type IBoardTab = {
+  id: string;
+  title: string;
+  objectIds: string[];
+};
+
 export type IBoardSnapshot = {
   doc: {
     version: 1;
@@ -78,6 +84,7 @@ export type IBoardSnapshot = {
     sizes: Record<string, { width: number; height: number }>;
     order: string[];
     groups?: IBoardGroup[];
+    tabs?: IBoardTab[];
   };
   positions: Record<string, { x: number; y: number }>;
 };

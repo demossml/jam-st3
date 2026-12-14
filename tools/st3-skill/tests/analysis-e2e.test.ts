@@ -48,6 +48,12 @@ describe("analysis e2e", () => {
       input: { docId: "doc", codeRoots: [root], useLlm: false },
     });
     assert.ok(result.findings.length > 0);
+    const cachedRun = await runAnalysis({ board: client, db, codeRoots: [root], input: { docId: "doc", codeRoots: [root], useLlm: false } });
+    assert.equal(cachedRun.run.stats.cached, 1);
+    const cachedDiff = diffAnalysis(db, result.run.id, cachedRun.run.id);
+    assert.equal(cachedDiff.added.length, 0);
+    assert.equal(cachedDiff.removed.length, 0);
+    assert.ok(cachedDiff.persisting.length > 0);
     const refs = await applyAutoRefs({ board: client, codeRoots: [root], docId: "doc" });
     assert.deepEqual(refs.updated, ["a"]);
     assert.ok(current.value.doc.objects.a?.provenance?.codeRefs?.length);
@@ -61,10 +67,8 @@ describe("analysis e2e", () => {
       codeRoots: [root],
       input: { docId: "doc", codeRoots: [root], useLlm: false },
     });
-    assert.equal(second.run.stats.cached, 1);
-    const diff = diffAnalysis(db, result.run.id, second.run.id);
-    assert.equal(diff.added.length, 0);
-    assert.equal(diff.removed.length, 0);
-    assert.ok(diff.persisting.length > 0);
+    assert.notEqual(second.run.id, result.run.id);
+    assert.equal(second.run.stats.cached, undefined);
+    assert.ok(second.run.stats.files > 0);
   });
 });

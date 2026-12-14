@@ -7,7 +7,7 @@ import { replaceTestIndex } from "./rule-store";
 import type { DatabaseSync } from "node:sqlite";
 
 const TEST_FILE = /(^|\/)(tests?|__tests__)\//;
-const TEST_NAME = /(?:^|\n)\s*(?:it|test)(?:\.each\([^)]*\))?\(\s*["'`]([^"'`]+)["'`]/g;
+const TEST_NAME = /(?:^|[\n;])\s*(?:it|test)(?:\.each\([^)]*\))?\(\s*["'`]([^"'`]+)["'`]/g;
 const IMPORT_NAME = /import\s+(?:type\s+)?\{([^}]+)\}\s+from/g;
 
 export const buildTestIndex = (roots: string[]): ITestCaseIndex[] => {
@@ -21,8 +21,10 @@ export const buildTestIndex = (roots: string[]): ITestCaseIndex[] => {
     );
     const names = [...text.matchAll(TEST_NAME)].map(match => match[1]!.trim()).filter(Boolean);
     const seen = new Map<string, number>();
+    const rootKey = createHash("sha256").update(file.root).digest("hex").slice(0, 12);
     for (const name of names) {
-      const baseId = `${file.rel}#${name}`;
+      if (!name || name === "[" || name === "{" || name.startsWith("${")) continue;
+      const baseId = `${rootKey}:${file.rel}#${name}`;
       const occurrence = (seen.get(baseId) ?? 0) + 1;
       seen.set(baseId, occurrence);
       out.push({

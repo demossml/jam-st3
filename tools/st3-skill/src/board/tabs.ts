@@ -22,6 +22,35 @@ export type ITabContext = {
   summary: string;
 };
 
+export type IBoardTabDiagnostics = { removedObjects: string[]; emptyTabs: string[]; duplicateTabs: string[] };
+
+export const reconcileTabs = (
+  snapshot: IBoardSnapshot,
+  input?: Array<{ id: string; title: string; objectIds: string[] }>,
+): { tabs: Array<{ id: string; title: string; objectIds: string[] }>; diagnostics: IBoardTabDiagnostics } => {
+  const source = input ?? snapshot.doc.tabs ?? [];
+  const seenTabs = new Set<string>();
+  const seenObjects = new Set<string>();
+  const diagnostics: IBoardTabDiagnostics = { removedObjects: [], emptyTabs: [], duplicateTabs: [] };
+  const tabs = [];
+  for (const tab of source) {
+    if (seenTabs.has(tab.id)) { diagnostics.duplicateTabs.push(tab.id); continue; }
+    seenTabs.add(tab.id);
+    const objectIds = [];
+    for (const id of tab.objectIds) {
+      if (!snapshot.doc.objects[id]) { diagnostics.removedObjects.push(id); continue; }
+      if (seenObjects.has(id)) { diagnostics.removedObjects.push(id); continue; }
+      seenObjects.add(id);
+      objectIds.push(id);
+    }
+    if (objectIds.length === 0) { diagnostics.emptyTabs.push(tab.id); continue; }
+    tabs.push({ id: tab.id, title: tab.title || tab.id, objectIds });
+  }
+  return { tabs, diagnostics };
+};
+
+export const readTabs = (snapshot: IBoardSnapshot) => reconcileTabs(snapshot).tabs;
+
 const byOrder = (snapshot: IBoardSnapshot) => [...snapshot.doc.order];
 
 const sectionContents = (sectionId: string, snapshot: IBoardSnapshot) => {
@@ -41,6 +70,12 @@ const sectionContents = (sectionId: string, snapshot: IBoardSnapshot) => {
 };
 
 export const listTabs = (snapshot: IBoardSnapshot): IBoardTab[] => {
+  if (snapshot.doc.tabs?.length) {
+    return readTabs(snapshot).map((tab, index) => {
+      const inside = new Set(tab.objectIds);
+      return { ...tab, order: index, connectorIds: snapshot.doc.connectors.filter(c => inside.has(c.from.objectId) && inside.has(c.to.objectId)).map(c => c.id) };
+    });
+  }
   const tabs: IBoardTab[] = [];
   for (const id of byOrder(snapshot)) {
     const object = snapshot.doc.objects[id];
@@ -72,7 +107,10 @@ export const tabContext = (snapshot: IBoardSnapshot, tabId: string | null, defin
             .map(connector => connector.id),
         };
       })
-    : listTabs(snapshot);
+    : (snapshot.doc.tabs?.length ? readTabs(snapshot) : listTabs(snapshot)).map((definition, index) => {
+        const inside = new Set(definition.objectIds);
+        return { ...definition, order: index, connectorIds: snapshot.doc.connectors.filter(c => inside.has(c.from.objectId) && inside.has(c.to.objectId)).map(c => c.id) };
+      });
   const selected = tabId ? tabs.find(tab => tab.id === tabId) : null;
   const allowed = selected ? new Set([selected.id, ...selected.objectIds]) : null;
   const objects = snapshot.doc.order.flatMap(id => {
@@ -124,10 +162,16 @@ const prefixOf = (id: string) => id.split("/")[0] ?? id;
 export const clusterTabs = (
   snapshot: IBoardSnapshot,
   maxObjectsPerTab = 40,
+  domainTitles?: Record<string, string>,
 ): ISectionGroup[] => {
+  if (!Number.isFinite(maxObjectsPerTab) || maxObjectsPerTab < 1) {
+    throw new Error("maxObjectsPerTab must be a finite number >= 1");
+  }
+  const max = Math.min(500, Math.floor(maxObjectsPerTab));
+  const service = /^(gap|issue|red|annotation|diagnostic)\//i;
   const objects = snapshot.doc.order.filter(id => {
     const object = snapshot.doc.objects[id];
-    return Boolean(object && object.kind !== "section");
+    return Boolean(object && object.kind !== "section" && !object.hidden && !service.test(id));
   });
   const parent = new Map(objects.map(id => [id, id]));
   const find = (id: string): string => {
@@ -142,45 +186,40 @@ export const clusterTabs = (
     const rootB = find(b);
     if (rootA !== rootB) parent.set(rootB, rootA);
   };
-  const refs = new Map(objects.map(id => [id, snapshot.doc.objects[id]?.provenance?.codeRefs ?? []]));
   for (const connector of snapshot.doc.connectors) {
     if (parent.has(connector.from.objectId) && parent.has(connector.to.objectId)) {
       union(connector.from.objectId, connector.to.objectId);
     }
   }
-  for (let i = 0; i < objects.length; i += 1) {
-    for (let j = i + 1; j < objects.length; j += 1) {
-      const a = objects[i]!;
-      const b = objects[j]!;
-      if (prefixOf(a) === prefixOf(b) || (refs.get(a) ?? []).some(ref => (refs.get(b) ?? []).includes(ref))) {
-        union(a, b);
-      }
+  const byPrefix = new Map<string, string[]>();
+  const byRef = new Map<string, string[]>();
+  for (const id of objects) {
+    const prefix = prefixOf(id);
+    byPrefix.set(prefix, [...(byPrefix.get(prefix) ?? []), id]);
+    for (const ref of snapshot.doc.objects[id]?.provenance?.codeRefs ?? []) {
+      byRef.set(ref, [...(byRef.get(ref) ?? []), id]);
     }
+  }
+  for (const ids of [...byPrefix.values(), ...byRef.values()]) {
+    for (let index = 1; index < ids.length; index += 1) union(ids[0]!, ids[index]!);
   }
   const components = new Map<string, string[]>();
   for (const id of objects) {
     const root = find(id);
     components.set(root, [...(components.get(root) ?? []), id]);
   }
-  const groups: IGraphNode[] = [...components.values()].map(ids => ({ id: prefixOf(ids[0]!), objectIds: ids, weight: ids.length }));
-  const split: IGraphNode[] = [];
+  const groups = [...components.values()].sort((a, b) => (snapshot.doc.order.indexOf(a[0]!) - snapshot.doc.order.indexOf(b[0]!)));
+  const split: ISectionGroup[] = [];
   for (const group of groups) {
-    for (let index = 0; index < group.objectIds.length; index += maxObjectsPerTab) {
-      const ids = group.objectIds.slice(index, index + maxObjectsPerTab);
-      split.push({
-        id: `${group.id}-${split.length + 1}`,
-        objectIds: ids,
-        weight: ids.length,
-      });
+    const title = domainTitles?.[prefixOf(group[0]!)] ?? prefixOf(group[0]!);
+    const parts = Math.ceil(group.length / max);
+    for (let part = 0; part < parts; part += 1) {
+      const ids = group.slice(part * max, (part + 1) * max);
+      split.push({ id: `tab-${split.length + 1}`, title: parts > 1 ? `${title} ${part + 1}/${parts}` : title, objectIds: ids });
     }
   }
-  return split.map((group, index) => {
-    const first = snapshot.doc.objects[group.objectIds[0]!];
-    const ref = first?.provenance?.codeRefs?.[0]?.split("/").slice(-2, -1)[0];
-    return {
-      id: `tab-${index + 1}`,
-      title: ref || group.id || `Part ${index + 1}`,
-      objectIds: group.objectIds,
-    };
-  });
+  const limited = split.slice(0, 23);
+  const rest = split.slice(23);
+  if (rest.length) limited.push({ ...rest[0]!, id: "tab-24", title: `${rest[0]!.title} +${rest.length}`, objectIds: rest.flatMap(item => item.objectIds) });
+  return limited;
 };

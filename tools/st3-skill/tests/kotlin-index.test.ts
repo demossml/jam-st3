@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, it } from "vitest";
@@ -17,5 +17,22 @@ describe("kotlin index", () => {
     assert.ok(index.symbols.some(symbol => symbol.id.endsWith("#Cache.get")));
     assert.ok(index.symbols.some(symbol => symbol.id.endsWith("#topLevel")));
     assert.ok(listCodeFiles([root]).some(item => item.rel.endsWith(".kt")));
+  });
+
+  it("indexes APK Kotlin files and excludes build output", () => {
+    const root = mkdtempSync(join(tmpdir(), "st3-apk-"));
+    mkdirSync(join(root, "app"), { recursive: true });
+    mkdirSync(join(root, "build"), { recursive: true });
+    for (const name of ["ProductConfigCache.kt", "SellLauncher.kt", "FiscalDiscount.kt"]) {
+      writeFileSync(join(root, "app", name), `class ${name.replace(".kt", "")} { fun run() {} }\n`);
+    }
+    writeFileSync(join(root, "app", "script.kts"), "fun script() {}\n");
+    writeFileSync(join(root, "build", "Ignored.kt"), "class Ignored {}\n");
+    const files = listCodeFiles([root]).map(item => item.rel);
+    assert.ok(files.includes("app/ProductConfigCache.kt"));
+    assert.ok(files.includes("app/SellLauncher.kt"));
+    assert.ok(files.includes("app/FiscalDiscount.kt"));
+    assert.ok(files.includes("app/script.kts"));
+    assert.ok(!files.some(item => item.startsWith("build/")));
   });
 });

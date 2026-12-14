@@ -41,11 +41,26 @@ const boundsOf = (
   };
 };
 
+
+export const assertUniqueGroupObjects = (groups: ISectionGroup[]) => {
+ const seen = new Set<string>();
+ for (const group of groups) {
+  for (const id of group.objectIds) {
+   if (seen.has(id)) throw new Error(`duplicate objectId across sections: ${id}`);
+   seen.add(id);
+  }
+ }
+};
+
 export const splitSections = (
   snapshot: IBoardSnapshot,
   groups: ISectionGroup[],
   options: ISplitSectionsOptions = {},
 ) => {
+  assertUniqueGroupObjects(groups);
+  for (const group of groups) {
+    if (group.objectIds.some(id => isSection(snapshot, id))) throw new Error("section objects cannot be split into sections");
+  }
   const gap = Math.max(80, options.gap ?? 120);
   const padding = Math.max(16, options.padding ?? 48);
   const columns = Math.max(1, options.columns ?? Math.min(3, Math.ceil(Math.sqrt(groups.length || 1))));
@@ -68,8 +83,14 @@ export const splitSections = (
 
   const cellWidths = items.map(item => item.bounds!.right - item.bounds!.left + padding * 2);
   const cellHeights = items.map(item => item.bounds!.bottom - item.bounds!.top + padding * 2);
-  const cellWidth = Math.max(1, ...cellWidths);
-  const cellHeight = Math.max(1, ...cellHeights);
+  const rows = Math.ceil(items.length / columns);
+  const columnWidths = Array.from({ length: columns }, () => 1);
+  const rowHeights = Array.from({ length: rows }, () => 1);
+  items.forEach((item, index) => {
+    const column = index % columns; const row = Math.floor(index / columns);
+    columnWidths[column] = Math.max(columnWidths[column]!, cellWidths[index]!);
+    rowHeights[row] = Math.max(rowHeights[row]!, cellHeights[index]!);
+  });
   const maxExistingBottom = Object.values(next.doc.objects).reduce((max, object) => {
     const position = next.positions[object.id];
     const size = next.doc.sizes[object.id];
@@ -82,8 +103,8 @@ export const splitSections = (
   items.forEach((item, index) => {
     const column = index % columns;
     const row = Math.floor(index / columns);
-    const targetLeft = column * (cellWidth + gap);
-    const targetTop = baseY + row * (cellHeight + gap);
+    const targetLeft = columnWidths.slice(0, column).reduce((sum, width) => sum + width + gap, 0);
+    const targetTop = baseY + rowHeights.slice(0, row).reduce((sum, height) => sum + height + gap, 0);
     const bounds = item.bounds!;
     const dx = targetLeft + padding - bounds.left;
     const dy = targetTop + padding - bounds.top;

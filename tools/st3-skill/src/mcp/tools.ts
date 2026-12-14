@@ -69,9 +69,9 @@ import {
   validateDiagram,
   type IValidationIssue,
 } from "../board/validate";
-import { splitSections } from "../board/sections";
-import { clusterTabs, listTabs, tabContext } from "../board/tabs";
-import { getActiveTab, listTabDefinitions, replaceTabs, setActiveTab } from "../board/tab-state";
+import { splitSections, assertUniqueGroupObjects } from "../board/sections";
+import { clusterTabs, listTabs, reconcileTabs, tabContext } from "../board/tabs";
+import { getActiveTab, setActiveTab } from "../board/tab-state";
 import {
   applyConnector,
   applyPatch,
@@ -767,9 +767,14 @@ const SCHEMAS: IToolDefinition[] = [
     inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" } }, required: ["docId"], additionalProperties: false },
   },
   {
+    name: "board_unsplit_tabs",
+    description: "Remove logical tab definitions and return the board to All without moving objects.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
     name: "board_auto_split_tabs",
     description: "Auto-cluster board objects into non-overlapping section tabs.",
-    inputSchema: { type: "object", properties: { docId: { type: "string" }, maxObjectsPerTab: { type: "number" }, columns: { type: "number" }, gap: { type: "number" }, replaceSectionIds: { type: "array", items: { type: "string" } } }, required: ["docId"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, maxObjectsPerTab: { type: "number" } }, required: ["docId"], additionalProperties: false },
   },
 ];
 
@@ -1495,12 +1500,15 @@ const clear: IHandler = async (context, args) => {
   const result = await context.board.write(docId, current => {
     const snapshot = current ?? emptySnapshot();
     removed = clearTargets(snapshot, scope).filter(id => !keep.includes(id));
-    return removeObjects(snapshot, removed);
+    const next = removeObjects(snapshot, removed);
+    next.doc.tabs = [];
+    return next;
   });
   context.noteWrite?.(docId, result.rev);
   if (context.db) {
     clearMarks(context.db, docId);
     clearDiagrams(context.db, docId);
+    setActiveTab(context.db, docId, null);
   }
   return { rev: result.rev, removed };
 };
@@ -1850,8 +1858,16 @@ const setCodeRefsTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
   const docId = docIdOf(args);
   const objectIds = Array.isArray(args.objectIds) ? args.objectIds.filter((value): value is string => typeof value === "string" && value.length > 0) : [];
-  const codeRefs = Array.isArray(args.codeRefs) ? args.codeRefs.filter((value): value is string => typeof value === "string" && value.includes("#")) : [];
-  if (objectIds.length === 0 || codeRefs.length === 0) throw new Error("objectIds and codeRefs required");
+  const codeRefs = Array.isArray(args.codeRefs) ? args.codeRefs.filter((value): value is string => typeof value === "string" && value.trim().length > 0).map(value => value.trim()) : [];
+  if (objectIds.length === 0 || codeRefs.length === 0) throw new Error("objectIds and non-empty codeRefs required");
+  if (context.codeRoots?.length) {
+    for (const ref of codeRefs) {
+      const path = ref.split("#")[0]!;
+      if (!context.codeRoots.some(root => { try { return require("node:fs").existsSync(require("node:path").resolve(root, path)); } catch { return false; } })) {
+        throw new Error(`codeRef file not found: ${path}`);
+      }
+    }
+  }
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, current => {
     const next = structuredClone(current ?? emptySnapshot());
@@ -1871,6 +1887,8 @@ const createSectionsTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const sections = Array.isArray(args.sections) ? args.sections.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object")) : [];
   if (sections.length === 0) throw new Error("sections required");
+  const groups = sections.map((section, index) => ({ id: typeof section.id === "string" ? section.id : undefined, title: String(section.title ?? `Section ${index + 1}`), objectIds: Array.isArray(section.objectIds) ? section.objectIds.filter((id): id is string => typeof id === "string") : [] }));
+  assertUniqueGroupObjects(groups);
   context.beginWrite?.(docId);
   const made: string[] = [];
   const result = await context.board.write(docId, current => {
@@ -1878,12 +1896,20 @@ const createSectionsTool: IHandler = async (context, args) => {
     for (const [index, section] of sections.entries()) {
       const ids = Array.isArray(section.objectIds) ? section.objectIds.filter((id): id is string => typeof id === "string" && Boolean(next.doc.objects[id])) : [];
       if (ids.length === 0) continue;
+      if (ids.some(id => next.doc.objects[id]?.kind === "section")) throw new Error("section objects cannot be nested");
       const boxes = ids.map(id => ({ position: next.positions[id], size: next.doc.sizes[id] })).filter((item): item is { position: { x: number; y: number }; size: { width: number; height: number } } => Boolean(item.position && item.size));
       if (boxes.length === 0) continue;
       const left = Math.min(...boxes.map(item => item.position.x)) - 48;
       const top = Math.min(...boxes.map(item => item.position.y)) - 72;
       const right = Math.max(...boxes.map(item => item.position.x + item.size.width)) + 48;
       const bottom = Math.max(...boxes.map(item => item.position.y + item.size.height)) + 48;
+      for (const [otherId, other] of Object.entries(next.doc.objects)) {
+        if (other.kind !== "section") continue;
+        const op = next.positions[otherId]; const os = next.doc.sizes[otherId];
+        if (!op || !os) continue;
+        const overlaps = left < op.x + os.width && right > op.x && top < op.y + os.height && bottom > op.y;
+        if (overlaps) throw new Error(`section overlaps existing section: ${otherId}`);
+      }
       const base = typeof section.id === "string" && section.id ? section.id : `section-${index + 1}`;
       let id = base;
       let suffix = 2;
@@ -1894,9 +1920,11 @@ const createSectionsTool: IHandler = async (context, args) => {
       next.doc.order.unshift(id);
       made.push(id);
     }
+    next.doc.tabs = made.map((id, index) => ({ id, title: groups[index]?.title ?? id, objectIds: groups[index]?.objectIds.filter(objectId => next.doc.objects[objectId] && next.doc.objects[objectId]!.kind !== "section") ?? [] }));
     return next;
   });
   context.noteWrite?.(docId, result.rev);
+  if (context.db && made[0]) setActiveTab(context.db, docId, made[0]);
   return { rev: result.rev, sectionIds: made };
 };
 
@@ -1920,32 +1948,61 @@ const splitSectionsTool: IHandler = async (context, args) => {
     const split = splitSections(current ?? emptySnapshot(), groups, { columns, gap, replaceSectionIds });
     sectionIds = split.sectionIds;
     moved = split.moved;
+    split.snapshot.doc.tabs = sectionIds.map((id, index) => ({ id, title: groups[index]?.title ?? id, objectIds: groups[index]?.objectIds.filter(objectId => split.snapshot.doc.objects[objectId] && split.snapshot.doc.objects[objectId]!.kind !== "section") ?? [] }));
     return split.snapshot;
   });
   context.noteWrite?.(docId, result.rev);
+  if (context.db && sectionIds[0]) setActiveTab(context.db, docId, sectionIds[0]);
   return { rev: result.rev, sectionIds, moved };
 };
 
 const tabsListTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const read = await context.board.read(docId);
-  const stored = context.db ? listTabDefinitions(context.db, docId) : [];
-  return { tabs: stored.length ? stored : listTabs(read.snapshot ?? emptySnapshot()) };
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const reconciled = reconcileTabs(snapshot);
+  return { tabs: snapshot.doc.tabs?.length ? reconciled.tabs : listTabs(snapshot), diagnostics: reconciled.diagnostics };
 };
 const tabContextTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const definitions = snapshot.doc.tabs?.length ? reconcileTabs(snapshot).tabs : listTabs(snapshot);
   const requested = typeof args.tabId === "string" ? args.tabId : undefined;
-  const tabId = requested === "all" ? null : requested ?? (context.db ? getActiveTab(context.db, docId) : null);
-  const definitions = context.db ? listTabDefinitions(context.db, docId) : [];
-  return tabContext(read.snapshot ?? emptySnapshot(), tabId, definitions.length ? definitions : undefined);
+  let tabId = requested === "all" ? null : requested ?? (context.db ? getActiveTab(context.db, docId) : null);
+  if (tabId && !definitions.some(tab => tab.id === tabId)) {
+    if (requested) throw new Error("requested_tab_not_found");
+    tabId = null;
+    if (context.db) setActiveTab(context.db, docId, null);
+  }
+  return tabContext(snapshot, tabId, definitions);
 };
 const tabActivateTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   const docId = docIdOf(args);
   const tabId = typeof args.tabId === "string" ? args.tabId : null;
+  if (tabId) {
+    const read = await context.board.read(docId);
+    const snapshot = read.snapshot ?? emptySnapshot();
+    const tabs = snapshot.doc.tabs?.length ? reconcileTabs(snapshot).tabs : listTabs(snapshot);
+    if (!tabs.some(tab => tab.id === tabId)) throw new Error("requested_tab_not_found");
+  }
   setActiveTab(context.db, docId, tabId);
   return { ok: true, docId, tabId };
+};
+const unsplitTabsTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, current => {
+    const next = structuredClone(current ?? read.snapshot ?? emptySnapshot());
+    next.doc.tabs = [];
+    return next;
+  });
+  context.noteWrite?.(docId, result.rev);
+  if (context.db) setActiveTab(context.db, docId, null);
+  return { ok: true, rev: result.rev, tabs: [] };
 };
 const autoSplitTabsTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
@@ -1953,11 +2010,16 @@ const autoSplitTabsTool: IHandler = async (context, args) => {
   const read = await context.board.read(docId);
   const snapshot = read.snapshot ?? emptySnapshot();
   const groups = clusterTabs(snapshot, typeof args.maxObjectsPerTab === "number" ? args.maxObjectsPerTab : 40);
-  if (!context.db) throw new Error("BRIDGE_DB required");
   const tabs = groups.map((group, index) => ({ id: group.id ?? `tab-${index + 1}`, title: group.title, objectIds: group.objectIds }));
-  replaceTabs(context.db, docId, tabs);
-  setActiveTab(context.db, docId, tabs[0]?.id ?? null);
-  return { ok: true, tabs };
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, current => {
+    const next = structuredClone(current ?? snapshot);
+    next.doc.tabs = tabs;
+    return next;
+  });
+  context.noteWrite?.(docId, result.rev);
+  if (context.db) setActiveTab(context.db, docId, tabs[0]?.id ?? null);
+  return { ok: true, rev: result.rev, tabs };
 };
 
 const HANDLERS: Record<string, IHandler> = {
@@ -1975,6 +2037,7 @@ const HANDLERS: Record<string, IHandler> = {
  board_tab_context: tabContextTool,
  board_tab_activate: tabActivateTool,
  board_auto_split_tabs: autoSplitTabsTool,
+ board_unsplit_tabs: unsplitTabsTool,
  board_set_code_refs: setCodeRefsTool,
   board_delete_parts: deletePartsTool,
   board_layout: layoutTool,

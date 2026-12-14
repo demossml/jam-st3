@@ -136,8 +136,12 @@ export const runAnalysis = async (deps: {
   const files = deps.input.rootObjectIds?.length
     ? allFiles.filter(file => refs.has(file.rel) || refs.has(file.path))
     : allFiles;
-  const codeHash = hash(files.map(file => `${file.rel}:${file.hash}`).join("|"));
-  const scopeHash = hash(`v13:${ids.join("|")}`);
+  const codeHash = hash(`${deps.codeRoots.join("|")}:${files.map(file => `${file.rel}:${file.hash}`).join("|")}`);
+  const scopeFingerprint = ids.map(id => {
+    const object = snapshot.doc.objects[id];
+    return `${id}:${object?.text ?? ""}:${(object?.provenance?.codeRefs ?? []).join(",")}:${object?.provenance?.state ?? ""}`;
+  }).join("|");
+  const scopeHash = hash(`v14:${scopeFingerprint}`);
   const cached = deps.db
     .prepare("SELECT * FROM analysis_runs WHERE doc_id=? AND scope_hash=? AND code_hash=? AND status='done' ORDER BY created_at DESC LIMIT 1")
     .get(deps.input.docId, scopeHash, codeHash) as Record<string, unknown> | undefined;
@@ -167,6 +171,19 @@ export const runAnalysis = async (deps: {
     const severityRank = { low: 0, medium: 1, high: 2, blocker: 3 } as const;
     const grouped = new Map<string, FindingDraft>();
     const deterministic = runRules(snapshot, ids, files);
+    if (files.length === 0 && ids.length > 0) {
+      deterministic.push({
+        category: "coverage",
+        severity: "low",
+        confidence: 1,
+        title: "No code refs resolved",
+        detail: "Scope has blocks but no existing codeRefs; analysis cannot inspect code.",
+        recommendation: "Attach provenance.codeRefs with board_set_code_refs.",
+        blockIds: ids,
+        evidence: ids.map(id => ({ kind: "block", objectId: id, text: snapshot.doc.objects[id]?.text ?? "" })),
+        codeRefs: [],
+      });
+    }
     let semantic: FindingDraft[] = [];
     if (deps.input.useLlm !== false) {
       try {
@@ -177,7 +194,7 @@ export const runAnalysis = async (deps: {
     }
     const raw = [...deterministic, ...semantic];
     for (const draft of raw) {
-      const key = `${draft.category}:${draft.title}`;
+      const key = `${draft.category}:${draft.title}:${draft.codeRefs.join(",")}`;
       const current = grouped.get(key);
       if (!current) {
         grouped.set(key, { ...draft, blockIds: [...draft.blockIds], evidence: [...draft.evidence], codeRefs: [...draft.codeRefs] });
@@ -335,20 +352,20 @@ export const applyAutoRefs = async (deps: {
   codeRoots: string[];
   docId: string;
   rootObjectIds?: string[];
-}): Promise<{ rev: number; updated: string[] }> => {
+}): Promise<{ rev: number; updated: string[]; scanned: number; skipped: Array<{ id: string; reason: string }> }> => {
   const read = await deps.board.read(deps.docId);
   const snapshot = read.snapshot ?? emptySnapshot();
   const ids = scopeIds(snapshot, deps.rootObjectIds);
   const updated: string[] = [];
+  const skipped: Array<{ id: string; reason: string }> = [];
   const result = await deps.board.write(deps.docId, current => {
     const next = structuredClone(current ?? snapshot);
     for (const id of ids) {
       const object = next.doc.objects[id];
-      if (!object?.text) continue;
-      if ((object.provenance?.codeRefs ?? []).length > 0) continue;
+      if (!object?.text) { skipped.push({ id, reason: "no text" }); continue; }
+      if ((object.provenance?.codeRefs ?? []).length > 0) { skipped.push({ id, reason: "already has codeRefs" }); continue; }
       const textRefs = [...object.text.matchAll(/(?:^|\n)\s*(?:codeRefs|CODE)\s*:\s*([^\n]+)/gi)]
         .flatMap(match => match[1]!.split(/[,\s]+/))
-        .filter(ref => ref.includes("#"))
         .filter(ref => deps.codeRoots.some(root => existsSync(resolve(root, ref.split("#")[0]!))))
         .slice(0, 12);
       let refs = textRefs;
@@ -356,8 +373,8 @@ export const applyAutoRefs = async (deps: {
         const candidates = searchSymbols(deps.codeRoots, object.text, 2);
         const top = candidates[0];
         const runnerUp = candidates[1];
-        if (!top || top.score < 95) continue;
-        if (runnerUp && runnerUp.score === top.score) continue;
+        if (!top || top.score < 95) { skipped.push({ id, reason: "no exact/prefix symbol" }); continue; }
+        if (runnerUp && runnerUp.score === top.score) { skipped.push({ id, reason: "ambiguous symbol candidates" }); continue; }
         refs = [top.codeRef];
       }
       object.provenance = {
@@ -369,5 +386,5 @@ export const applyAutoRefs = async (deps: {
     }
     return next;
   });
-  return { rev: result.rev, updated };
+  return { rev: result.rev, updated, scanned: ids.length, skipped };
 };
