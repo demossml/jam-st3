@@ -120,6 +120,11 @@ st3 doctor
 st3 start
 st3 stop
 st3 uninstall [--purge]
+st3 eval [--cases evals/workflow-tabs.json]
+st3 security [--json] [--id AUD-XXX]
+st3 decisions [--json] [--id DEC-0001] [--add file.json]
+st3 plan --check|--render|--stale
+st3 selfcheck --file selfcheck.json
 ```
 
 - `doctor` checks Node, Jam API, snapshot schema, config, MCP `tools/list`, T3
@@ -133,7 +138,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (64)
+### MCP tools (75)
 
 | Tool | Purpose |
 |---|---|
@@ -729,6 +734,12 @@ variables, line ranges, API routes, storage mechanisms and test files.
   approved before running.
 - Code/test changes make a rule STALE; re-extract, approve and run again.
 - Do not change code or mark implemented without explicit approval.
+- Check `board_identity`; never mutate another `docId` when the UI active board differs.
+- High/critical actions require human approval (`approval_required`); high-risk mutations must be retried with the approval id.
+- Acquire a tab lease before collaborative work; stop on `tab_lease_conflict`.
+- Update `board_tab_memory_update` with summary/openQuestions/verified/unknowns after work.
+- Use `decision_list/decision_get/decision_record` for durable design decisions; never store secrets.
+- Use `st3 plan` and `st3 selfcheck`; never claim done for partial/mitigated items.
 
 
 ### Workflow tabs by intent
@@ -747,6 +758,17 @@ board_workflows_list { docId }
 - ambiguous -> `needs_choice`;
 - `clone: true` creates isolated copies;
 - activation is sent to the UI through the bridge event stream.
+
+
+### Agent reliability and safety
+
+- **Identity**: `board_identity` + `active_board`; mismatches fail with `board_identity_mismatch`.
+- **Action ledger**: `board_actions_list/get/undo`; undo requires matching rev and `confirm: true`.
+- **Approvals**: `board_approval_list/resolve`; high/critical tools require a one-use, expiring human approval (UI Activity panel).
+- **Leases**: `board_lease_acquire/renew/release/list`; foreign lease blocks mutations.
+- **Tab memory**: `board_tab_memory_update`; context has `memory`, budget truncation, and `All` only summaries.
+- **Decisions**: `docs/decisions/`; CLI/MCP record/list/get; secret-like content rejected.
+- **Plans/selfcheck**: `st3 plan check/render/stale`, `st3 selfcheck`; evidence required for verified/done.
 
 ## Analysis skill
 

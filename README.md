@@ -129,6 +129,13 @@ st3 doctor
 st3 start
 st3 stop
 st3 uninstall [--purge]
+st3 eval [--cases evals/workflow-tabs.json]
+st3 security [--json] [--id AUD-XXX]
+st3 decisions [--json] [--id DEC-0001] [--add file.json]
+st3 plan --check [--file plans/agent-reliability.json]
+st3 plan --render
+st3 plan --stale
+st3 selfcheck --file selfcheck.json
 ```
 
 `doctor` checks Node, Jam API, snapshot schema, config, MCP `tools/list`, T3
@@ -248,6 +255,24 @@ Do not change code or mark implemented without my explicit approval.
 ```
 
 
+### 9. Reliability contract for agents
+
+- Before mutating, check `board_identity` and the active board; never silently
+  work on another `docId`.
+- Inspect `board_tab_context` before loading a tab; use `All` only when asked.
+  `All` returns tab summaries, not full tab objects.
+- If a tool returns `approval_required`, stop and wait for the human to approve
+  in the Activity panel; never try to approve your own high-risk action.
+- Before mutating a tab, acquire `board_lease_acquire` if another agent may be
+  working, and release it when done. A `tab_lease_conflict` means stop.
+- After meaningful work, update `board_tab_memory_update` with summary, open
+  questions, verified items and unknowns.
+- Record durable design choices with `decision_record` / `decision_list`; do
+  not put secrets into decision memory.
+- Before claiming a task is done, run the stated checks and report changed
+  files, checks/results, unverified items, assumptions and residual risks.
+  Never mark `partial` or `mitigated` work as `done`.
+
 ### Workflow tabs by intent
 
 Agents can open or create a scenario tab from natural language:
@@ -265,9 +290,64 @@ board_workflows_list { docId }
 - `clone: true` creates isolated copies;
 - activation is sent to the UI through the bridge event stream.
 
+## Agent reliability and safety
+
+### Identity guard
+
+- Bridge stores the active UI board (`active_board`); the UI registers it via
+  `/st3/active-board`.
+- Every mutating MCP/HTTP action checks `requested docId == activeBoard` and
+  fails with `board_identity_mismatch` instead of touching another board.
+- `board_identity` reports tenant, title, rev, allowlist and active board.
+
+### Action ledger and undo
+
+MCP mutating actions are recorded in `agent_actions` with before/after rev,
+summary and a snapshot when the board changed. Tools:
+`board_actions_list`, `board_action_get`, `board_action_undo` (requires
+`confirm: true`). Undo fails with `action_stale` if the board changed after the
+action. Activity/Undo is available in the board UI.
+
+### Risk-based approvals
+
+Tools are classified as read/low/medium/high/critical. High/critical actions
+(clear, bulk delete, split, apply test proposal, run tests) return
+`approval_required` unless the human approves in the UI/HTTP endpoint:
+`GET /st3/approvals`, `POST /st3/approvals/resolve`. Approval is one-use,
+expiring (5 min), scoped to doc + tool + args hash. The agent cannot approve
+its own request.
+
+### Tab leases
+
+`board_lease_acquire`, `board_lease_renew`, `board_lease_release`,
+`board_lease_list` prevent concurrent agents from silently editing the same
+tab. A foreign unexpired lease returns `tab_lease_conflict`; leases expire
+(default 10 min).
+
+### Per-tab memory and bounded context
+
+`board_tab_memory_update` stores summary, open questions, decisions, linked
+tests/rules, verified/unknown items and `sourceRev`. `board_tab_context` for a
+tab includes memory; `All` returns only tab summaries + cross-tab edges.
+`ST3_TAB_CONTEXT_BUDGET` (default 16000) truncates oversized context and sets
+`truncated/omitted`.
+
+### Decision memory
+
+Durable decisions live in `docs/decisions/index.json` + Markdown files.
+Use `decision_list`, `decision_get`, `decision_record` or
+`st3 decisions`. Evidence files must exist; secret-like content is rejected.
+
+### Plan manifests and self-check
+
+`plans/agent-reliability.json` links items to tests/files/commands. `st3 plan
+--check|--render|--stale` validates evidence and stale mtimes. `st3 selfcheck
+--file` rejects pass checks without commands, missing changed files, and
+`done` claims for partial/mitigated items.
+
 ## What the agent gets
 
-St3 exposes **64 MCP tools**.
+St3 exposes **75 MCP tools**.
 
 ### Read, plan and draw
 
