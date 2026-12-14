@@ -180,3 +180,16 @@ When the user expands a block, this is the required behavior:
 - Bottom bar: auto-sync toggle, sync-now, implement, proposal filter.
 - Proposed blocks are blue; current job block pulses; issues are red.
 - Issue/proposal hovers and modals send actions to the bridge; chat stays T3.
+
+## Final verification block
+
+Before finishing a task, report:
+
+- changed files;
+- checks run after the last edit and whether each passed;
+- what was not verified;
+- assumptions;
+- residual risks;
+- explicit status (`done`, `partial`, `blocked`).
+
+Never claim `done` when an item is `partial` or `mitigated`.

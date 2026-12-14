@@ -95,8 +95,9 @@ const main = async () => {
   const bridge = createBridge({ config, db, board, threads, sender, log });
   const startedAt = Date.now();
   const eventClients = new Set<import("node:http").ServerResponse>();
-  const broadcast = (event: { type: string; docId: string; tabId: string | null }) => {
-    const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+  const broadcast = (event: { type: string; docId: string; tabId: string | null; version?: number; eventId?: string }) => {
+    const id = event.eventId ?? (event.version !== undefined ? `tab-${event.version}` : undefined);
+    const payload = `${id ? `id: ${id}\n` : ""}event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
     for (const client of eventClients) {
       try { client.write(payload); } catch { eventClients.delete(client); }
     }

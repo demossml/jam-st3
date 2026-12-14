@@ -1,14 +1,38 @@
 import type { DatabaseSync } from "node:sqlite";
 
-export const setActiveTab = (db: DatabaseSync, docId: string, tabId: string | null) => {
-  db.prepare("INSERT INTO active_tabs (doc_id, tab_id, updated_at) VALUES (?,?,?) ON CONFLICT(doc_id) DO UPDATE SET tab_id=excluded.tab_id, updated_at=excluded.updated_at")
-    .run(docId, tabId, Date.now());
+export type IActiveTabState = {
+  docId: string;
+  tabId: string | null;
+  version: number;
+  updatedAt: number;
+  eventId: string;
 };
 
-export const getActiveTab = (db: DatabaseSync, docId: string): string | null => {
-  const row = db.prepare("SELECT tab_id FROM active_tabs WHERE doc_id = ?").get(docId) as { tab_id: string | null } | undefined;
-  return row?.tab_id ?? null;
+export const getActiveTabState = (db: DatabaseSync, docId: string): IActiveTabState => {
+  const row = db.prepare("SELECT tab_id, version, updated_at FROM active_tabs WHERE doc_id = ?").get(docId) as { tab_id: string | null; version: number; updated_at: number } | undefined;
+  const version = row?.version ?? 0;
+  return {
+    docId,
+    tabId: row?.tab_id ?? null,
+    version,
+    updatedAt: row?.updated_at ?? 0,
+    eventId: `tab-${version}`,
+  };
 };
+
+export const setActiveTab = (db: DatabaseSync, docId: string, tabId: string | null, expectedVersion?: number): IActiveTabState => {
+  const current = getActiveTabState(db, docId);
+  if (expectedVersion !== undefined && expectedVersion !== current.version) {
+    throw new Error(`active_tab_version_conflict: expected ${expectedVersion}, current ${current.version}`);
+  }
+  const nextVersion = current.version + 1;
+  const updatedAt = Date.now();
+  db.prepare("INSERT INTO active_tabs (doc_id, tab_id, version, updated_at) VALUES (?,?,?,?) ON CONFLICT(doc_id) DO UPDATE SET tab_id=excluded.tab_id, version=excluded.version, updated_at=excluded.updated_at")
+    .run(docId, tabId, nextVersion, updatedAt);
+  return { docId, tabId, version: nextVersion, updatedAt, eventId: `tab-${nextVersion}` };
+};
+
+export const getActiveTab = (db: DatabaseSync, docId: string): string | null => getActiveTabState(db, docId).tabId;
 
 export type ITabDefinition = { id: string; title: string; objectIds: string[] };
 

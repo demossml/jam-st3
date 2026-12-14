@@ -156,6 +156,21 @@ export const zBoardGroup = z.object({
   objectIds: z.array(z.string().min(1).max(120)).max(5_000),
 });
 
+export const zTabMemory = z.object({
+  summary: z.string().max(4_000).optional(),
+  openQuestions: z.array(z.string().max(500)).max(50).optional(),
+  decisions: z.array(z.string().max(120)).max(100).optional(),
+  changedFiles: z.array(z.string().max(500)).max(200).optional(),
+  linkedTests: z.array(z.string().max(500)).max(200).optional(),
+  linkedRules: z.array(z.string().max(120)).max(200).optional(),
+  analysisRunIds: z.array(z.string().max(120)).max(100).optional(),
+  verified: z.array(z.string().max(500)).max(100).optional(),
+  unknowns: z.array(z.string().max(500)).max(100).optional(),
+  updatedAt: z.number().optional(),
+  sourceRev: z.number().optional(),
+});
+export type ITabMemory = z.infer<typeof zTabMemory>;
+
 export const zBoardTab = z.object({
   id: z.string().min(1).max(120),
   title: z.string().min(1).max(200),
@@ -169,6 +184,7 @@ export const zBoardTab = z.object({
   cloneOf: z.array(z.string()).max(5_000).optional(),
   createdAt: z.number().optional(),
   updatedAt: z.number().optional(),
+  memory: zTabMemory.optional(),
 });
 export type IBoardTab = z.infer<typeof zBoardTab>;
 

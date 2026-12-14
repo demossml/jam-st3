@@ -69,6 +69,20 @@ export type IBoardGroup = {
   [key: string]: unknown;
 };
 
+export type ITabMemory = {
+  summary?: string;
+  openQuestions?: string[];
+  decisions?: string[];
+  changedFiles?: string[];
+  linkedTests?: string[];
+  linkedRules?: string[];
+  analysisRunIds?: string[];
+  verified?: string[];
+  unknowns?: string[];
+  updatedAt?: number;
+  sourceRev?: number;
+};
+
 export type IBoardTab = {
   id: string;
   title: string;
@@ -82,6 +96,7 @@ export type IBoardTab = {
   cloneOf?: string[];
   createdAt?: number;
   updatedAt?: number;
+  memory?: ITabMemory;
 };
 
 export type IBoardSnapshot = {

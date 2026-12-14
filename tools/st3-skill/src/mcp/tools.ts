@@ -70,11 +70,14 @@ import {
   type IValidationIssue,
 } from "../board/validate";
 import { splitSections, assertUniqueGroupObjects } from "../board/sections";
-import { clusterTabs, listTabs, reconcileTabs, tabContext } from "../board/tabs";
+import { clusterTabs, listTabs, reconcileTabs, tabContext, updateTabMemory } from "../board/tabs";
 import { createWorkflowTab, resolveWorkflowIntent, workflowContext } from "../board/workflows";
 import { getActiveTab, setActiveTab } from "../board/tab-state";
 import { getActiveBoard, identityMismatch } from "../agent/identity";
 import { getAgentAction, listAgentActions, recordAgentAction, undoAgentAction } from "../agent/actions";
+import { classifyToolRisk, consumeApproval, createApproval, listApprovals, resolveApproval } from "../approvals";
+import { acquireLease, assertTabLeaseAvailable, listLeases, releaseLease, renewLease } from "../leases";
+import { getDecision, listDecisions, recordDecision } from "../decisions";
 import {
   applyConnector,
   applyPatch,
@@ -94,16 +97,19 @@ export type IToolContext = {
   db?: DatabaseSync;
   noteWrite?: (docId: string, rev: number) => void;
   beginWrite?: (docId: string) => void;
-  onEvent?: (event: { type: string; docId: string; tabId: string | null }) => void;
+  onEvent?: (event: { type: string; docId: string; tabId: string | null; version?: number; eventId?: string }) => void;
+  requireApprovals?: boolean;
+  allowApprovals?: boolean;
+  ownerId?: string;
 };
 
-const emitTabEvent = async (context: IToolContext, docId: string, tabId: string | null) => {
-  context.onEvent?.({ type: "tab.activate", docId, tabId });
+const emitTabEvent = async (context: IToolContext, docId: string, tabId: string | null, version?: number, eventId?: string) => {
+  context.onEvent?.({ type: "tab.activate", docId, tabId, version, eventId });
   const port = process.env.BRIDGE_PORT ?? "8790";
   try {
     await fetch(`http://127.0.0.1:${port}/st3/events/publish`, {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ docId, tabId }),
+      body: JSON.stringify({ docId, tabId, version, eventId }),
     });
   } catch { /* event delivery is best-effort; UI has polling fallback */ }
 };
@@ -774,12 +780,62 @@ const SCHEMAS: IToolDefinition[] = [
   {
     name: "board_tab_context",
     description: "Return bounded context for one tab or All.",
-    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" }, detail: { type: "string", enum: ["summary", "normal", "full"] } }, required: ["docId"], additionalProperties: false },
   },
   {
     name: "board_tab_activate",
     description: "Set the active tab for a board.",
     inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "decision_list",
+    description: "List or search project decision records.",
+    inputSchema: { type: "object", properties: { query: { type: "string" } }, additionalProperties: false },
+  },
+  {
+    name: "decision_get",
+    description: "Get one project decision record.",
+    inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
+  },
+  {
+    name: "decision_record",
+    description: "Record an accepted project decision with reason, alternatives and evidence.",
+    inputSchema: { type: "object", properties: { title: { type: "string" }, reason: { type: "string" }, alternatives: { type: "array", items: { type: "string" } }, consequences: { type: "array", items: { type: "string" } }, scope: { type: "array", items: { type: "string" } }, evidence: { type: "array", items: { type: "string" } }, status: { type: "string" } }, required: ["title", "reason"], additionalProperties: false },
+  },
+  {
+    name: "board_tab_memory_update",
+    description: "Update the bounded summary, open questions, decisions and verification state of one tab.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" }, summary: { type: "string" }, openQuestions: { type: "array", items: { type: "string" } }, decisions: { type: "array", items: { type: "string" } }, changedFiles: { type: "array", items: { type: "string" } }, linkedTests: { type: "array", items: { type: "string" } }, linkedRules: { type: "array", items: { type: "string" } }, analysisRunIds: { type: "array", items: { type: "string" } }, verified: { type: "array", items: { type: "string" } }, unknowns: { type: "array", items: { type: "string" } }, expectedRev: { type: "number" } }, required: ["docId", "tabId"], additionalProperties: false },
+  },
+  {
+    name: "board_lease_acquire",
+    description: "Acquire a lease for a tab so concurrent agents do not edit it.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" }, ttlSec: { type: "number" }, ownerId: { type: "string" } }, required: ["docId", "tabId"], additionalProperties: false },
+  },
+  {
+    name: "board_lease_renew",
+    description: "Renew a tab lease.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" }, leaseId: { type: "string" }, ttlSec: { type: "number" }, ownerId: { type: "string" } }, required: ["docId", "tabId"], additionalProperties: false },
+  },
+  {
+    name: "board_lease_release",
+    description: "Release a tab lease owned by this agent.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" }, leaseId: { type: "string" }, ownerId: { type: "string" } }, required: ["docId", "tabId"], additionalProperties: false },
+  },
+  {
+    name: "board_lease_list",
+    description: "List active tab leases for a board.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_approval_list",
+    description: "List approval requests for a board.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_approval_resolve",
+    description: "Approve or deny one pending high-risk action (human-facing).",
+    inputSchema: { type: "object", properties: { approvalId: { type: "string" }, decision: { type: "string", enum: ["approve", "deny"] } }, required: ["approvalId", "decision"], additionalProperties: false },
   },
   {
     name: "board_identity",
@@ -2047,9 +2103,10 @@ const tabActivateTool: IHandler = async (context, args) => {
     const tabs = snapshot.doc.tabs?.length ? reconcileTabs(snapshot).tabs : listTabs(snapshot);
     if (!tabs.some(tab => tab.id === tabId)) throw new Error("requested_tab_not_found");
   }
-  setActiveTab(context.db, docId, tabId);
-  await emitTabEvent(context, docId, tabId);
-  return { ok: true, docId, docTitle: snapshot.doc.title, tabId };
+  const expectedVersion = typeof args.expectedVersion === "number" ? args.expectedVersion : undefined;
+  const state = setActiveTab(context.db, docId, tabId, expectedVersion);
+  await emitTabEvent(context, docId, tabId, state.version, state.eventId);
+  return { ok: true, docId, docTitle: snapshot.doc.title, tabId, version: state.version, eventId: state.eventId };
 };
 const unsplitTabsTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
@@ -2094,8 +2151,8 @@ const openWorkflowTool: IHandler = async (context, args) => {
   if (resolution.action === "invalid") throw new Error(`invalid_intent: ${resolution.reason}`);
   if (resolution.action === "needs_choice") return { action: "needs_choice", candidates: resolution.candidates.map(c => ({ tabId: c.tab.id, title: c.tab.title, score: c.score, matchedTerms: c.matchedTerms })) };
   if (resolution.action === "open") {
-    if (context.db) setActiveTab(context.db, docId, resolution.tab.id);
-    await emitTabEvent(context, docId, resolution.tab.id);
+    const state = context.db ? setActiveTab(context.db, docId, resolution.tab.id) : null;
+    await emitTabEvent(context, docId, resolution.tab.id, state?.version, state?.eventId);
     return { action: "opened", docId, docTitle: snapshot.doc.title, tabId: resolution.tab.id, title: resolution.tab.title, score: resolution.score, matchedBy: resolution.matchedBy, context: workflowContext(snapshot, resolution.tab.id) };
   }
   if (mode === "open") throw new Error("workflow_not_found");
@@ -2112,8 +2169,8 @@ const openWorkflowTool: IHandler = async (context, args) => {
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, () => snapshot);
   context.noteWrite?.(docId, result.rev);
-  if (context.db) setActiveTab(context.db, docId, tab.id);
-  await emitTabEvent(context, docId, tab.id);
+  const state = context.db ? setActiveTab(context.db, docId, tab.id) : null;
+  await emitTabEvent(context, docId, tab.id, state?.version, state?.eventId);
   return { action: "created", docId, docTitle: snapshot.doc.title, tabId: tab.id, title: tab.title, objectIds: tab.objectIds, rev: result.rev, context: workflowContext(snapshot, tab.id) };
 };
 const workflowCreateTool: IHandler = async (context, args) => {
@@ -2138,8 +2195,8 @@ const workflowCreateTool: IHandler = async (context, args) => {
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, () => snapshot);
   context.noteWrite?.(docId, result.rev);
-  if (context.db) setActiveTab(context.db, docId, tab.id);
-  await emitTabEvent(context, docId, tab.id);
+  const state = context.db ? setActiveTab(context.db, docId, tab.id) : null;
+  await emitTabEvent(context, docId, tab.id, state?.version, state?.eventId);
   return { ok: true, docId, docTitle: snapshot.doc.title, rev: result.rev, tab, tabId: tab.id, context: workflowContext(snapshot, tab.id) };
 };
 const workflowsListTool: IHandler = async (context, args) => {
@@ -2181,6 +2238,97 @@ const actionUndoTool: IHandler = async (context, args) => {
   return undoAgentAction({ db: context.db, board: context.board, actionId: str(args, "actionId") });
 };
 
+
+const approvalListTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return { approvals: listApprovals(context.db, docIdOf(args)) };
+};
+const approvalResolveTool: IHandler = async (context, args) => {
+  if (!context.allowApprovals) throw new Error("approval_requires_human");
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const decision = args.decision === "deny" ? "deny" : "approve";
+  return { approval: resolveApproval(context.db, str(args, "approvalId"), decision, context.ownerId ?? "human") };
+};
+
+
+const leaseAcquireTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return { lease: acquireLease(context.db, {
+    docId: docIdOf(args),
+    tabId: str(args, "tabId"),
+    ownerId: typeof args.ownerId === "string" ? args.ownerId : context.ownerId ?? "mcp-agent",
+    ttlSec: typeof args.ttlSec === "number" ? args.ttlSec : undefined,
+  }) };
+};
+const leaseRenewTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return { lease: renewLease(context.db, {
+    docId: docIdOf(args),
+    tabId: str(args, "tabId"),
+    ownerId: typeof args.ownerId === "string" ? args.ownerId : context.ownerId ?? "mcp-agent",
+    leaseId: typeof args.leaseId === "string" ? args.leaseId : undefined,
+    ttlSec: typeof args.ttlSec === "number" ? args.ttlSec : undefined,
+  }) };
+};
+const leaseReleaseTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return releaseLease(context.db, {
+    docId: docIdOf(args),
+    tabId: str(args, "tabId"),
+    ownerId: typeof args.ownerId === "string" ? args.ownerId : context.ownerId ?? "mcp-agent",
+    leaseId: typeof args.leaseId === "string" ? args.leaseId : undefined,
+  });
+};
+const leaseListTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return { leases: listLeases(context.db, docIdOf(args)) };
+};
+
+
+const tabMemoryUpdateTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const tabId = str(args, "tabId");
+  const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const expectedRev = typeof args.expectedRev === "number" ? args.expectedRev : undefined;
+  if (expectedRev !== undefined && expectedRev !== read.rev) throw new Error(`rev_conflict: expected ${expectedRev}, current ${read.rev}`);
+  const patch: Record<string, unknown> = {};
+  if (typeof args.summary === "string") patch.summary = args.summary;
+  for (const key of ["openQuestions", "decisions", "changedFiles", "linkedTests", "linkedRules", "analysisRunIds", "verified", "unknowns"]) {
+    if (Array.isArray(args[key])) patch[key] = args[key].filter((value): value is string => typeof value === "string");
+  }
+  const next = updateTabMemory(snapshot, tabId, patch, read.rev);
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, () => next);
+  context.noteWrite?.(docId, result.rev);
+  return { ok: true, rev: result.rev, tab: next.doc.tabs?.find(tab => tab.id === tabId) };
+};
+
+
+const decisionListTool: IHandler = async (_context, args) => ({
+  decisions: listDecisions(typeof args.query === "string" ? args.query : undefined, process.env.ST3_DECISIONS_DIR ?? process.cwd()),
+});
+const decisionGetTool: IHandler = async (_context, args) => {
+  const decision = getDecision(str(args, "id"), process.env.ST3_DECISIONS_DIR ?? process.cwd());
+  if (!decision) throw new Error("decision_not_found");
+  return { decision };
+};
+const decisionRecordTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const decision = recordDecision({
+    title: str(args, "title"),
+    reason: str(args, "reason"),
+    status: "accepted",
+    decidedBy: context.ownerId ?? "agent",
+    scope: Array.isArray(args.scope) ? args.scope.map(String) : [],
+    alternatives: Array.isArray(args.alternatives) ? args.alternatives.map(String) : [],
+    consequences: Array.isArray(args.consequences) ? args.consequences.map(String) : [],
+    evidence: Array.isArray(args.evidence) ? args.evidence.map(String) : [],
+  }, process.env.ST3_DECISIONS_DIR ?? process.cwd());
+  return { decision };
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
  board_open_workflow: openWorkflowTool,
@@ -2199,6 +2347,16 @@ const HANDLERS: Record<string, IHandler> = {
  board_tab_context: tabContextTool,
  board_tab_activate: tabActivateTool,
  board_identity: boardIdentityTool,
+ board_tab_memory_update: tabMemoryUpdateTool,
+ decision_list: decisionListTool,
+ decision_get: decisionGetTool,
+ decision_record: decisionRecordTool,
+ board_lease_acquire: leaseAcquireTool,
+ board_lease_renew: leaseRenewTool,
+ board_lease_release: leaseReleaseTool,
+ board_lease_list: leaseListTool,
+ board_approval_list: approvalListTool,
+ board_approval_resolve: approvalResolveTool,
  board_actions_list: actionsListTool,
  board_action_get: actionGetTool,
  board_action_undo: actionUndoTool,
@@ -2252,7 +2410,7 @@ const HANDLERS: Record<string, IHandler> = {
 const READ_ONLY_TOOLS = new Set([
   "board_guide", "board_identity", "board_outline", "board_plan_read",
   "board_validate", "board_tabs_list", "board_tab_context", "board_workflows_list",
-  "board_actions_list", "board_action_get", "board_children", "board_focus_get",
+  "board_actions_list", "board_action_get", "board_approval_list", "board_lease_list", "decision_list", "decision_get", "board_children", "board_focus_get",
   "board_scope_outline", "board_scope_validate", "code_context",
   "analysis_findings", "analysis_diff", "business_rule_list", "test_results",
   "test_coverage",
@@ -2279,6 +2437,29 @@ export const callTool = async (
   if (!handler) throw new Error(`unknown tool: ${name}`);
   const docId = typeof args.docId === "string" ? args.docId : undefined;
   const readOnly = READ_ONLY_TOOLS.has(name);
+  const risk = classifyToolRisk(name, args);
+  if (context.requireApprovals && (risk === "high" || risk === "critical") && name !== "board_approval_resolve") {
+    if (!context.db) throw new Error("approval_required: BRIDGE_DB required");
+    const approvalId = typeof args.approvalId === "string" ? args.approvalId : undefined;
+    const approvalDocId = docId ?? (typeof args.ruleId === "string" ? getRule(context.db, args.ruleId)?.docId : undefined) ?? "unknown";
+    if (approvalId) {
+      consumeApproval(context.db, { approvalId, docId: approvalDocId, toolName: name, args });
+    } else {
+      const approval = createApproval(context.db, {
+        docId: approvalDocId,
+        toolName: name,
+        args,
+        risk,
+        requestedBy: context.ownerId ?? "agent",
+        summary: `${name} (${risk})`,
+      });
+      throw new Error(`approval_required: ${approval.id} (${risk})`);
+    }
+  }
+  if (docId && context.db && !readOnly && name !== "board_lease_acquire" && name !== "board_lease_renew" && name !== "board_lease_release" && name !== "board_lease_list") {
+    const tabId = typeof args.tabId === "string" ? args.tabId : getActiveTab(context.db, docId);
+    if (tabId) assertTabLeaseAvailable(context.db, docId, tabId, context.ownerId ?? "mcp-agent");
+  }
   if (docId && context.db && !readOnly) {
     const active = getActiveBoard(context.db);
     const mismatch = identityMismatch(docId, active);

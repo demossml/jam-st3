@@ -1,6 +1,6 @@
 # Agent behaviour follow-up plan: live UI, tab memory, approvals, leases, plans, decisions, self-check
 
-Status: proposed
+Status: implemented core (see residuals)
 Scope: remaining ideas 4, 5, 6, 9, 10, 11, 12 from `docs/agent-ideas-backlog.md`.
 Base: `docs/agent-reliability-plan.md` (P1/P2/P3/P7/P8 implemented).
 
@@ -628,3 +628,16 @@ Two layers:
 - Plan checkboxes are generated/verified from evidence; CI rejects false `[x]`.
 - Final self-check catches incomplete verification reports.
 - Existing boards and user data remain intact; all tests/typecheck/build pass.
+
+
+## Execution status
+
+- [x] Active-tab versioning: version/eventId in SQLite, GET/POST responses, SSE ids, optimistic version conflict.
+- [x] Approval gates: risk classes, approvals table, one-use/TTL/args-hash checks, HTTP/MCP endpoints, Activity UI Approve/Deny.
+- [x] Tab leases: acquire/renew/release/list, foreign-lease mutation conflicts, tests.
+- [x] Tab memory/context: `memory` in snapshot tabs, update tool, selected memory in context, All summaries only, context budget truncation.
+- [x] Decision memory: `docs/decisions`, CLI/MCP list/get/record, secret rejection and evidence validation.
+- [x] Plan manifests: `plans/agent-reliability.json`, check/render/stale CLI, evidence validation, tests.
+- [x] Self-check: validator + CLI + SKILL.md final verification block, tests.
+
+Residual: active-tab UI acknowledgement/reconnect replay is versioned and event-id based but does not yet have a dedicated ack timeout; lease owner badge is API-level; plan sync-to-board is CLI report-only; decision context is linked by tab memory IDs rather than auto-expanded.

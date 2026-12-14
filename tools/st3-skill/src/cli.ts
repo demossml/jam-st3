@@ -32,6 +32,9 @@ import { readConfigJson, writeConfigFile } from "./install/config-file";
 import { runDoctor } from "./install/doctor";
 import { runEvalCases, type IEvalCase } from "./eval/runner";
 import { readSecurityRegistry, verifySecurityRegistry } from "./security/registry";
+import { getDecision, listDecisions, recordDecision } from "./decisions";
+import { readPlanManifest, renderPlanMarkdown, stalePlanItems, validatePlanManifest } from "./plans/registry";
+import { validateSelfCheck, type ISelfCheckInput } from "./selfcheck";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const mcpPath = join(root, "dist", "mcp.js");
@@ -470,6 +473,57 @@ const runSecurity = async (get: (name: string) => string | undefined, has: (name
   process.exit(result.ok ? 0 : 1);
 };
 
+
+const runDecisions = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
+  const repoRoot = get("root") ?? (existsSync(join(process.cwd(), "docs", "decisions", "index.json")) ? process.cwd() : join(root, "..", ".."));
+  if (has("add")) {
+    const file = get("add");
+    if (!file) throw new Error("--add <json-file> required");
+    const input = JSON.parse(readFileSync(file, "utf8"));
+    const decision = recordDecision(input, repoRoot);
+    process.stdout.write(`${decision.id}\n`);
+    return;
+  }
+  if (has("id")) {
+    const decision = getDecision(get("id") ?? "", repoRoot);
+    if (!decision) { process.stderr.write(`decision not found: ${get("id")}\n`); process.exit(1); }
+    process.stdout.write(`${JSON.stringify(decision, null, 2)}\n`);
+    return;
+  }
+  const decisions = listDecisions(get("query"), repoRoot);
+  if (has("json")) process.stdout.write(`${JSON.stringify({ decisions }, null, 2)}\n`);
+  else for (const decision of decisions) process.stdout.write(`${decision.id}\t${decision.status}\t${decision.title}\n`);
+};
+
+
+const runPlan = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
+  const repoRoot = get("root") ?? (existsSync(join(process.cwd(), "plans")) ? process.cwd() : join(root, "..", ".."));
+  const file = get("file") ?? join(repoRoot, "plans", "agent-reliability.json");
+  const manifest = readPlanManifest(file);
+  if (has("render")) { process.stdout.write(renderPlanMarkdown(manifest)); return; }
+  if (has("stale")) {
+    const stale = stalePlanItems(manifest, repoRoot);
+    if (has("json")) process.stdout.write(`${JSON.stringify({ stale }, null, 2)}\n`);
+    else for (const item of stale) process.stdout.write(`${item.id}: ${item.reason}\n`);
+    process.exit(stale.length ? 1 : 0);
+  }
+  const errors = validatePlanManifest(manifest, repoRoot);
+  if (has("json")) process.stdout.write(`${JSON.stringify({ ok: errors.length === 0, errors }, null, 2)}\n`);
+  else if (!errors.length) process.stdout.write("plan ok\n");
+  else process.stderr.write(`${errors.join("\n")}\n`);
+  process.exit(errors.length ? 1 : 0);
+};
+
+
+const runSelfCheck = async (get: (name: string) => string | undefined) => {
+  const file = get("file");
+  if (!file) throw new Error("--file <json> required");
+  const input = JSON.parse(readFileSync(file, "utf8")) as ISelfCheckInput;
+  const report = validateSelfCheck(input, get("root") ?? process.cwd());
+  process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.exit(report.ok ? 0 : 1);
+};
+
 const main = async () => {
   const { command, get, has } = flags();
   if (command === "install") return install();
@@ -481,6 +535,9 @@ const main = async () => {
   if (command === "rules") return runRules(get, has);
   if (command === "eval") return runEval(get, has);
   if (command === "security") return runSecurity(get, has);
+  if (command === "decisions") return runDecisions(get, has);
+  if (command === "plan") return runPlan(get, has);
+  if (command === "selfcheck") return runSelfCheck(get);
   if (command === "doctor") {
     ensureBuilt();
     const paths = appPaths();

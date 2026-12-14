@@ -1,0 +1,165 @@
+{
+  "id": "agent-reliability",
+  "version": 1,
+  "title": "Agent reliability follow-up",
+  "items": [
+    {
+      "id": "board-identity-guard",
+      "title": "Board identity guard",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/agent-reliability.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/agent/identity.ts",
+          "tools/st3-skill/src/mcp/tools.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "agent-action-ledger",
+      "title": "Agent action ledger and undo",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/agent-reliability.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/agent/actions.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "golden-evals",
+      "title": "Golden workflow eval harness",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/eval.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/evals/workflow-tabs.json",
+          "tools/st3-skill/src/eval/runner.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "security-registry",
+      "title": "Security remediation registry",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/security-registry.test.ts"
+        ],
+        "files": [
+          "security/findings.json",
+          "tools/st3-skill/src/security/registry.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "sandbox",
+      "title": "OS-level sandbox runner",
+      "status": "implemented",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/sandbox.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/analysis/sandbox.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "followup-active-tab-contract",
+      "title": "Versioned active-tab contract",
+      "status": "implemented",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/followup.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/board/tab-state.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "followup-approvals",
+      "title": "Approval gates by risk",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/approvals.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/approvals.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "followup-leases",
+      "title": "Multi-agent tab leases",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/leases.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/leases.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "followup-tab-memory",
+      "title": "Per-tab memory and context budget",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/followup.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/board/tabs.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "followup-decisions",
+      "title": "Project decision memory",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/followup.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/decisions.ts",
+          "docs/decisions/index.json"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "followup-selfcheck",
+      "title": "Final self-check contract",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/selfcheck.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/selfcheck.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    }
+  ]
+}

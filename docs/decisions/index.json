@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "decisions": [
+    {
+      "id": "DEC-0001",
+      "title": "Tabs are logical groups, not physical sections",
+      "status": "accepted",
+      "scope": ["packages/board", "tools/st3-skill"],
+      "date": "2026-12-14",
+      "decidedBy": "human",
+      "reason": "Moving blocks into physical sections damaged the original board layout and mixed tabs with canvas sections.",
+      "alternatives": ["Move objects into sections", "Separate documents per tab"],
+      "consequences": ["All preserves original layout", "Tabs reference objectIds and do not move objects"],
+      "evidence": ["docs/tabs-context-autosplit-plan.md", "packages/board/src/board/section-tabs.tsx"]
+    },
+    {
+      "id": "DEC-0002",
+      "title": "Auto codeRefs are off by default for analysis",
+      "status": "accepted",
+      "scope": ["tools/st3-skill"],
+      "date": "2026-12-14",
+      "decidedBy": "human",
+      "reason": "Conservative explicit refs avoid false high-severity findings caused by wrong symbol matches.",
+      "alternatives": ["Keep low-threshold auto-refs as evidence"],
+      "consequences": ["Analysis uses explicit provenance.codeRefs by default", "ST3_ANALYSIS_AUTO_REFS=on is opt-in"],
+      "evidence": ["docs/auto-code-refs-plan.md", "tools/st3-skill/src/analysis/run.ts"]
+    }
+  ]
+}

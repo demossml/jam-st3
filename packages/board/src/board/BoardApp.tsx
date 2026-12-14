@@ -5084,12 +5084,29 @@ function BoardSurface({
   type AgentActionItem = { id: string; toolName: string; summary: string; created_at?: number; undoable: boolean; after_rev?: number | null };
   const [actionsOpen, setActionsOpen] = React.useState(false);
   const [agentActions, setAgentActions] = React.useState<AgentActionItem[]>([]);
+  const [agentApprovals, setAgentApprovals] = React.useState<Array<{ id: string; toolName: string; risk: string; summary: string }>>([]);
   const loadActions = async () => {
     if (!docId) return;
-    const response = await fetch(`${bridgeUrl}/st3/actions?docId=${encodeURIComponent(docId)}&limit=20`);
-    if (!response.ok) return;
-    const data = (await response.json()) as { actions?: AgentActionItem[] };
-    setAgentActions(data.actions ?? []);
+    const [response, approvalsResponse] = await Promise.all([
+      fetch(`${bridgeUrl}/st3/actions?docId=${encodeURIComponent(docId)}&limit=20`),
+      fetch(`${bridgeUrl}/st3/approvals?docId=${encodeURIComponent(docId)}&limit=20`),
+    ]);
+    if (response.ok) {
+      const data = (await response.json()) as { actions?: AgentActionItem[] };
+      setAgentActions(data.actions ?? []);
+    }
+    if (approvalsResponse.ok) {
+      const data = (await approvalsResponse.json()) as { approvals?: Array<{ id: string; toolName: string; risk: string; status: string; summary: string }> };
+      setAgentApprovals((data.approvals ?? []).filter(item => item.status === "pending"));
+    }
+  };
+  const resolveApproval = async (approvalId: string, decision: "approve" | "deny") => {
+    const response = await fetch(`${bridgeUrl}/st3/approvals/resolve`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ approvalId, decision }),
+    });
+    if (response.ok) await loadActions();
   };
   const toggleActions = () => {
     setActionsOpen(open => {
@@ -6317,6 +6334,19 @@ function BoardSurface({
             <strong>Agent activity</strong>
             <button type="button" onClick={() => setActionsOpen(false)}>×</button>
           </header>
+          {agentApprovals.length > 0 ? (
+            <div className="board-action-approvals">
+              {agentApprovals.map(item => (
+                <div className="board-action-row" key={item.id}>
+                  <div><strong>{item.toolName} ({item.risk})</strong><span>{item.summary}</span></div>
+                  <div>
+                    <button type="button" onClick={() => void resolveApproval(item.id, "approve")}>Approve</button>
+                    <button type="button" onClick={() => void resolveApproval(item.id, "deny")}>Deny</button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : null}
           {agentActions.length === 0 ? <p>No agent actions yet.</p> : agentActions.map(action => (
             <div className="board-action-row" key={action.id}>
               <div>

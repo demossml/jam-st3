@@ -237,6 +237,20 @@ export type BoardGroup = {
   objectIds: string[];
 };
 
+export type BoardTabMemory = {
+  summary?: string;
+  openQuestions?: string[];
+  decisions?: string[];
+  changedFiles?: string[];
+  linkedTests?: string[];
+  linkedRules?: string[];
+  analysisRunIds?: string[];
+  verified?: string[];
+  unknowns?: string[];
+  updatedAt?: number;
+  sourceRev?: number;
+};
+
 export type BoardTab = {
   id: string;
   title: string;
@@ -250,6 +264,7 @@ export type BoardTab = {
   cloneOf?: string[];
   createdAt?: number;
   updatedAt?: number;
+  memory?: BoardTabMemory;
 };
 
 export type BoardDoc = {

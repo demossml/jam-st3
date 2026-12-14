@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS suite_runs (
  CREATE TABLE IF NOT EXISTS active_tabs (
  doc_id TEXT PRIMARY KEY,
  tab_id TEXT,
+ version INTEGER NOT NULL DEFAULT 0,
  updated_at INTEGER NOT NULL
  );
  CREATE TABLE IF NOT EXISTS board_tabs (
@@ -292,6 +293,29 @@ CREATE TABLE IF NOT EXISTS action_snapshots (
   before_tab_id TEXT,
   created_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS tab_leases (
+  doc_id TEXT NOT NULL,
+  tab_id TEXT NOT NULL,
+  lease_id TEXT NOT NULL,
+  owner_id TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  renewed_at INTEGER NOT NULL,
+  PRIMARY KEY (doc_id, tab_id)
+);
+CREATE TABLE IF NOT EXISTS approvals (
+  id TEXT PRIMARY KEY,
+  doc_id TEXT NOT NULL,
+  tool_name TEXT NOT NULL,
+  args_hash TEXT NOT NULL,
+  risk TEXT NOT NULL,
+  status TEXT NOT NULL,
+  summary TEXT NOT NULL,
+  requested_by TEXT NOT NULL,
+  approved_by TEXT,
+  expires_at INTEGER NOT NULL,
+  used_at INTEGER,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tool_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   doc_id TEXT,
@@ -310,6 +334,7 @@ export const openDb = (path: string) => {
   try { db.exec("ALTER TABLE jobs ADD COLUMN last_prompt_block TEXT"); } catch {}
   try { db.exec("ALTER TABLE jobs ADD COLUMN error TEXT"); } catch {}
 try { db.exec("ALTER TABLE coverage_snapshots ADD COLUMN suite_id TEXT"); } catch {}
+  try { db.exec("ALTER TABLE active_tabs ADD COLUMN version INTEGER NOT NULL DEFAULT 0"); } catch {}
   for (const sql of [
     "ALTER TABLE business_rules ADD COLUMN approved_at INTEGER",
     "ALTER TABLE business_rules ADD COLUMN approved_by TEXT",

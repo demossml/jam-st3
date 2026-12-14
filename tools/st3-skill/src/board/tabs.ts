@@ -15,6 +15,7 @@ export type ITabMeta = {
   cloneOf?: string[];
   createdAt?: number;
   updatedAt?: number;
+  memory?: import("../protocol/types").ITabMemory;
 };
 export type IBoardTab = ITabMeta & {
   connectorIds: string[];
@@ -29,7 +30,10 @@ export type ITabContext = {
   codeRefs: string[];
   stats: { objects: number; connectors: number; codeRefs: number };
   crossTabEdges: Array<{ id: string; from: string; to: string }>;
-  tabs?: Array<{ id: string; title: string; objects: number; connectors: number; codeRefs: number }>;
+  tabs?: Array<{ id: string; title: string; objects: number; connectors: number; codeRefs: number; summary?: string }>;
+  memory?: import("../protocol/types").ITabMemory;
+  truncated?: boolean;
+  omitted?: { objects: number };
   summary: string;
 };
 
@@ -151,19 +155,50 @@ export const tabContext = (snapshot: IBoardSnapshot, tabId: string | null, defin
         return [{ id: connector.id, from: connector.from.objectId, to: connector.to.objectId }];
       });
   const tabSummaries = !selected
-    ? tabs.map(tab => ({ id: tab.id, title: tab.title, objects: tab.objectIds.length, connectors: tab.connectorIds.length, codeRefs: [...new Set(tab.objectIds.flatMap(id => snapshot.doc.objects[id]?.provenance?.codeRefs ?? []))].length }))
+    ? tabs.map(tab => ({ id: tab.id, title: tab.title, objects: tab.objectIds.length, connectors: tab.connectorIds.length, codeRefs: [...new Set(tab.objectIds.flatMap(id => snapshot.doc.objects[id]?.provenance?.codeRefs ?? []))].length, summary: tab.memory?.summary }))
     : undefined;
-  return {
+  const base = {
     tabId: selected?.id ?? null,
     title: selected?.title ?? "All",
-    objects,
-    connectors,
-    codeRefs,
+    objects: selected ? objects : [],
+    connectors: selected ? connectors : [],
+    codeRefs: selected ? codeRefs : [],
     stats: { objects: objects.length, connectors: connectors.length, codeRefs: codeRefs.length },
     crossTabEdges,
     tabs: tabSummaries,
-    summary: `${selected?.title ?? "All"}: ${objects.length} objects, ${connectors.length} connectors, ${codeRefs.length} codeRefs`,
+    memory: selected?.memory,
+    summary: selected
+      ? `${selected.title}: ${objects.length} objects, ${connectors.length} connectors, ${codeRefs.length} codeRefs${selected.memory?.summary ? ` — ${selected.memory.summary}` : ""}`
+      : `All: ${tabs.length} tabs, ${objects.length} objects, ${connectors.length} connectors, ${crossTabEdges.length} cross-tab edges`,
   };
+  const budget = Number(process.env.ST3_TAB_CONTEXT_BUDGET ?? 16_000);
+  if (JSON.stringify(base).length > budget) {
+    const half = Math.max(0, Math.floor(objects.length / 2));
+    return { ...base, objects: base.objects.slice(0, half), truncated: true, omitted: { objects: objects.length - half } };
+  }
+  return base;
+};
+
+
+export type ITabMemoryPatch = Partial<import("../protocol/types").ITabMemory>;
+
+export const updateTabMemory = (
+  snapshot: IBoardSnapshot,
+  tabId: string,
+  patch: ITabMemoryPatch,
+  sourceRev?: number,
+): IBoardSnapshot => {
+  const next = structuredClone(snapshot);
+  const tab = next.doc.tabs?.find(item => item.id === tabId);
+  if (!tab) throw new Error("tab_not_found");
+  const current = tab.memory ?? {};
+  tab.memory = {
+    ...current,
+    ...patch,
+    updatedAt: Date.now(),
+    sourceRev: sourceRev ?? patch.sourceRev ?? current.sourceRev,
+  };
+  return next;
 };
 
 type IGraphNode = { id: string; objectIds: string[]; weight: number };

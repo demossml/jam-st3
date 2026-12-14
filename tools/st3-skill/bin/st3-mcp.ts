@@ -26,4 +26,7 @@ runMcpServer({
   db: db ?? undefined,
   noteWrite: db ? (docId, rev) => noteOwnWrite(db, docId, rev) : undefined,
   beginWrite: db ? docId => markPendingWrite(db, docId) : undefined,
+  requireApprovals: process.env.ST3_REQUIRE_APPROVALS !== "0",
+  allowApprovals: false,
+  ownerId: process.env.ST3_AGENT_ID ?? "mcp-agent",
 });
