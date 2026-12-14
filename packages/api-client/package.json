@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@uikit/protocol": "workspace:*",
-    "hono": "^4.10.4"
+    "hono": "^4.13.27"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20251206.0",

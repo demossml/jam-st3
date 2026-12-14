@@ -555,6 +555,16 @@ const customElbowRoute = (
   return normalizeRoute(base, startNormal, endNormal);
 };
 
+const sanitizeRemoteDoc = (doc: BoardDoc): BoardDoc => {
+  const next = structuredClone(doc);
+  for (const object of Object.values(next.objects)) {
+    if (!object.html) continue;
+    const clean = sanitizeHtml(object.html);
+    object.html = hasFormatting(clean) ? clean : undefined;
+  }
+  return next;
+};
+
 const boardPrimitive = definePrimitive({
   name: "board",
   state: () => {
@@ -770,11 +780,12 @@ const boardPrimitive = definePrimitive({
     };
 
     const replaceSnapshot = (incoming: BoardStateDoc, fit = true) => {
+      const doc = sanitizeRemoteDoc(incoming.doc);
       past.length = 0;
       future.length = 0;
       clipboard = [];
       syncHistory();
-      change("doc", incoming.doc, { reason: "load" });
+      change("doc", doc, { reason: "load" });
       change("positions", incoming.positions, { reason: "load" });
       change("selected", [], { reason: "load" });
       change("selectedConnector", null, { reason: "load" });
@@ -793,23 +804,24 @@ const boardPrimitive = definePrimitive({
 
     const applyRemoteSnapshot = (incoming: BoardStateDoc) => {
       const current = store.get();
+      const doc = sanitizeRemoteDoc(incoming.doc);
       if (
-        JSON.stringify(current.doc) === JSON.stringify(incoming.doc) &&
+        JSON.stringify(current.doc) === JSON.stringify(doc) &&
         JSON.stringify(current.positions) === JSON.stringify(incoming.positions)
       ) {
         return;
       }
-      change("doc", incoming.doc, { reason: "sync" });
+      change("doc", doc, { reason: "sync" });
       change("positions", incoming.positions, { reason: "sync" });
       change(
         "selected",
-        current.selected.filter(id => Boolean(incoming.doc.objects[id])),
+        current.selected.filter(id => Boolean(doc.objects[id])),
         { reason: "sync" },
       );
       change(
         "selectedConnector",
         current.selectedConnector &&
-          incoming.doc.connectors.some(
+          doc.connectors.some(
             connector => connector.id === current.selectedConnector,
           )
           ? current.selectedConnector

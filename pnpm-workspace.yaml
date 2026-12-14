@@ -8,3 +8,6 @@ allowBuilds:
   esbuild: true
   protobufjs: true
   workerd: true
+
+minimumReleaseAgeExclude:
+  - hono@4.13.27

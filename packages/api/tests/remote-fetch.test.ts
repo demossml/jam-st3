@@ -54,3 +54,20 @@ describe("remote image redirects", () => {
     assert.equal(calls, 2);
   });
 });
+
+describe("remote image timeout", () => {
+  it("aborts a hanging fetch and returns null", async () => {
+    const started = Date.now();
+    const result = await fetchRemoteImage(
+      start,
+      ((_url: URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+        })) as typeof fetch,
+      2,
+      25,
+    );
+    assert.equal(result, null);
+    assert.ok(Date.now() - started < 1000);
+  });
+});

@@ -73,6 +73,49 @@ export const parseVitestJson = (text: string): ITestResult[] => {
   }
 };
 
+
+const SAFE_ENV_KEYS = [
+  "PATH", "HOME", "USER", "TMPDIR", "TMP", "TEMP", "LANG", "LC_ALL",
+  "NODE_ENV", "NODE_PATH", "PNPM_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME",
+];
+
+export const parseCommandLine = (line: string): string[] => {
+  const args: string[] = [];
+  let current = "";
+  let quote: "'" | "\"" | null = null;
+  for (const char of line) {
+    if (quote) {
+      if (char === quote) quote = null;
+      else current += char;
+      continue;
+    }
+    if (char === "'" || char === "\"") {
+      quote = char;
+      continue;
+    }
+    if (/\s/.test(char)) {
+      if (current) { args.push(current); current = ""; }
+      continue;
+    }
+    if (/[;&|`$<>]/.test(char)) {
+      throw new Error("shell metacharacters are not allowed in test commands");
+    }
+    current += char;
+  }
+  if (quote) throw new Error("unterminated quote in test command");
+  if (current) args.push(current);
+  if (args.length === 0) throw new Error("empty test command");
+  return args;
+};
+
+const safeTestEnv = () => {
+  const env: NodeJS.ProcessEnv = { CI: "1" };
+  for (const key of SAFE_ENV_KEYS) {
+    if (process.env[key] !== undefined) env[key] = process.env[key];
+  }
+  return env;
+};
+
 export const runTestCommand = async (input: {
   cwd: string;
   command: string;
@@ -80,11 +123,17 @@ export const runTestCommand = async (input: {
   timeoutMs?: number;
 }): Promise<{ code: number | null; output: string; durationMs: number }> => {
   const started = Date.now();
+  let argv: string[];
+  try {
+    argv = input.args !== undefined ? [input.command, ...input.args] : parseCommandLine(input.command);
+  } catch (error) {
+    return { code: null, output: String(error), durationMs: Date.now() - started };
+  }
   return new Promise(resolve => {
-    const child = spawn(input.command, input.args ?? [], {
+    const child = spawn(argv[0]!, argv.slice(1), {
       cwd: input.cwd,
-      shell: input.args === undefined,
-      env: { ...process.env, CI: "1" },
+      shell: false,
+      env: safeTestEnv(),
       stdio: ["ignore", "pipe", "pipe"],
     });
     let output = "";

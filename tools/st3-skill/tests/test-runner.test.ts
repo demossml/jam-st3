@@ -9,3 +9,15 @@ describe("test output fallback", () => {
     assert.equal(results[0]?.name, "Suite > works");
   });
 });
+
+import { parseCommandLine } from "../src/analysis/test-runner";
+describe("safe test command parsing", () => {
+  it("splits quoted argv without shell", () => {
+    assert.deepEqual(parseCommandLine("node -e 'console.log(1)'"), ["node", "-e", "console.log(1)"]);
+  });
+  it("rejects shell metacharacters outside quotes", () => {
+    assert.throws(() => parseCommandLine("echo ok; rm -rf /"), /metacharacters/);
+    assert.throws(() => parseCommandLine("echo $(whoami)"), /metacharacters/);
+    assert.throws(() => parseCommandLine("echo 'ok' && true"), /metacharacters/);
+  });
+});

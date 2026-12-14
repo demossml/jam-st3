@@ -145,3 +145,30 @@ describe("section protocol", () => {
     assert.equal(result.success, true);
   });
 });
+
+import { isSafeRichHtml } from "../src/index";
+describe("rich html safety", () => {
+  it("rejects active content and event handlers", () => {
+    assert.equal(isSafeRichHtml("<b>ok</b>"), true);
+    assert.equal(isSafeRichHtml('<a href="https://example.com">ok</a>'), true);
+    assert.equal(isSafeRichHtml("<script>alert(1)</script>"), false);
+    assert.equal(isSafeRichHtml('<img src=x onerror="alert(1)">'), false);
+    assert.equal(isSafeRichHtml('<a href="javascript:alert(1)">x</a>'), false);
+    assert.equal(isSafeRichHtml('<div style="background:url(javascript:alert(1))">x</div>'), false);
+  });
+});
+
+describe("rich html snapshot validation", () => {
+  it("rejects snapshots containing active html", () => {
+    const base = {
+      doc: {
+        version: 1, title: "x", objects: { a: { id: "a", kind: "text", text: "x", color: "#fff", html: "<img src=x onerror=alert(1)>" } },
+        connectors: [], sizes: { a: { width: 10, height: 10 } }, order: ["a"],
+      },
+      positions: { a: { x: 0, y: 0 } },
+    };
+    assert.equal(zBoardSnapshot.safeParse(base).success, false);
+    base.doc.objects.a.html = "<b>safe</b>";
+    assert.equal(zBoardSnapshot.safeParse(base).success, true);
+  });
+});

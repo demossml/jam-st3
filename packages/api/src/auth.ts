@@ -218,20 +218,17 @@ const storeChallenge = async (
   return id;
 };
 
-const takeChallenge = async (
+export const takeChallenge = async (
   env: Env,
   id: string,
   type: ChallengeRow["type"],
 ) => {
-  const row = await env.DB.prepare(
-    "SELECT challenge, user_id, type FROM auth_challenges WHERE id = ? AND type = ? AND expires_at > ?",
+  const result = await env.DB.prepare(
+    "DELETE FROM auth_challenges WHERE id = ? AND type = ? AND expires_at > ? RETURNING challenge, user_id, type",
   )
     .bind(id, type, Date.now())
-    .first<ChallengeRow>();
-  await env.DB.prepare("DELETE FROM auth_challenges WHERE id = ?")
-    .bind(id)
-    .run();
-  return row;
+    .all<ChallengeRow>();
+  return result.results?.[0] ?? null;
 };
 
 const parseJsonBody = async <T>(c: AuthContext) =>

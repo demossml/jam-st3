@@ -46,6 +46,7 @@ import {
   type StickerColorId,
   type TextColorId,
 } from "./model";
+import { sanitizeHtml } from "./rich-text";
 import { createSingleFlight } from "./single-flight";
 import { createLatestGate } from "./latest-gate";
 import { downloadUrl, fileSlug } from "./download";
@@ -572,7 +573,7 @@ function TextBody({
     () => 0,
   );
   const html = React.useMemo(
-    () => highlightRichHtml(object.html, highlighterRevision),
+    () => highlightRichHtml(sanitizeHtml(object.html ?? ""), highlighterRevision),
     [object.html, highlighterRevision],
   );
   const richRef = React.useRef<HTMLDivElement>(null);

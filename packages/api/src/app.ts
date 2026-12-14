@@ -611,6 +611,9 @@ const routes = new Hono<AppEnv>()
       `/api/docs/${id}/preview/${port}`,
       "",
     );
+    if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) {
+      return c.json({ error: "Invalid preview path" }, 400);
+    }
     return spriteProxy(c.env, id, c.req.raw, path || "/", port);
   })
   .post("/api/docs/:id/agent/compact", async c => {
@@ -788,7 +791,9 @@ const routes = new Hono<AppEnv>()
     if (!account) return c.json({ error: "Unauthorized" }, 401);
     await requireRole(c, id, ["owner", "editor", "viewer"]);
     c.header("cache-control", "no-store");
-    return c.json({ threads: await loadCommentThreads(c, id, account.id) });
+    const rawLimit = Number(c.req.query("limit"));
+    const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? rawLimit : 200;
+    return c.json({ threads: await loadCommentThreads(c, id, account.id, limit), limit: Math.min(500, Math.max(1, Math.floor(limit))) });
   })
   .post(
     "/api/docs/:id/comments",
@@ -978,7 +983,7 @@ const routes = new Hono<AppEnv>()
     const id = `doc-${crypto.randomUUID()}`;
     await c.env.DB.batch([
       c.env.DB.prepare(
-        "INSERT INTO docs (id, owner_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO docs (id, owner_id, title, share_role, created_at, updated_at) VALUES (?, ?, ?, 'private', ?, ?)",
       ).bind(id, user, title, now, now),
       c.env.DB.prepare(
         "INSERT INTO doc_members (doc_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
@@ -1027,7 +1032,7 @@ const routes = new Hono<AppEnv>()
     const now = Date.now();
     await c.env.DB.batch([
       c.env.DB.prepare(
-        "INSERT INTO docs (id, owner_id, title, created_at, updated_at) VALUES (?, ?, ?, ?, ?)",
+        "INSERT INTO docs (id, owner_id, title, share_role, created_at, updated_at) VALUES (?, ?, ?, 'private', ?, ?)",
       ).bind(id, user, title, now, now),
       c.env.DB.prepare(
         "INSERT INTO doc_members (doc_id, user_id, role, created_at) VALUES (?, ?, 'owner', ?)",
@@ -1633,8 +1638,9 @@ const commentAuthor = (account: {
   picture: account.picture ?? null,
 });
 
-const groupCommentRows = (rows: CommentRow[]) => {
+export const groupCommentRows = (rows: CommentRow[]) => {
   const threads = new Map<string, CommentThreadPayload>();
+  const readAtByThread = new Map<string, number | null>();
   for (const row of rows) {
     let thread = threads.get(row.thread_id);
     if (!thread) {
@@ -1653,6 +1659,7 @@ const groupCommentRows = (rows: CommentRow[]) => {
         messages: [],
       };
       threads.set(thread.id, thread);
+      readAtByThread.set(thread.id, row.thread_read_at ?? null);
     }
     thread.messages.push({
       id: row.message_id,
@@ -1668,9 +1675,7 @@ const groupCommentRows = (rows: CommentRow[]) => {
   }
   for (const thread of threads.values()) {
     const last = thread.messages[thread.messages.length - 1];
-    const readAt = rows.find(
-      row => row.thread_id === thread.id,
-    )?.thread_read_at;
+    const readAt = readAtByThread.get(thread.id) ?? null;
     thread.unread = Boolean(last && (!readAt || last.createdAt > readAt));
   }
   return [...threads.values()];
@@ -1680,7 +1685,9 @@ const loadCommentThreads = async (
   c: Context<AppEnv>,
   docId: string,
   userId: string,
+  requestedLimit = 200,
 ) => {
+  const limit = Math.min(500, Math.max(1, Number.isFinite(requestedLimit) ? Math.floor(requestedLimit) : 200));
   const rows = await c.env.DB.prepare(
     `SELECT t.id AS thread_id, t.x, t.y, t.created_at AS thread_created_at,
             t.updated_at AS thread_updated_at, t.created_by AS thread_created_by,
@@ -1697,9 +1704,10 @@ const loadCommentThreads = async (
      JOIN users u ON u.id = m.author_id
      LEFT JOIN comment_reads r ON r.thread_id = t.id AND r.user_id = ?
      WHERE t.doc_id = ? AND t.resolved_at IS NULL
-     ORDER BY t.updated_at DESC, m.created_at ASC`,
+     ORDER BY t.updated_at DESC, m.created_at ASC
+     LIMIT ?`,
   )
-    .bind(userId, docId)
+    .bind(userId, docId, limit)
     .all<CommentRow>();
   return groupCommentRows(rows.results ?? []);
 };

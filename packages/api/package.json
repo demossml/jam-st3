@@ -32,7 +32,7 @@
     "@simplewebauthn/server": "^14.1.0",
     "@uikit/protocol": "workspace:*",
     "agents": "0.35.1",
-    "hono": "^4.10.4",
+    "hono": "^4.13.27",
     "zod": "^4.1.12"
   },
   "devDependencies": {

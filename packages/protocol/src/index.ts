@@ -96,11 +96,25 @@ export const zExpansionRef = z.object({
 });
 export type IExpansionRef = z.infer<typeof zExpansionRef>;
 
+
+export const isSafeRichHtml = (html: string): boolean => {
+  if (!html) return true;
+  return !(
+    /<\s*\/?\s*(script|iframe|object|embed|svg|math|style|form|input|textarea|button|video|audio|link|meta|base)\b/i.test(html) ||
+    /\son[a-z0-9_-]+\s*=/i.test(html) ||
+    /\sstyle\s*=/i.test(html) ||
+    /(?:javascript|vbscript)\s*:/i.test(html) ||
+    /data\s*:\s*(?:text\/html|image\/svg)/i.test(html) ||
+    /srcdoc\s*=/i.test(html) ||
+    /expression\s*\(/i.test(html)
+  );
+};
+
 export const zBoardObject = z.object({
   id: z.string().min(1).max(120),
   kind: zObjectKind,
   text: z.string().max(200_000),
-  html: z.string().max(8_000_000).optional(),
+  html: z.string().max(8_000_000).refine(isSafeRichHtml, { message: "Unsafe HTML" }).optional(),
   autoWidth: z.boolean().optional(),
   color: z.string().min(1).max(80),
   textColor: z.string().max(80).optional(),

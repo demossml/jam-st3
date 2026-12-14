@@ -237,6 +237,21 @@ async function activePreviewPort(
     : null;
 }
 
+
+export const validateSpritePath = (path: string): string | null => {
+  if (!path || !path.startsWith("/") || path.startsWith("//")) return null;
+  let decoded: string;
+  try { decoded = decodeURIComponent(path); } catch { return null; }
+  if (
+    decoded.startsWith("//") ||
+    decoded.includes("\\") ||
+    decoded.includes("\r") ||
+    decoded.includes("\n") ||
+    /^[a-z][a-z0-9+.-]*:/i.test(decoded)
+  ) return null;
+  return path;
+};
+
 export async function spriteProxy(
   env: Env,
   docId: string,
@@ -253,8 +268,12 @@ export async function spriteProxy(
       { status: 409 },
     );
   }
+  const safePath = validateSpritePath(path);
+  if (!safePath) return new Response("Invalid preview path", { status: 400 });
   const url = new URL(request.url);
-  const target = new URL(`${path}${url.search}`, sprite.url);
+  const base = new URL(sprite.url);
+  const target = new URL(`${safePath}${url.search}`, base);
+  if (target.origin !== base.origin) return new Response("Preview origin mismatch", { status: 400 });
   const response = await fetch(target, {
     method: request.method,
     headers: {

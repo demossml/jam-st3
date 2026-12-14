@@ -220,7 +220,7 @@ importers:
         version: 1.8.0
       '@hono/zod-validator':
         specifier: ^0.7.2
-        version: 0.7.6(hono@4.13.23)(zod@4.6.7)
+        version: 0.7.6(hono@4.13.27)(zod@4.6.7)
       '@simplewebauthn/server':
         specifier: ^14.1.0
         version: 14.1.0
@@ -231,8 +231,8 @@ importers:
         specifier: 0.35.1
         version: 0.35.1(@babel/core@8.1.5)(@babel/runtime@7.29.17)(@earendil-works/chord@1.8.0(esbuild@0.28.2)(react@19.3.1)(ws@8.23.1))(@earendil-works/pi-ai@1.8.0(@smithy/signature-v4@5.7.6)(google-auth-library@10.9.1(supports-color@10.2.2))(supports-color@10.2.2)(undici@7.30.2)(ws@8.23.1)(zod@4.6.7))(@earendil-works/pi-durable@1.8.0(@smithy/signature-v4@5.7.6)(esbuild@0.28.2)(google-auth-library@10.9.1(supports-color@10.2.2))(react@19.3.1)(supports-color@10.2.2)(undici@7.30.2)(ws@8.23.1)(zod@4.6.7))(@earendil-works/pi-schema@1.8.0)(@earendil-works/pi-telemetry@1.8.0)(@modelcontextprotocol/client@2.4.0)(react@19.3.1)(rolldown@1.4.0)(vite@7.3.8(@types/node@26.6.11)(tsx@4.23.15)(yaml@2.9.1))(zod@4.6.7)
       hono:
-        specifier: ^4.10.4
-        version: 4.13.23
+        specifier: ^4.13.27
+        version: 4.13.27
       zod:
         specifier: ^4.1.12
         version: 4.6.7
@@ -259,8 +259,8 @@ importers:
         specifier: workspace:*
         version: link:../protocol
       hono:
-        specifier: ^4.10.4
-        version: 4.13.23
+        specifier: ^4.13.27
+        version: 4.13.27
     devDependencies:
       '@cloudflare/workers-types':
         specifier: ^4.20251206.0
@@ -2477,8 +2477,8 @@ packages:
     resolution: {integrity: sha512-T2UbfbBEF32wiepXIsMlTW9+dDYC6wMh/t/vYA4tuOMKqWz/n3vr1NFSxQiyP+zk2mXsoMA/i/7qV6LKut1t1A==}
     engines: {node: '>= 0.4'}
 
-  hono@4.13.23:
-    resolution: {integrity: sha512-OS90dj7dcsftEEWCOef8jRbnHE5lbrOq0hNRqjSyPsOnaGZvvfof1KS05hQNb4kUOCfDq1mG3PmHoX37DMnHQg==}
+  hono@4.13.27:
+    resolution: {integrity: sha512-5C6wX4P3eIpQpE7bLNu5ED904q9OrKPP4DkXBlu/PAW20332ttTi/bbZF9j5PC60g7jkSxe6BOzkB6XLciq2mQ==}
     engines: {node: '>=16.9.0'}
 
   html-encoding-sniffer@6.0.0:
@@ -3880,9 +3880,9 @@ snapshots:
 
   '@hexagon/base64@1.1.28': {}
 
-  '@hono/zod-validator@0.7.6(hono@4.13.23)(zod@4.6.7)':
+  '@hono/zod-validator@0.7.6(hono@4.13.27)(zod@4.6.7)':
     dependencies:
-      hono: 4.13.23
+      hono: 4.13.27
       zod: 4.6.7
 
   '@img/colour@1.1.0': {}
@@ -5031,7 +5031,7 @@ snapshots:
     dependencies:
       function-bind: 1.1.2
 
-  hono@4.13.23: {}
+  hono@4.13.27: {}
 
   html-encoding-sniffer@6.0.0:
     dependencies:

@@ -70,3 +70,19 @@ Status: todo
 - API/UI smoke for auth/share, snapshot restore, proxy path rejection.
 - No changes to sixth-cup / evotor-app.
 - Preserve existing local boards and bridge data.
+
+
+## Execution status
+
+- [x] AUD-001: new docs are ``private`` via insert + migration trigger.
+- [x] AUD-002: remote snapshots sanitized client-side; unsafe HTML rejected by protocol Zod.
+- [x] AUD-003: preview path validation and same-origin enforcement before sprite fetch.
+- [x] AUD-004: Hono updated from 4.13.23 to 4.13.27; lockfile updated.
+- [x] AUD-005: WebAuthn challenge consume uses one DELETE ... RETURNING.
+- [x] AUD-006: comments LIMIT (default 200, max 500) and O(n) readAt map.
+- [x] AUD-007: test runner uses argv without shell, rejects shell metacharacters, filters env.
+- [x] AUD-008: remote image fetch has abort/timeout with per-hop/overall deadline.
+- Verification: `pnpm typecheck` (7/7), `pnpm test` (API 71, protocol 22, board 196), `pnpm build` (10/10), skill 241 passed / 9 skipped.
+- Added regression tests: private default SQLite trigger, safe rich HTML, preview origin/path validation, WebAuthn DELETE RETURNING, remote fetch timeout, safe test command parsing.
+
+Residual note: AUD-007 still does not provide an OS-level sandbox; worktree isolation and argv/env hardening reduce command-injection and secret exposure but are not a container boundary.
