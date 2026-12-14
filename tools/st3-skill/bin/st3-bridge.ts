@@ -31,10 +31,26 @@ const startServer = (
   actions: ReturnType<typeof createActionHandler>,
   startedAt: number,
   db: import("node:sqlite").DatabaseSync,
+  eventClients: Set<import("node:http").ServerResponse>,
 ) =>
   startHealthServer({
     port: config.port,
-    onRequest: actions,
+    onRequest: async (request, response) => {
+      const url = new URL(request.url ?? "/", "http://127.0.0.1");
+      if (url.pathname === "/st3/events") {
+        response.writeHead(200, {
+          "content-type": "text/event-stream",
+          "cache-control": "no-cache",
+          connection: "keep-alive",
+          "access-control-allow-origin": "*",
+        });
+        response.write(`event: ready\ndata: {}\n\n`);
+        eventClients.add(response);
+        request.on("close", () => eventClients.delete(response));
+        return true;
+      }
+      return actions(request, response);
+    },
     payload: () =>
       healthPayload({
         startedAt,
@@ -76,6 +92,13 @@ const main = async () => {
   const sender = createSender({ db, send: input => threads.send(input) });
   const bridge = createBridge({ config, db, board, threads, sender, log });
   const startedAt = Date.now();
+  const eventClients = new Set<import("node:http").ServerResponse>();
+  const broadcast = (event: { type: string; docId: string; tabId: string | null }) => {
+    const payload = `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+    for (const client of eventClients) {
+      try { client.write(payload); } catch { eventClients.delete(client); }
+    }
+  };
   const actions = createActionHandler({
     board,
     send: (docId, text, mode) => bridge.send(docId, text, mode),
@@ -84,8 +107,9 @@ const main = async () => {
     tenantId: config.tenantId,
     allowedDocs: config.jamDocs,
     codeRoots: config.codeRoots,
+    onEvent: broadcast,
   });
-  const server = await startServer(config, actions, startedAt, db);
+  const server = await startServer(config, actions, startedAt, db, eventClients);
   await bridge.start();
   const stopWatcher = startCodeWatcher(config.codeRoots, file => {
     const isTest = !file || /(^|\/)(tests?|__tests__)\//.test(file) || /\.(test|spec)\.[tj]sx?$/.test(file);

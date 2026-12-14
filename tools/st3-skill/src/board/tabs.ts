@@ -2,10 +2,21 @@ import type { IBoardSnapshot } from "../protocol/types";
 
 import type { ISectionGroup } from "./sections";
 
-export type IBoardTab = {
+export type ITabMeta = {
   id: string;
   title: string;
   objectIds: string[];
+  kind?: "domain" | "workflow" | "diagram";
+  aliases?: string[];
+  description?: string;
+  tags?: string[];
+  createdBy?: "user" | "agent" | "auto-split";
+  parentTabIds?: string[];
+  cloneOf?: string[];
+  createdAt?: number;
+  updatedAt?: number;
+};
+export type IBoardTab = ITabMeta & {
   connectorIds: string[];
   order: number;
 };
@@ -26,8 +37,8 @@ export type IBoardTabDiagnostics = { removedObjects: string[]; emptyTabs: string
 
 export const reconcileTabs = (
   snapshot: IBoardSnapshot,
-  input?: Array<{ id: string; title: string; objectIds: string[] }>,
-): { tabs: Array<{ id: string; title: string; objectIds: string[] }>; diagnostics: IBoardTabDiagnostics } => {
+  input?: ITabMeta[],
+): { tabs: ITabMeta[]; diagnostics: IBoardTabDiagnostics } => {
   const source = input ?? snapshot.doc.tabs ?? [];
   const seenTabs = new Set<string>();
   const seenObjects = new Set<string>();
@@ -43,8 +54,8 @@ export const reconcileTabs = (
       seenObjects.add(id);
       objectIds.push(id);
     }
-    if (objectIds.length === 0) { diagnostics.emptyTabs.push(tab.id); continue; }
-    tabs.push({ id: tab.id, title: tab.title || tab.id, objectIds });
+    if (objectIds.length === 0 && tab.kind !== "workflow" && tab.kind !== "diagram") { diagnostics.emptyTabs.push(tab.id); continue; }
+    tabs.push({ ...tab, id: tab.id, title: tab.title || tab.id, objectIds });
   }
   return { tabs, diagnostics };
 };

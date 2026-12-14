@@ -146,6 +146,15 @@ export const zBoardTab = z.object({
   id: z.string().min(1).max(120),
   title: z.string().min(1).max(200),
   objectIds: z.array(z.string().min(1).max(120)).max(5_000),
+  kind: z.enum(["domain", "workflow", "diagram"]).optional(),
+  aliases: z.array(z.string().max(200)).max(50).optional(),
+  description: z.string().max(2_000).optional(),
+  tags: z.array(z.string().max(100)).max(50).optional(),
+  createdBy: z.enum(["user", "agent", "auto-split"]).optional(),
+  parentTabIds: z.array(z.string()).max(24).optional(),
+  cloneOf: z.array(z.string()).max(5_000).optional(),
+  createdAt: z.number().optional(),
+  updatedAt: z.number().optional(),
 });
 export type IBoardTab = z.infer<typeof zBoardTab>;
 

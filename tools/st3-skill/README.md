@@ -133,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (45)
+### MCP tools (61)
 
 | Tool | Purpose |
 |---|---|
@@ -729,6 +729,24 @@ variables, line ranges, API routes, storage mechanisms and test files.
   approved before running.
 - Code/test changes make a rule STALE; re-extract, approve and run again.
 - Do not change code or mark implemented without explicit approval.
+
+
+### Workflow tabs by intent
+
+Agents can open or create a scenario tab from natural language:
+
+```text
+board_open_workflow { docId, request: "приёмка товара и списание" }
+board_workflow_create { docId, title, aliases, tags, clone? }
+board_workflows_list { docId }
+```
+
+- existing tab -> `opened`;
+- several domain tabs -> combined reference workflow;
+- no match -> new workflow tab;
+- ambiguous -> `needs_choice`;
+- `clone: true` creates isolated copies;
+- activation is sent to the UI through the bridge event stream.
 
 ## Analysis skill
 

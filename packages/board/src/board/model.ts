@@ -241,6 +241,15 @@ export type BoardTab = {
   id: string;
   title: string;
   objectIds: string[];
+  kind?: "domain" | "workflow" | "diagram";
+  aliases?: string[];
+  description?: string;
+  tags?: string[];
+  createdBy?: "user" | "agent" | "auto-split";
+  parentTabIds?: string[];
+  cloneOf?: string[];
+  createdAt?: number;
+  updatedAt?: number;
 };
 
 export type BoardDoc = {

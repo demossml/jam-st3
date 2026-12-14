@@ -247,9 +247,27 @@ then extract, approve and run.
 Do not change code or mark implemented without my explicit approval.
 ```
 
+
+### Workflow tabs by intent
+
+Agents can open or create a scenario tab from natural language:
+
+```text
+board_open_workflow { docId, request: "приёмка товара и списание" }
+board_workflow_create { docId, title, aliases, tags, clone? }
+board_workflows_list { docId }
+```
+
+- existing tab -> `opened`;
+- several domain tabs -> combined reference workflow;
+- no match -> new workflow tab;
+- ambiguous -> `needs_choice`;
+- `clone: true` creates isolated copies;
+- activation is sent to the UI through the bridge event stream.
+
 ## What the agent gets
 
-St3 exposes **45 MCP tools**.
+St3 exposes **61 MCP tools**.
 
 ### Read, plan and draw
 

@@ -4980,13 +4980,48 @@ function BoardSurface({
   const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
   React.useEffect(() => {
     if (!docId) return;
-    void Promise.all([
-      fetch(`${bridgeUrl}/st3/tabs?docId=${encodeURIComponent(docId)}`).then(response => response.ok ? response.json() : null),
-      fetch(`${bridgeUrl}/st3/active-tab?docId=${encodeURIComponent(docId)}`).then(response => response.ok ? response.json() : null),
-    ]).then(([tabsData, activeData]: [{ tabs?: ISectionTab[] } | null, { tabId?: string | null } | null]) => {
-      if (tabsData?.tabs) setBoardTabs(tabsData.tabs);
-      if (activeData?.tabId) setActiveSection(activeData.tabId);
-    }).catch(() => undefined);
+    let disposed = false;
+    const loadTabs = async () => {
+      const response = await fetch(`${bridgeUrl}/st3/tabs?docId=${encodeURIComponent(docId)}`);
+      if (!response.ok) return null;
+      const data = (await response.json()) as { tabs?: ISectionTab[] };
+      return data.tabs ?? null;
+    };
+    const loadActive = async () => {
+      const response = await fetch(`${bridgeUrl}/st3/active-tab?docId=${encodeURIComponent(docId)}`);
+      if (!response.ok) return null;
+      return ((await response.json()) as { tabId?: string | null }).tabId ?? null;
+    };
+    const refresh = async (tabId?: string | null) => {
+      const tabs = await loadTabs().catch(() => null);
+      if (disposed) return;
+      if (tabs) setBoardTabs(tabs);
+      const next = tabId === undefined ? await loadActive().catch(() => null) : tabId;
+      if (disposed) return;
+      setActiveSection(next ?? null);
+    };
+    void refresh();
+    let source: EventSource | null = null;
+    if (typeof EventSource !== "undefined") {
+      source = new EventSource(`${bridgeUrl}/st3/events?docId=${encodeURIComponent(docId)}`);
+      source.addEventListener("tab.activate", event => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { tabId?: string | null };
+          void refresh(data.tabId ?? null);
+        } catch { /* ignore malformed event */ }
+      });
+    }
+    const fallback = window.setInterval(() => {
+      void loadActive().then(tabId => {
+        if (disposed || tabId === undefined) return;
+        if (tabId) void refresh(tabId);
+      }).catch(() => undefined);
+    }, 3000);
+    return () => {
+      disposed = true;
+      source?.close();
+      window.clearInterval(fallback);
+    };
   }, [bridgeUrl, docId]);
   const fitTab = (tab: ISectionTab) => {
     const boxes = tab.objectIds.flatMap(id => {

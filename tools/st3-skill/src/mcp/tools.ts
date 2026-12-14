@@ -71,6 +71,7 @@ import {
 } from "../board/validate";
 import { splitSections, assertUniqueGroupObjects } from "../board/sections";
 import { clusterTabs, listTabs, reconcileTabs, tabContext } from "../board/tabs";
+import { createWorkflowTab, resolveWorkflowIntent, workflowContext } from "../board/workflows";
 import { getActiveTab, setActiveTab } from "../board/tab-state";
 import {
   applyConnector,
@@ -91,6 +92,18 @@ export type IToolContext = {
   db?: DatabaseSync;
   noteWrite?: (docId: string, rev: number) => void;
   beginWrite?: (docId: string) => void;
+  onEvent?: (event: { type: string; docId: string; tabId: string | null }) => void;
+};
+
+const emitTabEvent = async (context: IToolContext, docId: string, tabId: string | null) => {
+  context.onEvent?.({ type: "tab.activate", docId, tabId });
+  const port = process.env.BRIDGE_PORT ?? "8790";
+  try {
+    await fetch(`http://127.0.0.1:${port}/st3/events/publish`, {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ docId, tabId }),
+    });
+  } catch { /* event delivery is best-effort; UI has polling fallback */ }
 };
 
 export type IToolDefinition = {
@@ -775,6 +788,21 @@ const SCHEMAS: IToolDefinition[] = [
     name: "board_auto_split_tabs",
     description: "Auto-cluster board objects into non-overlapping section tabs.",
     inputSchema: { type: "object", properties: { docId: { type: "string" }, maxObjectsPerTab: { type: "number" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_open_workflow",
+    description: "Open an existing workflow tab by natural language intent, or create one if missing.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, request: { type: "string" }, mode: { type: "string", enum: ["auto", "open", "create"] }, createKind: { type: "string", enum: ["workflow", "diagram"] }, clone: { type: "boolean" }, force: { type: "boolean" } }, required: ["docId", "request"], additionalProperties: false },
+  },
+  {
+    name: "board_workflow_create",
+    description: "Create a logical workflow tab, optionally cloning objects from existing tabs.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, title: { type: "string" }, aliases: { type: "array", items: { type: "string" } }, description: { type: "string" }, tags: { type: "array", items: { type: "string" } }, objectIds: { type: "array", items: { type: "string" } }, cloneFromTabIds: { type: "array", items: { type: "string" } }, clone: { type: "boolean" }, kind: { type: "string", enum: ["workflow", "diagram"] } }, required: ["docId", "title"], additionalProperties: false },
+  },
+  {
+    name: "board_workflows_list",
+    description: "List workflow tabs with aliases, tags and context stats.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
   },
 ];
 
@@ -1988,6 +2016,7 @@ const tabActivateTool: IHandler = async (context, args) => {
     if (!tabs.some(tab => tab.id === tabId)) throw new Error("requested_tab_not_found");
   }
   setActiveTab(context.db, docId, tabId);
+  await emitTabEvent(context, docId, tabId);
   return { ok: true, docId, tabId };
 };
 const unsplitTabsTool: IHandler = async (context, args) => {
@@ -2022,8 +2051,77 @@ const autoSplitTabsTool: IHandler = async (context, args) => {
   return { ok: true, rev: result.rev, tabs };
 };
 
+const openWorkflowTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const request = str(args, "request");
+  const mode = typeof args.mode === "string" ? args.mode : "auto";
+  const read = await context.board.read(docId);
+  const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+  const resolution = resolveWorkflowIntent(snapshot, request);
+  if (resolution.action === "invalid") throw new Error(`invalid_intent: ${resolution.reason}`);
+  if (resolution.action === "needs_choice") return { action: "needs_choice", candidates: resolution.candidates.map(c => ({ tabId: c.tab.id, title: c.tab.title, score: c.score, matchedTerms: c.matchedTerms })) };
+  if (resolution.action === "open") {
+    if (context.db) setActiveTab(context.db, docId, resolution.tab.id);
+    await emitTabEvent(context, docId, resolution.tab.id);
+    return { action: "opened", tabId: resolution.tab.id, title: resolution.tab.title, score: resolution.score, matchedBy: resolution.matchedBy, context: workflowContext(snapshot, resolution.tab.id) };
+  }
+  if (mode === "open") throw new Error("workflow_not_found");
+  const tab = createWorkflowTab(snapshot, {
+    title: resolution.title,
+    aliases: resolution.matchedTerms,
+    description: request,
+    objectIds: resolution.objectIds,
+    parentTabIds: resolution.parentTabIds,
+    clone: args.clone === true,
+    kind: args.createKind === "diagram" ? "diagram" : "workflow",
+    createdBy: "agent",
+  });
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, () => snapshot);
+  context.noteWrite?.(docId, result.rev);
+  if (context.db) setActiveTab(context.db, docId, tab.id);
+  await emitTabEvent(context, docId, tab.id);
+  return { action: "created", tabId: tab.id, title: tab.title, objectIds: tab.objectIds, rev: result.rev, context: workflowContext(snapshot, tab.id) };
+};
+const workflowCreateTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+  const fromTabs = Array.isArray(args.cloneFromTabIds) ? args.cloneFromTabIds.filter((id): id is string => typeof id === "string") : [];
+  const tabs = snapshot.doc.tabs ?? [];
+  const objectIds = [...new Set([...(Array.isArray(args.objectIds) ? args.objectIds.filter((id): id is string => typeof id === "string") : []), ...fromTabs.flatMap(id => tabs.find(tab => tab.id === id)?.objectIds ?? [])])];
+  const tab = createWorkflowTab(snapshot, {
+    title: str(args, "title"),
+    aliases: Array.isArray(args.aliases) ? args.aliases.map(String) : [],
+    description: typeof args.description === "string" ? args.description : undefined,
+    tags: Array.isArray(args.tags) ? args.tags.map(String) : [],
+    objectIds,
+    parentTabIds: fromTabs,
+    clone: args.clone === true,
+    kind: args.kind === "diagram" ? "diagram" : "workflow",
+    createdBy: "agent",
+  });
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, () => snapshot);
+  context.noteWrite?.(docId, result.rev);
+  if (context.db) setActiveTab(context.db, docId, tab.id);
+  await emitTabEvent(context, docId, tab.id);
+  return { ok: true, rev: result.rev, tab, context: workflowContext(snapshot, tab.id) };
+};
+const workflowsListTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const tabs = snapshot.doc.tabs ?? [];
+  return { workflows: tabs.filter(tab => tab.kind === "workflow" || tab.kind === "diagram").map(tab => ({ ...tab, context: workflowContext(snapshot, tab.id).stats })) };
+};
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
+ board_open_workflow: openWorkflowTool,
+ board_workflow_create: workflowCreateTool,
+ board_workflows_list: workflowsListTool,
   board_plan_read: planRead,
   board_outline: outline,
   board_draw: draw,

@@ -12,9 +12,14 @@ export function SectionTabs({
   active: string | null;
   onChange: (id: string | null) => void;
 }) {
+  const rootRef = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    const activeButton = rootRef.current?.querySelector<HTMLElement>('button[data-active]');
+    activeButton?.scrollIntoView({ block: "nearest", inline: "center" });
+  }, [active, tabs.length]);
   if (tabs.length === 0) return null;
   return (
-    <div className="board-section-tabs" role="tablist" aria-label="Board sections">
+    <div ref={rootRef} className="board-section-tabs" role="tablist" aria-label="Board sections">
       <button
         type="button"
         role="tab"

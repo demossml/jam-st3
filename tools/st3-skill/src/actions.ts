@@ -13,6 +13,7 @@ import { approveRule, dismissRule, getRule, listRuleRuns, listRuleTests, listAll
 import { compareRules } from "./analysis/rule-compare";
 import { readLineCoverage, ruleLineCoverage } from "./analysis/line-coverage";
 import { listTabs, tabContext, clusterTabs, reconcileTabs } from "./board/tabs";
+import { createWorkflowTab, resolveWorkflowIntent, workflowContext } from "./board/workflows";
 import { splitSections } from "./board/sections";
 import { getActiveTab, setActiveTab } from "./board/tab-state";
 import { extractRules, extractRulesDiagnostics } from "./analysis/rules-extract";
@@ -133,6 +134,7 @@ export type IActionDeps = {
   log: ILogger;
   tenantId?: string;
   allowedDocs?: string[];
+  onEvent?: (event: { type: string; docId: string; tabId: string | null }) => void;
   db?: DatabaseSync;
   codeRoots?: string[];
 };
@@ -452,6 +454,15 @@ export const createActionHandler = (deps: IActionDeps) => {
       json(response, 200, { ...coverage, lines: deps.codeRoots?.[0] ? readLineCoverage(deps.codeRoots[0]) : { file: null, files: [] } });
       return true;
     }
+    if (request.method === "GET" && url.pathname === "/st3/workflows") {
+      const docId = url.searchParams.get("docId") ?? "";
+      if (!docId) { json(response, 400, { error: "docId required" }); return true; }
+      const read = await deps.board.read(docId);
+      const snapshot = read.snapshot ?? emptySnapshot();
+      const tabs = snapshot.doc.tabs ?? [];
+      json(response, 200, { workflows: tabs.filter(tab => tab.kind === "workflow" || tab.kind === "diagram").map(tab => ({ ...tab, context: workflowContext(snapshot, tab.id).stats })) });
+      return true;
+    }
     if (request.method === "GET" && url.pathname === "/st3/tabs") {
       const docId = url.searchParams.get("docId") ?? "";
       if (!docId) { json(response, 400, { error: "docId required" }); return true; }
@@ -711,6 +722,48 @@ export const createActionHandler = (deps: IActionDeps) => {
         const tests = refreshTestIndex(deps.db, deps.codeRoots);
         const linked = linkRulesToTests(deps.db, listAllRules(deps.db));
         json(response, 200, { ok: true, tests: tests.length, linked });
+      } else if (url.pathname === "/st3/workflows/open") {
+        const docId = textField(body, "docId");
+        const request = textField(body, "request");
+        if (!docId || !request) throw new ActionError(400, "docId and request required");
+        const mode = textField(body, "mode") || "auto";
+        const read = await deps.board.read(docId);
+        const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+        const resolution = resolveWorkflowIntent(snapshot, request);
+        if (resolution.action === "invalid") throw new ActionError(400, resolution.reason);
+        if (resolution.action === "needs_choice") { json(response, 409, { action: "needs_choice", candidates: resolution.candidates.map(c => ({ tabId: c.tab.id, title: c.tab.title, score: c.score, matchedTerms: c.matchedTerms })) }); return true; }
+        if (resolution.action === "open") {
+          if (deps.db) setActiveTab(deps.db, docId, resolution.tab.id);
+          deps.onEvent?.({ type: "tab.activate", docId, tabId: resolution.tab.id });
+          json(response, 200, { action: "opened", tabId: resolution.tab.id, title: resolution.tab.title, score: resolution.score, matchedBy: resolution.matchedBy, context: workflowContext(snapshot, resolution.tab.id) });
+          return true;
+        }
+        if (mode === "open") throw new ActionError(404, "workflow_not_found");
+        const tab = createWorkflowTab(snapshot, { title: resolution.title, aliases: resolution.matchedTerms, description: request, objectIds: resolution.objectIds, parentTabIds: resolution.parentTabIds, clone: body.clone === true, kind: body.createKind === "diagram" ? "diagram" : "workflow", createdBy: "agent" });
+        const result = await deps.board.write(docId, () => snapshot);
+        if (deps.db) setActiveTab(deps.db, docId, tab.id);
+        deps.onEvent?.({ type: "tab.activate", docId, tabId: tab.id });
+        json(response, 200, { action: "created", tabId: tab.id, title: tab.title, objectIds: tab.objectIds, rev: result.rev, context: workflowContext(snapshot, tab.id) });
+      } else if (url.pathname === "/st3/workflows/create") {
+        const docId = textField(body, "docId");
+        const title = textField(body, "title");
+        if (!docId || !title) throw new ActionError(400, "docId and title required");
+        const read = await deps.board.read(docId);
+        const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+        const fromTabs = Array.isArray(body.cloneFromTabIds) ? body.cloneFromTabIds.map(String) : [];
+        const tabs = snapshot.doc.tabs ?? [];
+        const objectIds = [...new Set([...(Array.isArray(body.objectIds) ? body.objectIds.map(String) : []), ...fromTabs.flatMap(id => tabs.find(tab => tab.id === id)?.objectIds ?? [])])];
+        const tab = createWorkflowTab(snapshot, { title, aliases: Array.isArray(body.aliases) ? body.aliases.map(String) : [], description: textField(body, "description") || undefined, tags: Array.isArray(body.tags) ? body.tags.map(String) : [], objectIds, parentTabIds: fromTabs, clone: body.clone === true, kind: body.kind === "diagram" ? "diagram" : "workflow", createdBy: "agent" });
+        const result = await deps.board.write(docId, () => snapshot);
+        if (deps.db) setActiveTab(deps.db, docId, tab.id);
+        deps.onEvent?.({ type: "tab.activate", docId, tabId: tab.id });
+        json(response, 200, { ok: true, rev: result.rev, tab, context: workflowContext(snapshot, tab.id) });
+      } else if (url.pathname === "/st3/events/publish") {
+        const docId = textField(body, "docId");
+        const tabId = typeof body.tabId === "string" ? body.tabId : null;
+        if (!docId) throw new ActionError(400, "docId required");
+        deps.onEvent?.({ type: "tab.activate", docId, tabId });
+        json(response, 200, { ok: true, docId, tabId });
       } else if (url.pathname === "/st3/active-tab") {
         if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
         const docId = textField(body, "docId");
@@ -723,6 +776,7 @@ export const createActionHandler = (deps: IActionDeps) => {
           if (!tabs.some(tab => tab.id === tabId)) throw new ActionError(404, "requested_tab_not_found");
         }
         setActiveTab(deps.db, docId, tabId);
+        deps.onEvent?.({ type: "tab.activate", docId, tabId });
         json(response, 200, { ok: true, tabId });
       } else if (url.pathname === "/st3/tabs/auto-split") {
         const docId = textField(body, "docId");
