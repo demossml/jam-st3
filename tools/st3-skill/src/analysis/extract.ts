@@ -17,7 +17,7 @@ export type CodeFile = {
   isTest: boolean;
 };
 
-const EXCLUDED = new Set(["node_modules", "dist", ".git", ".wrangler", "coverage"]);
+const EXCLUDED = new Set(["node_modules", "dist", ".git", ".wrangler", "coverage", "build"]);
 
 export const listCodeFiles = (roots: string[], limit = 3_000) => {
   const files: { path: string; rel: string; root: string }[] = [];

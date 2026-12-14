@@ -175,7 +175,7 @@ const walk = (root: string, dir: string, out: string[], limit: number) => {
   })();
   for (const entry of entries) {
     if (out.length >= limit) return;
-    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git" || entry.name === ".wrangler") continue;
+    if (entry.name === "node_modules" || entry.name === "dist" || entry.name === ".git" || entry.name === ".wrangler" || entry.name === "build") continue;
     const rel = dir ? `${dir}/${entry.name}` : entry.name;
     if (entry.isDirectory()) walk(root, rel, out, limit);
     else if (/\.(ts|tsx|js|jsx|kt|kts)$/.test(entry.name)) out.push(rel);
