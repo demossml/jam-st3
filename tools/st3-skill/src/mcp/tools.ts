@@ -219,7 +219,7 @@ const SCHEMAS: IToolDefinition[] = [
       "Read the [T3] plan of a board: steps, statuses, edges, RUN nonce, conflicts.",
     inputSchema: {
       type: "object",
-      properties: { docId: { type: "string" } },
+      properties: { docId: { type: "string" }, tabId: { type: "string" } },
       required: ["docId"],
       additionalProperties: false,
     },
@@ -840,14 +840,24 @@ const guide = async () => ({
 });
 
 const planRead: IHandler = async (context, args) => {
-  const current = await context.board.read(docIdOf(args));
+  const docId = docIdOf(args);
+  const current = await context.board.read(docId);
   const plan = parsePlan(current.snapshot, current.rev);
-  return {
-    sectionId: plan.sectionId,
-    run: plan.run,
-    steps: plan.steps,
-    edges: plan.edges,
-  };
+  const snapshot = current.snapshot ?? emptySnapshot();
+  let tabId = typeof args.tabId === "string" ? args.tabId : undefined;
+  if (!tabId && context.db) {
+    const active = getActiveTab(context.db, docId);
+    const tab = active ? snapshot.doc.tabs?.find(item => item.id === active) : undefined;
+    if (tab?.kind === "workflow" || tab?.kind === "diagram") tabId = active ?? undefined;
+  }
+  if (tabId) {
+    const tab = snapshot.doc.tabs?.find(item => item.id === tabId);
+    const allowed = new Set(tab?.objectIds ?? []);
+    const steps = plan.steps.filter(step => step.tabId === tabId || allowed.has(step.id));
+    const ids = new Set(steps.map(step => step.id));
+    return { sectionId: plan.sectionId, run: plan.run, tabId, steps, edges: plan.edges.filter(edge => ids.has(edge.from) && ids.has(edge.to)) };
+  }
+  return { sectionId: plan.sectionId, run: plan.run, steps: plan.steps, edges: plan.edges };
 };
 
 const outline: IHandler = async (context, args) => {
@@ -2039,7 +2049,7 @@ const autoSplitTabsTool: IHandler = async (context, args) => {
   const read = await context.board.read(docId);
   const snapshot = read.snapshot ?? emptySnapshot();
   const groups = clusterTabs(snapshot, typeof args.maxObjectsPerTab === "number" ? args.maxObjectsPerTab : 40);
-  const tabs = groups.map((group, index) => ({ id: group.id ?? `tab-${index + 1}`, title: group.title, objectIds: group.objectIds }));
+  const tabs = groups.map((group, index) => ({ id: group.id ?? `tab-${index + 1}`, title: group.title, objectIds: group.objectIds, kind: "domain" as const, createdBy: "auto-split" as const }));
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, current => {
     const next = structuredClone(current ?? snapshot);

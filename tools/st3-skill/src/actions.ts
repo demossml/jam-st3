@@ -388,6 +388,10 @@ export const createActionHandler = (deps: IActionDeps) => {
  url.pathname !== "/st3/tabs/auto-split" &&
  url.pathname !== "/st3/tab-context" &&
  url.pathname !== "/st3/active-tab" &&
+      url.pathname !== "/st3/events/publish" &&
+      url.pathname !== "/st3/workflows" &&
+      url.pathname !== "/st3/workflows/open" &&
+      url.pathname !== "/st3/workflows/create" &&
       url.pathname !== "/st3/expand" &&
       url.pathname !== "/st3/collapse" &&
       url.pathname !== "/st3/code-map" &&
@@ -784,7 +788,7 @@ export const createActionHandler = (deps: IActionDeps) => {
         const read = await deps.board.read(docId);
         const snapshot = read.snapshot ?? emptySnapshot();
         const groups = clusterTabs(snapshot, typeof body.maxObjectsPerTab === "number" ? body.maxObjectsPerTab : 40);
-        const tabs = groups.map((group, index) => ({ id: group.id ?? `tab-${index + 1}`, title: group.title, objectIds: group.objectIds }));
+        const tabs = groups.map((group, index) => ({ id: group.id ?? `tab-${index + 1}`, title: group.title, objectIds: group.objectIds, kind: "domain" as const, createdBy: "auto-split" as const }));
         const result = await deps.board.write(docId, current => {
           const next = structuredClone(current ?? snapshot);
           next.doc.tabs = tabs;

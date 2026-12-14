@@ -17,6 +17,7 @@ export type IPlanStep = {
   id: string;
   status: PlanStatus;
   label: string;
+  tabId?: string;
 };
 
 export type IPlanEdge = {
@@ -123,6 +124,7 @@ export const runNonceOf = (text: string) =>
 const toStep = (object: IBoardObject): IPlanStep => ({
   id: object.id,
   ...parseStatus(object.text),
+  tabId: object.text.match(/\[tab:([^\]]+)\]/i)?.[1]?.trim() || undefined,
 });
 
 const toEdges = (snapshot: IBoardSnapshot, stepIds: Set<string>): IPlanEdge[] =>
