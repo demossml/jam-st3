@@ -1,6 +1,6 @@
 # Agent behaviour ideas backlog
 
-Status: backlog (not scheduled)
+Status: scheduled follow-up plan: `docs/agent-followup-plan.md`
 These are ideas from the agent behaviour review not included in the first
 implementation plan (`docs/agent-reliability-plan.md`).
 
