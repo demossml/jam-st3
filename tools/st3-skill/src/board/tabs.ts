@@ -41,17 +41,17 @@ export const reconcileTabs = (
 ): { tabs: ITabMeta[]; diagnostics: IBoardTabDiagnostics } => {
   const source = input ?? snapshot.doc.tabs ?? [];
   const seenTabs = new Set<string>();
-  const seenObjects = new Set<string>();
   const diagnostics: IBoardTabDiagnostics = { removedObjects: [], emptyTabs: [], duplicateTabs: [] };
   const tabs = [];
   for (const tab of source) {
     if (seenTabs.has(tab.id)) { diagnostics.duplicateTabs.push(tab.id); continue; }
     seenTabs.add(tab.id);
     const objectIds = [];
+    const seenInTab = new Set<string>();
     for (const id of tab.objectIds) {
       if (!snapshot.doc.objects[id]) { diagnostics.removedObjects.push(id); continue; }
-      if (seenObjects.has(id)) { diagnostics.removedObjects.push(id); continue; }
-      seenObjects.add(id);
+      if (seenInTab.has(id)) { diagnostics.removedObjects.push(id); continue; }
+      seenInTab.add(id);
       objectIds.push(id);
     }
     if (objectIds.length === 0 && tab.kind !== "workflow" && tab.kind !== "diagram") { diagnostics.emptyTabs.push(tab.id); continue; }

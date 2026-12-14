@@ -18,6 +18,7 @@ import { recoverBridgeState } from "../src/startup";
 import { runSync } from "../src/sync";
 import { refreshTestIndex } from "../src/analysis/test-index";
 import { listAllRules } from "../src/analysis/rule-store";
+import { getActiveBoard } from "../src/agent/identity";
 import { linkRulesToTests } from "../src/analysis/rule-engine";
 
 const configPath =
@@ -59,6 +60,7 @@ const startServer = (
         details: {
           tenantId: config.tenantId,
           docs: config.jamDocs,
+          activeBoard: getActiveBoard(db),
           pendingOutbox: (db.prepare("SELECT COUNT(*) AS count FROM outbox WHERE status='pending'").get() as { count: number }).count,
           runningJobs: (db.prepare("SELECT COUNT(*) AS count FROM jobs WHERE status IN ('starting','running')").get() as { count: number }).count,
         },

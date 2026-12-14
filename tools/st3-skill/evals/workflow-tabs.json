@@ -1,0 +1,52 @@
+[
+  {
+    "id": "open-existing-tab",
+    "fixture": "combined",
+    "tool": "board_open_workflow",
+    "args": { "request": "Открой блок-схему приёмки и списания" },
+    "expect": { "action": "opened", "activeTab": "tab-1", "tabTitleContains": ["Приёмка"] }
+  },
+  {
+    "id": "open-by-alias",
+    "fixture": "alias",
+    "tool": "board_open_workflow",
+    "args": { "request": "Открой приёмку" },
+    "expect": { "action": "opened", "activeTab": "tab-1" }
+  },
+  {
+    "id": "ambiguous-needs-choice",
+    "fixture": "ambiguous",
+    "tool": "board_open_workflow",
+    "args": { "request": "Открой приёмку" },
+    "expect": { "action": "needs_choice" }
+  },
+  {
+    "id": "create-combined-workflow",
+    "fixture": "workflow",
+    "tool": "board_open_workflow",
+    "args": { "request": "Открой приёмку и списание" },
+    "expect": { "action": "created", "activeTab": "created", "tabCount": 3, "minObjects": 2 }
+  },
+  {
+    "id": "create-empty-workflow",
+    "fixture": "empty",
+    "tool": "board_open_workflow",
+    "args": { "request": "Открой приёмку и списание" },
+    "expect": { "action": "created", "activeTab": "created", "tabCount": 1 }
+  },
+  {
+    "id": "clone-workflow",
+    "fixture": "workflow",
+    "tool": "board_workflow_create",
+    "args": {
+      "title": "Копия приёмки",
+      "cloneFromTabIds": ["tab-1"],
+      "clone": true
+    },
+    "expect": {
+      "tabTitleContains": ["Копия"],
+      "cloneIdsDistinctFrom": ["receive"],
+      "activeTab": "created"
+    }
+  }
+]

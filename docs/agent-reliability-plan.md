@@ -1,6 +1,6 @@
 # Agent reliability plan: identity, action log, evals, remediation, sandbox
 
-Status: proposed
+Status: implemented core (P1/P2/P3/P7/P8)
 Scope: ideas 1, 2, 3, 7, 8 from the agent behaviour review.
 Repo: `/Users/dmitrijsuvalov/Projects/jam-st3`
 
@@ -548,3 +548,16 @@ Rules:
 - Test runner has an OS-level sandbox path with network/env/FS/time limits and strict fail-closed mode.
 - Existing boards, versions, bridge SQLite, and user blocks are preserved.
 - `pnpm typecheck`, `pnpm test`, `pnpm build`, skill tests, and relevant smoke tests pass.
+
+
+## Execution status
+
+- [x] Identity guard: active board in SQLite, `board_identity`, mismatch blocking in MCP/HTTP, UI active-board registration and mismatch notice, event docId guard.
+- [x] Action ledger: `agent_actions`, `action_snapshots`, automatic recording in `callTool`, list/get/undo tools and HTTP endpoints, stale undo protection, Activity/Undo UI panel.
+- [x] Eval harness: fixtures, runner, `st3 eval`, 6 workflow golden cases, failing-expectation test.
+- [x] Security registry: `security/findings.json`, schema validation, `st3 security`, honest mitigated/verified statuses, AUD-001..008.
+- [x] Sandbox: `ISandboxRunner`, Docker/Podman container args with read-only workspace, `network=none`, tmp HOME, cap-drop, memory/CPU/PID limits, strict fail-closed, test-config parsing, rule-engine integration, tests.
+
+Verification: `pnpm typecheck` 7/7, `pnpm test` 12/12, `pnpm build` 10/10, skill 252 passed/9 skipped, eval 6/6, security registry 8 findings valid.
+
+Residual: container runtime smoke test is still required to mark AUD-007 verified; existing documents with editor share role remain a separate access-review decision.

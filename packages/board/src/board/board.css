@@ -4726,3 +4726,44 @@
 .board-top .board-section-tabs button { padding: 4px 8px; font-size: 11px; }
 
 .board-section-tab-count { margin-left: 5px; font-size: 9px; opacity: .65; }
+
+.board-identity-warning {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 70;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid #f59e0b;
+  border-radius: 8px;
+  background: #fffbeb;
+  color: #92400e;
+  font-size: 12px;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, .12);
+}
+.board-identity-warning button { border: 0; background: transparent; cursor: pointer; font-size: 14px; }
+
+.board-actions-panel {
+  position: fixed;
+  top: 64px;
+  right: 16px;
+  z-index: 65;
+  width: min(360px, calc(100vw - 32px));
+  max-height: 50vh;
+  overflow: auto;
+  padding: 10px;
+  border: 1px solid var(--b-line);
+  border-radius: 10px;
+  background: var(--b-panel);
+  box-shadow: 0 6px 20px rgba(15, 23, 42, .14);
+  font-size: 12px;
+}
+.board-actions-panel header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.board-actions-panel header button { border: 0; background: transparent; cursor: pointer; }
+.board-action-row { display: flex; justify-content: space-between; gap: 8px; padding: 6px 0; border-top: 1px solid var(--b-line); }
+.board-action-row div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.board-action-row span { color: #6b7280; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.board-action-row button { border: 1px solid var(--b-line); border-radius: 6px; background: transparent; cursor: pointer; padding: 2px 8px; }

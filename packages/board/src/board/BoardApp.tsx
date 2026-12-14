@@ -2866,6 +2866,9 @@ function DocumentStatus({
   canComment,
   historyOpen,
   canHistory,
+  actionsOpen,
+  canActions,
+  onToggleActions,
   agentOpen,
   canAgent,
   onToggleComments,
@@ -2891,6 +2894,9 @@ function DocumentStatus({
   canAgent: boolean;
   onToggleComments: () => void;
   onToggleHistory: () => void;
+  actionsOpen: boolean;
+  canActions: boolean;
+  onToggleActions: () => void;
   onToggleAgent: () => void;
   onShare: () => void;
   onTitleChange: (title: string) => void;
@@ -2988,6 +2994,18 @@ function DocumentStatus({
                 {commentCount > 99 ? "99+" : commentCount}
               </span>
             ) : null}
+          </button>
+        ) : null}
+        {canActions ? (
+          <button
+            type="button"
+            className="board-icon-btn board-actions-button"
+            aria-label="Agent activity"
+            aria-pressed={actionsOpen}
+            title="Agent activity"
+            onClick={onToggleActions}
+          >
+            ↺
           </button>
         ) : null}
         {canHistory ? (
@@ -4978,6 +4996,7 @@ function BoardSurface({
 }) {
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
   const [boardTabs, setBoardTabs] = React.useState<ISectionTab[]>([]);
+  const [identityNotice, setIdentityNotice] = React.useState<string | null>(null);
   const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
   React.useEffect(() => {
     if (!docId) return;
@@ -5002,12 +5021,22 @@ function BoardSurface({
       setActiveSection(next ?? null);
     };
     void refresh();
+    void fetch(`${bridgeUrl}/st3/active-board`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ docId, title: state.doc.title }),
+    }).catch(() => undefined);
     let source: EventSource | null = null;
     if (typeof EventSource !== "undefined") {
       source = new EventSource(`${bridgeUrl}/st3/events?docId=${encodeURIComponent(docId)}`);
       source.addEventListener("tab.activate", event => {
         try {
-          const data = JSON.parse((event as MessageEvent).data) as { tabId?: string | null };
+          const data = JSON.parse((event as MessageEvent).data) as { docId?: string; tabId?: string | null };
+          if (data.docId && data.docId !== docId) {
+            setIdentityNotice(`Agent activated another board: ${data.docId}`);
+            return;
+          }
+          setIdentityNotice(null);
           void refresh(data.tabId ?? null);
         } catch { /* ignore malformed event */ }
       });
@@ -5051,6 +5080,33 @@ function BoardSurface({
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ docId, tabId }),
     }).catch(() => undefined);
+  };
+  type AgentActionItem = { id: string; toolName: string; summary: string; created_at?: number; undoable: boolean; after_rev?: number | null };
+  const [actionsOpen, setActionsOpen] = React.useState(false);
+  const [agentActions, setAgentActions] = React.useState<AgentActionItem[]>([]);
+  const loadActions = async () => {
+    if (!docId) return;
+    const response = await fetch(`${bridgeUrl}/st3/actions?docId=${encodeURIComponent(docId)}&limit=20`);
+    if (!response.ok) return;
+    const data = (await response.json()) as { actions?: AgentActionItem[] };
+    setAgentActions(data.actions ?? []);
+  };
+  const toggleActions = () => {
+    setActionsOpen(open => {
+      const next = !open;
+      if (next) void loadActions().catch(() => undefined);
+      return next;
+    });
+  };
+  const undoAction = async (actionId: string) => {
+    if (!docId) return;
+    const response = await fetch(`${bridgeUrl}/st3/action-undo`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ actionId, confirm: true }),
+    });
+    if (!response.ok) return;
+    window.location.reload();
   };
   const [chromeHidden, setChromeHidden] = React.useState(false);
   const readOnly = role === "viewer";
@@ -6243,13 +6299,38 @@ function BoardSurface({
   return (
     <>
       <BoardFrame className="board-frame">
+        {identityNotice ? (
+          <div className="board-identity-warning" role="alert">
+            {identityNotice}
+            <button type="button" onClick={() => setIdentityNotice(null)}>×</button>
+          </div>
+        ) : null}
         <AdaptiveGrid
           zoom={zoom}
           x={state.viewport.x}
           y={state.viewport.y}
           step={gridWorldSpacing(zoom)}
         />
-        <BoardWorld className="board-world">
+        {actionsOpen ? (
+        <div className="board-actions-panel" onPointerDown={event => event.stopPropagation()}>
+          <header>
+            <strong>Agent activity</strong>
+            <button type="button" onClick={() => setActionsOpen(false)}>×</button>
+          </header>
+          {agentActions.length === 0 ? <p>No agent actions yet.</p> : agentActions.map(action => (
+            <div className="board-action-row" key={action.id}>
+              <div>
+                <strong>{action.toolName}</strong>
+                <span>{action.summary}</span>
+              </div>
+              {action.undoable ? (
+                <button type="button" onClick={() => void undoAction(action.id)}>Undo</button>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <BoardWorld className="board-world">
           <svg
             className="board-edges"
             width={4000}
@@ -6655,6 +6736,15 @@ function BoardSurface({
             canComment={canComment}
             historyOpen={historyOpen}
             canHistory={Boolean(docId)}
+            actionsOpen={actionsOpen}
+            canActions={Boolean(docId)}
+            onToggleActions={() => {
+              setCommentsOpen(false);
+              setHistoryOpen(false);
+              setAgentOpen(false);
+              setActiveCommentId(null);
+              toggleActions();
+            }}
             agentOpen={agentOpen}
             canAgent={false}
             onToggleComments={() => {
@@ -6665,6 +6755,7 @@ function BoardSurface({
             }}
             onToggleHistory={() => {
               setHistoryOpen(open => !open);
+              setActionsOpen(false);
               setCommentsOpen(false);
               setAgentOpen(false);
               setActiveCommentId(null);

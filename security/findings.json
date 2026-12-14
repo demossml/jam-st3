@@ -1,0 +1,93 @@
+{
+  "schema": 1,
+  "findings": [
+    {
+      "id": "AUD-001",
+      "title": "Default share role = editor",
+      "severity": "high",
+      "status": "mitigated",
+      "component": "packages/api",
+      "evidence": [{ "file": "packages/api/migrations/0016_private_share_default.sql" }],
+      "fix": { "files": ["packages/api/src/app.ts", "packages/api/migrations/0016_private_share_default.sql"] },
+      "verification": { "tests": ["packages/api/tests/share-default.test.ts"], "commands": ["pnpm --filter @uikit/api test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "Existing documents that already have share_role=editor were intentionally not migrated; they need an explicit access review before changing."
+    },
+    {
+      "id": "AUD-002",
+      "title": "Stored XSS via remote snapshot HTML",
+      "severity": "high",
+      "status": "verified",
+      "component": "packages/board",
+      "evidence": [{ "file": "packages/protocol/src/index.ts" }, { "file": "packages/board/src/board/board.ts" }],
+      "fix": { "files": ["packages/protocol/src/index.ts", "packages/board/src/board/board.ts", "packages/board/src/board/BoardApp.tsx"] },
+      "verification": { "tests": ["packages/protocol/tests/protocol.test.ts"], "commands": ["pnpm --filter @uikit/protocol test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "Server validation rejects active HTML; client remote snapshot and render paths sanitize legacy data."
+    },
+    {
+      "id": "AUD-003",
+      "title": "Possible SPRITE_TOKEN exfiltration via preview proxy origin switch",
+      "severity": "high",
+      "status": "verified",
+      "component": "packages/api",
+      "evidence": [{ "file": "packages/api/src/sprites.ts" }, { "file": "packages/api/src/app.ts" }],
+      "fix": { "files": ["packages/api/src/sprites.ts", "packages/api/src/app.ts"] },
+      "verification": { "tests": ["packages/api/tests/security.test.ts"], "commands": ["pnpm --filter @uikit/api test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "Path/origin validation tested directly; full Workers integration preview proxy still needs deployment smoke test."
+    },
+    {
+      "id": "AUD-004",
+      "title": "Hono 4.13.23 below patched version",
+      "severity": "medium",
+      "status": "verified",
+      "component": "packages/api",
+      "evidence": [{ "file": "pnpm-lock.yaml" }, { "file": "packages/api/package.json" }],
+      "fix": { "files": ["packages/api/package.json", "packages/api-client/package.json", "pnpm-lock.yaml"] },
+      "verification": { "tests": ["packages/api/tests/dependencies.test.ts"], "commands": ["pnpm --filter @uikit/api test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "Re-check upstream advisories on dependency updates."
+    },
+    {
+      "id": "AUD-005",
+      "title": "WebAuthn challenge consumed non-atomically",
+      "severity": "medium",
+      "status": "verified",
+      "component": "packages/api",
+      "evidence": [{ "file": "packages/api/src/auth.ts" }],
+      "fix": { "files": ["packages/api/src/auth.ts"] },
+      "verification": { "tests": ["packages/api/tests/security.test.ts"], "commands": ["pnpm --filter @uikit/api test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "DELETE RETURNING tested with a mock; confirm against the deployed D1 runtime during release smoke."
+    },
+    {
+      "id": "AUD-006",
+      "title": "Unbounded comments and O(n²) grouping",
+      "severity": "medium",
+      "status": "mitigated",
+      "component": "packages/api",
+      "evidence": [{ "file": "packages/api/src/app.ts" }],
+      "fix": { "files": ["packages/api/src/app.ts"] },
+      "verification": { "tests": [], "commands": ["pnpm --filter @uikit/api test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "Limit and Map grouping are implemented; add a dedicated comments pagination/load test before marking verified."
+    },
+    {
+      "id": "AUD-007",
+      "title": "Local rule test runner has no OS sandbox",
+      "severity": "medium",
+      "status": "mitigated",
+      "component": "tools/st3-skill",
+      "evidence": [{ "file": "tools/st3-skill/src/analysis/test-runner.ts" }],
+      "fix": { "files": ["tools/st3-skill/src/analysis/test-runner.ts"] },
+      "verification": { "tests": ["tools/st3-skill/tests/test-runner.test.ts"], "commands": ["pnpm --dir tools/st3-skill test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "Sandbox runner and strict fail-closed path are implemented; an actual Docker/Podman container smoke test is still required before marking verified."
+    },
+    {
+      "id": "AUD-008",
+      "title": "Remote image fetch has no timeout",
+      "severity": "low",
+      "status": "verified",
+      "component": "packages/api",
+      "evidence": [{ "file": "packages/api/src/remote-fetch.ts" }],
+      "fix": { "files": ["packages/api/src/remote-fetch.ts"] },
+      "verification": { "tests": ["packages/api/tests/remote-fetch.test.ts"], "commands": ["pnpm --filter @uikit/api test"], "verifiedAt": "2026-12-14", "verifiedBy": "agent" },
+      "remainingRisk": "Timeout covers fetch/redirect hops; response body streaming remains bounded by the caller."
+    }
+  ]
+}

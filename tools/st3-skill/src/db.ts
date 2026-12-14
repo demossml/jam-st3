@@ -264,6 +264,34 @@ CREATE TABLE IF NOT EXISTS rule_test_proposals (
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS active_board (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  doc_id TEXT NOT NULL,
+  title TEXT,
+  updated_at INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS agent_actions (
+  id TEXT PRIMARY KEY,
+  tenant_id TEXT NOT NULL,
+  doc_id TEXT NOT NULL,
+  tab_id TEXT,
+  tool_name TEXT NOT NULL,
+  source TEXT NOT NULL,
+  request_json TEXT NOT NULL,
+  before_rev INTEGER,
+  after_rev INTEGER,
+  summary TEXT NOT NULL,
+  undoable INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_agent_actions_doc_time ON agent_actions(doc_id, created_at DESC);
+CREATE TABLE IF NOT EXISTS action_snapshots (
+  action_id TEXT PRIMARY KEY,
+  doc_id TEXT NOT NULL,
+  snapshot_json TEXT NOT NULL,
+  before_tab_id TEXT,
+  created_at INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS tool_audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   doc_id TEXT,

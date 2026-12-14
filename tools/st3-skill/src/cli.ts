@@ -30,6 +30,8 @@ import {
 import { issueT3Token } from "./install/t3-token";
 import { readConfigJson, writeConfigFile } from "./install/config-file";
 import { runDoctor } from "./install/doctor";
+import { runEvalCases, type IEvalCase } from "./eval/runner";
+import { readSecurityRegistry, verifySecurityRegistry } from "./security/registry";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const mcpPath = join(root, "dist", "mcp.js");
@@ -438,6 +440,36 @@ const runRules = async (get: (name: string) => string | undefined, has: (name: s
   process.exit(failed ? 1 : 0);
 };
 
+
+const runEval = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
+  const casesPath = get("cases") ?? join(root, "evals", "workflow-tabs.json");
+  const cases = JSON.parse(readFileSync(casesPath, "utf8")) as IEvalCase[];
+  const report = await runEvalCases(cases);
+  const out = get("out");
+  if (out) writeFileSync(out, JSON.stringify(report, null, 2));
+  if (has("json") || !out) process.stdout.write(`${JSON.stringify(report, null, 2)}\n`);
+  process.exit(report.ok ? 0 : 1);
+};
+
+
+const runSecurity = async (get: (name: string) => string | undefined, has: (name: string) => boolean) => {
+  const repoRoot = get("root") ?? (existsSync(join(process.cwd(), "security", "findings.json")) ? process.cwd() : join(root, "..", ".."));
+  if (has("id")) {
+    const { registry } = readSecurityRegistry(repoRoot);
+    const finding = registry.findings.find(item => item.id === get("id"));
+    if (!finding) { process.stderr.write(`finding not found: ${get("id")}\n`); process.exit(1); }
+    process.stdout.write(`${JSON.stringify(finding, null, 2)}\n`);
+    return;
+  }
+  const result = verifySecurityRegistry(repoRoot);
+  if (has("json")) process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+  else {
+    for (const finding of result.findings) process.stdout.write(`${finding.id}\t${finding.status}\t${finding.remainingRisk ? "risk" : ""}\n`);
+    if (!result.ok) process.stderr.write(`${result.errors.join("\n")}\n`);
+  }
+  process.exit(result.ok ? 0 : 1);
+};
+
 const main = async () => {
   const { command, get, has } = flags();
   if (command === "install") return install();
@@ -447,6 +479,8 @@ const main = async () => {
   if (command === "stop") return stop();
   if (command === "analysis") return runAnalysis(get, has);
   if (command === "rules") return runRules(get, has);
+  if (command === "eval") return runEval(get, has);
+  if (command === "security") return runSecurity(get, has);
   if (command === "doctor") {
     ensureBuilt();
     const paths = appPaths();

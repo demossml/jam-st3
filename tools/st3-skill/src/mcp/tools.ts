@@ -73,6 +73,8 @@ import { splitSections, assertUniqueGroupObjects } from "../board/sections";
 import { clusterTabs, listTabs, reconcileTabs, tabContext } from "../board/tabs";
 import { createWorkflowTab, resolveWorkflowIntent, workflowContext } from "../board/workflows";
 import { getActiveTab, setActiveTab } from "../board/tab-state";
+import { getActiveBoard, identityMismatch } from "../agent/identity";
+import { getAgentAction, listAgentActions, recordAgentAction, undoAgentAction } from "../agent/actions";
 import {
   applyConnector,
   applyPatch,
@@ -778,6 +780,26 @@ const SCHEMAS: IToolDefinition[] = [
     name: "board_tab_activate",
     description: "Set the active tab for a board.",
     inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_identity",
+    description: "Return resolved tenant, board title, revision, allowlist and active UI board.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_actions_list",
+    description: "List recent agent actions for a board.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, limit: { type: "number" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_action_get",
+    description: "Get one recorded agent action.",
+    inputSchema: { type: "object", properties: { actionId: { type: "string" } }, required: ["actionId"], additionalProperties: false },
+  },
+  {
+    name: "board_action_undo",
+    description: "Undo a recorded agent action when the board has not changed since it.",
+    inputSchema: { type: "object", properties: { actionId: { type: "string" }, confirm: { type: "boolean" } }, required: ["actionId", "confirm"], additionalProperties: false },
   },
   {
     name: "board_unsplit_tabs",
@@ -2019,15 +2041,15 @@ const tabActivateTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   const docId = docIdOf(args);
   const tabId = typeof args.tabId === "string" ? args.tabId : null;
+  const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
   if (tabId) {
-    const read = await context.board.read(docId);
-    const snapshot = read.snapshot ?? emptySnapshot();
     const tabs = snapshot.doc.tabs?.length ? reconcileTabs(snapshot).tabs : listTabs(snapshot);
     if (!tabs.some(tab => tab.id === tabId)) throw new Error("requested_tab_not_found");
   }
   setActiveTab(context.db, docId, tabId);
   await emitTabEvent(context, docId, tabId);
-  return { ok: true, docId, tabId };
+  return { ok: true, docId, docTitle: snapshot.doc.title, tabId };
 };
 const unsplitTabsTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
@@ -2074,7 +2096,7 @@ const openWorkflowTool: IHandler = async (context, args) => {
   if (resolution.action === "open") {
     if (context.db) setActiveTab(context.db, docId, resolution.tab.id);
     await emitTabEvent(context, docId, resolution.tab.id);
-    return { action: "opened", tabId: resolution.tab.id, title: resolution.tab.title, score: resolution.score, matchedBy: resolution.matchedBy, context: workflowContext(snapshot, resolution.tab.id) };
+    return { action: "opened", docId, docTitle: snapshot.doc.title, tabId: resolution.tab.id, title: resolution.tab.title, score: resolution.score, matchedBy: resolution.matchedBy, context: workflowContext(snapshot, resolution.tab.id) };
   }
   if (mode === "open") throw new Error("workflow_not_found");
   const tab = createWorkflowTab(snapshot, {
@@ -2092,7 +2114,7 @@ const openWorkflowTool: IHandler = async (context, args) => {
   context.noteWrite?.(docId, result.rev);
   if (context.db) setActiveTab(context.db, docId, tab.id);
   await emitTabEvent(context, docId, tab.id);
-  return { action: "created", tabId: tab.id, title: tab.title, objectIds: tab.objectIds, rev: result.rev, context: workflowContext(snapshot, tab.id) };
+  return { action: "created", docId, docTitle: snapshot.doc.title, tabId: tab.id, title: tab.title, objectIds: tab.objectIds, rev: result.rev, context: workflowContext(snapshot, tab.id) };
 };
 const workflowCreateTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
@@ -2118,7 +2140,7 @@ const workflowCreateTool: IHandler = async (context, args) => {
   context.noteWrite?.(docId, result.rev);
   if (context.db) setActiveTab(context.db, docId, tab.id);
   await emitTabEvent(context, docId, tab.id);
-  return { ok: true, rev: result.rev, tab, context: workflowContext(snapshot, tab.id) };
+  return { ok: true, docId, docTitle: snapshot.doc.title, rev: result.rev, tab, tabId: tab.id, context: workflowContext(snapshot, tab.id) };
 };
 const workflowsListTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
@@ -2127,6 +2149,38 @@ const workflowsListTool: IHandler = async (context, args) => {
   const tabs = snapshot.doc.tabs ?? [];
   return { workflows: tabs.filter(tab => tab.kind === "workflow" || tab.kind === "diagram").map(tab => ({ ...tab, context: workflowContext(snapshot, tab.id).stats })) };
 };
+
+const boardIdentityTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const activeBoard = context.db ? getActiveBoard(context.db) : null;
+  return {
+    tenantId: context.tenantId ?? null,
+    docId,
+    title: snapshot.doc.title,
+    rev: read.rev,
+    allowedDocs: context.allowedDocs ?? [],
+    activeBoard,
+  };
+};
+const actionsListTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  return { actions: listAgentActions(context.db, docIdOf(args), Number(args.limit ?? 50)) };
+};
+const actionGetTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const action = getAgentAction(context.db, str(args, "actionId"));
+  if (!action) throw new Error("action_not_found");
+  return { action };
+};
+const actionUndoTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  if (args.confirm !== true) throw new Error("confirm: true required for undo");
+  return undoAgentAction({ db: context.db, board: context.board, actionId: str(args, "actionId") });
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
  board_open_workflow: openWorkflowTool,
@@ -2144,6 +2198,10 @@ const HANDLERS: Record<string, IHandler> = {
  board_tabs_list: tabsListTool,
  board_tab_context: tabContextTool,
  board_tab_activate: tabActivateTool,
+ board_identity: boardIdentityTool,
+ board_actions_list: actionsListTool,
+ board_action_get: actionGetTool,
+ board_action_undo: actionUndoTool,
  board_auto_split_tabs: autoSplitTabsTool,
  board_unsplit_tabs: unsplitTabsTool,
  board_set_code_refs: setCodeRefsTool,
@@ -2191,6 +2249,27 @@ const HANDLERS: Record<string, IHandler> = {
   analysis_start: analysisStartTool,
 };
 
+const READ_ONLY_TOOLS = new Set([
+  "board_guide", "board_identity", "board_outline", "board_plan_read",
+  "board_validate", "board_tabs_list", "board_tab_context", "board_workflows_list",
+  "board_actions_list", "board_action_get", "board_children", "board_focus_get",
+  "board_scope_outline", "board_scope_validate", "code_context",
+  "analysis_findings", "analysis_diff", "business_rule_list", "test_results",
+  "test_coverage",
+]);
+
+const actionSummary = (name: string, result: unknown) => {
+  if (result && typeof result === "object") {
+    const record = result as Record<string, unknown>;
+    const parts = [name];
+    if (typeof record.title === "string") parts.push(record.title);
+    if (typeof record.tabId === "string") parts.push(record.tabId);
+    if (typeof record.status === "string") parts.push(record.status);
+    return parts.join(" ");
+  }
+  return name;
+};
+
 export const callTool = async (
   context: IToolContext,
   name: string,
@@ -2198,5 +2277,39 @@ export const callTool = async (
 ): Promise<unknown> => {
   const handler = HANDLERS[name];
   if (!handler) throw new Error(`unknown tool: ${name}`);
-  return handler(context, args);
+  const docId = typeof args.docId === "string" ? args.docId : undefined;
+  const readOnly = READ_ONLY_TOOLS.has(name);
+  if (docId && context.db && !readOnly) {
+    const active = getActiveBoard(context.db);
+    const mismatch = identityMismatch(docId, active);
+    if (mismatch) throw new Error(mismatch);
+  }
+  const track = Boolean(
+    context.db && context.allowWrite && docId && !readOnly &&
+    name !== "board_action_undo" && !name.startsWith("board_action"),
+  );
+  if (!track || !context.db || !docId) return handler(context, args);
+  const db = context.db;
+  const before = await context.board.read(docId).catch(() => null);
+  const beforeTabId = getActiveTab(db, docId);
+  const result = await handler(context, args);
+  const after = await context.board.read(docId).catch(() => null);
+  if (before && after) {
+    const changed = before.rev !== after.rev;
+    recordAgentAction({
+      db,
+      tenantId: context.tenantId ?? "default",
+      docId,
+      tabId: typeof args.tabId === "string" ? args.tabId : getActiveTab(db, docId),
+      toolName: name,
+      source: "mcp",
+      request: args,
+      beforeRev: before.rev,
+      afterRev: after.rev,
+      summary: actionSummary(name, result),
+      snapshot: changed ? before.snapshot : null,
+      beforeTabId,
+    });
+  }
+  return result;
 };

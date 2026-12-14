@@ -11,6 +11,7 @@ import { withIsolatedWorktree } from "./worktree";
 import { readTestConfig } from "./test-config";
 import { readLineCoverage } from "./line-coverage";
 import { recordCoverageSnapshot } from "./rule-store";
+import { runSandboxed, type ISandboxRunner } from "./sandbox";
 
 export const linkRulesToTests = (db: DatabaseSync, rules: IBusinessRule[]) => {
   const tests = listTestIndex(db);
@@ -50,6 +51,7 @@ export const runRule = async (deps: {
   cwd: string;
   boardRev: number;
   isolated?: boolean;
+  sandboxRunner?: ISandboxRunner;
 }): Promise<{ rule: IBusinessRule; runs: IRuleRun[] }> => {
   const tests = listRuleTests(deps.db, deps.rule.id);
   if (deps.rule.status !== "approved" && deps.rule.status !== "active") {
@@ -71,12 +73,21 @@ export const runRule = async (deps: {
   const filteredCommand = linkedFiles.length ? `${command} ${linkedFiles.map(file => JSON.stringify(file)).join(" ")}` : command;
   const isolated = deps.isolated ?? config?.isolatedWorktree ?? process.env.ST3_TEST_WORKTREE === "1";
   const execution = await withIsolatedWorktree(deps.cwd, isolated, async cwd => {
+    const runArgs = async (argv: string[], timeoutMs?: number) => {
+      if (config?.sandbox?.enabled) {
+        return runSandboxed(
+          { config: config.sandbox, cwd, argv, timeoutMs: timeoutMs ?? config.sandbox.timeoutMs ?? config.timeoutMs },
+          deps.sandboxRunner,
+        );
+      }
+      return runTestCommand({ cwd, command: argv[0]!, args: argv.slice(1), timeoutMs: timeoutMs ?? config?.timeoutMs });
+    };
     const test = config
-      ? await runTestCommand({ cwd, command: config.command[0]!, args: [...config.command.slice(1), ...linkedFiles], timeoutMs: config.timeoutMs })
+      ? await runArgs([...config.command, ...linkedFiles])
       : await runTestCommand({ cwd, command: filteredCommand });
     if (config?.coverageCommand?.length) {
       try {
-        await runTestCommand({ cwd, command: config.coverageCommand[0]!, args: config.coverageCommand.slice(1), timeoutMs: config.coverageTimeoutMs ?? config.timeoutMs });
+        await runArgs(config.coverageCommand, config.coverageTimeoutMs ?? config.timeoutMs);
       } catch {
         // coverage is supplementary; test result remains authoritative
       }
