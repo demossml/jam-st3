@@ -19,6 +19,8 @@ import type { Env, Variables } from "./env";
 import { authRoutes, getAuthUser } from "./auth";
 import { oauthRoutes } from "./oauth";
 import { spriteProxy } from "./sprites";
+import { integrationRoutes } from "./integrations/routes";
+import { integrationWebhookRoutes } from "./integrations/webhooks";
 
 type Role = "owner" | "editor" | "viewer";
 type ShareRole = "editor" | "viewer" | "private";
@@ -1847,12 +1849,14 @@ const app = new Hono<AppEnv>()
   })
   .route("/api/auth", authRoutes)
   .route("/api/auth/oauth", oauthRoutes)
+  .route("/api/integrations/webhook", integrationWebhookRoutes)
   .use("/api/*", async (c, next) => {
     const user = await resolveUser(c);
     if (!user) return c.json({ error: "Auth not configured" }, 500);
     c.set("user", user);
     await next();
   })
+  .route("/api/integrations", integrationRoutes)
   .route("/", routes)
   .onError((error, c) => {
     if (error instanceof HTTPException) {

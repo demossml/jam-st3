@@ -20,6 +20,7 @@ export type Env = {
   AUTH_RP_ID?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
+  INTEGRATION_ENCRYPTION_KEY?: string;
 };
 
 export type Variables = {

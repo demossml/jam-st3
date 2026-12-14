@@ -71,6 +71,28 @@
         "docs/templates-plan.md",
         "tools/st3-skill/templates/index.json"
       ]
+    },
+    {
+      "id": "DEC-0004",
+      "title": "Integrations are provider adapters hosted by the API Worker",
+      "status": "accepted",
+      "scope": [
+        "packages/api/src/integrations",
+        "tools/st3-skill/src/integrations"
+      ],
+      "decision": "OAuth tokens are encrypted with AES-GCM in D1; MCP only sees provider metadata, mappings and redacted configs; external writes are high-risk approvals.",
+      "reason": "Keep provider calls and secrets server-side while exposing a stable integration_* MCP contract.",
+      "alternatives": [
+        "Store tokens in bridge SQLite",
+        "Call provider APIs directly from MCP"
+      ],
+      "evidence": [
+        "docs/integrations-plan.md",
+        "packages/api/src/integrations/providers.ts",
+        "packages/api/tests/integrations.test.ts"
+      ],
+      "date": "2026-12-15",
+      "author": "agent"
     }
   ]
 }

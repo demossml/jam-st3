@@ -78,6 +78,8 @@ import { getAgentAction, listAgentActions, recordAgentAction, undoAgentAction } 
 import { classifyToolRisk, consumeApproval, createApproval, listApprovals, resolveApproval } from "../approvals";
 import { acquireLease, assertTabLeaseAvailable, listLeases, releaseLease, renewLease } from "../leases";
 import { getDecision, listDecisions, recordDecision } from "../decisions";
+import { buildTabReport } from "../integrations/report";
+import type { IIntegrationClient } from "../integrations/client";
 import { findTemplateForRequest, getTemplate, listTemplates } from "../templates/catalog";
 import { instantiateTemplate, previewTemplate } from "../templates/instantiate";
 import {
@@ -100,6 +102,7 @@ export type IToolContext = {
   noteWrite?: (docId: string, rev: number) => void;
   beginWrite?: (docId: string) => void;
   onEvent?: (event: { type: string; docId: string; tabId: string | null; version?: number; eventId?: string }) => void;
+  integrations?: IIntegrationClient;
   requireApprovals?: boolean;
   allowApprovals?: boolean;
   ownerId?: string;
@@ -903,6 +906,61 @@ const SCHEMAS: IToolDefinition[] = [
     name: "board_workflows_list",
     description: "List workflow tabs with aliases, tags and context stats.",
     inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "integration_list",
+    description: "List available integration providers and connected accounts.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+  },
+  {
+    name: "integration_get",
+    description: "Get one integration connection without exposing secrets.",
+    inputSchema: { type: "object", properties: { connectionId: { type: "string" } }, required: ["connectionId"], additionalProperties: false },
+  },
+  {
+    name: "integration_mapping_list",
+    description: "List local<->external mappings for integrations.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, connectionId: { type: "string" } }, additionalProperties: false },
+  },
+  {
+    name: "integration_sync_status",
+    description: "Return integration connection, mapping and event delivery status.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, limit: { type: "number" } }, additionalProperties: false },
+  },
+  {
+    name: "integration_connect_url",
+    description: "Create an OAuth authorization URL for a provider.",
+    inputSchema: { type: "object", properties: { provider: { type: "string" }, name: { type: "string" }, config: { type: "object" } }, required: ["provider"], additionalProperties: false },
+  },
+  {
+    name: "integration_disconnect",
+    description: "Disconnect an integration and remove its mappings.",
+    inputSchema: { type: "object", properties: { connectionId: { type: "string" } }, required: ["connectionId"], additionalProperties: false },
+  },
+  {
+    name: "integration_create_issue",
+    description: "Create an external issue from a finding or rule and store mapping.",
+    inputSchema: { type: "object", properties: { connectionId: { type: "string" }, docId: { type: "string" }, tabId: { type: "string" }, title: { type: "string" }, body: { type: "string" }, labels: { type: "array", items: { type: "string" } }, url: { type: "string" }, localType: { type: "string" }, localId: { type: "string" }, idempotencyKey: { type: "string" } }, required: ["connectionId", "docId", "title"], additionalProperties: false },
+  },
+  {
+    name: "integration_link_issue",
+    description: "Link an existing external issue/page to a local board object.",
+    inputSchema: { type: "object", properties: { connectionId: { type: "string" }, docId: { type: "string" }, tabId: { type: "string" }, localType: { type: "string" }, localId: { type: "string" }, externalType: { type: "string" }, externalId: { type: "string" }, externalKey: { type: "string" }, externalUrl: { type: "string" }, title: { type: "string" }, status: { type: "string" } }, required: ["connectionId", "docId", "localId", "externalId"], additionalProperties: false },
+  },
+  {
+    name: "integration_sync_issue",
+    description: "Sync mapping status/comment back to the external issue tracker.",
+    inputSchema: { type: "object", properties: { mappingId: { type: "string" }, status: { type: "string" }, comment: { type: "string" } }, required: ["mappingId"], additionalProperties: false },
+  },
+  {
+    name: "integration_publish_report",
+    description: "Render a tab report and publish it to Notion/Confluence/Google Docs.",
+    inputSchema: { type: "object", properties: { connectionId: { type: "string" }, docId: { type: "string" }, tabId: { type: "string" }, title: { type: "string" }, parentId: { type: "string" }, localId: { type: "string" } }, required: ["connectionId", "docId"], additionalProperties: false },
+  },
+  {
+    name: "integration_notify",
+    description: "Send a notification to Slack/Teams/Jira webhook.",
+    inputSchema: { type: "object", properties: { connectionId: { type: "string" }, docId: { type: "string" }, text: { type: "string" }, url: { type: "string" }, level: { type: "string", enum: ["info", "warning", "critical"] }, actions: { type: "array", items: { type: "object" } }, idempotencyKey: { type: "string" } }, required: ["connectionId", "text"], additionalProperties: false },
   },
 ];
 
@@ -2405,8 +2463,173 @@ const templateInstantiateTool: IHandler = async (context, args) => {
   return { templateId: template.id, version: template.version, tabId: result.tabId, title: result.title, objectIds: result.objectIds, connectorIds: result.connectorIds, warnings: result.warnings, rev: written.rev };
 };
 
+
+const requireIntegrationClient = (context: IToolContext): IIntegrationClient => {
+  if (!context.integrations) throw new Error("integrations_not_configured");
+  return context.integrations;
+};
+
+const integrationListTool: IHandler = async (context) => {
+  const client = requireIntegrationClient(context);
+  const [providers, connections] = await Promise.all([
+    client.providers(),
+    client.listConnections(),
+  ]);
+  return { providers, connections };
+};
+
+const integrationGetTool: IHandler = async (context, args) => {
+  const client = requireIntegrationClient(context);
+  const connection = await client.getConnection(str(args, "connectionId"));
+  if (!connection) throw new Error("connection_not_found");
+  return { connection };
+};
+
+const integrationMappingListTool: IHandler = async (context, args) => {
+  const client = requireIntegrationClient(context);
+  return {
+    mappings: await client.listMappings({
+      docId: typeof args.docId === "string" ? args.docId : undefined,
+      connectionId: typeof args.connectionId === "string" ? args.connectionId : undefined,
+    }),
+  };
+};
+
+const integrationSyncStatusTool: IHandler = async (context, args) => {
+  const client = requireIntegrationClient(context);
+  const docId = typeof args.docId === "string" ? args.docId : undefined;
+  const limit = typeof args.limit === "number" ? args.limit : 50;
+  const [connections, mappings, events] = await Promise.all([
+    client.listConnections(),
+    client.listMappings({ docId }),
+    client.listEvents(limit),
+  ]);
+  return {
+    connections,
+    mappings: mappings.length,
+    events,
+    pendingEvents: events.filter(event => event.status === "pending").length,
+    failedEvents: events.filter(event => event.status === "failed").length,
+  };
+};
+
+const integrationConnectUrlTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const client = requireIntegrationClient(context);
+  return client.oauthStart({
+    provider: str(args, "provider"),
+    name: typeof args.name === "string" ? args.name : undefined,
+    config: args.config && typeof args.config === "object" ? (args.config as Record<string, unknown>) : undefined,
+  });
+};
+
+const integrationDisconnectTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const client = requireIntegrationClient(context);
+  await client.disconnect(str(args, "connectionId"));
+  return { ok: true };
+};
+
+const integrationCreateIssueTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const client = requireIntegrationClient(context);
+  const docId = docIdOf(args);
+  const input: Parameters<IIntegrationClient["createIssue"]>[0] = {
+    connectionId: str(args, "connectionId"),
+    docId,
+    title: str(args, "title"),
+    body: typeof args.body === "string" ? args.body : undefined,
+    labels: Array.isArray(args.labels) ? args.labels.map(String) : undefined,
+    url: typeof args.url === "string" ? args.url : undefined,
+    localType: typeof args.localType === "string" ? args.localType : undefined,
+    localId: typeof args.localId === "string" ? args.localId : undefined,
+    idempotencyKey: typeof args.idempotencyKey === "string" ? args.idempotencyKey : undefined,
+  };
+  if (typeof args.tabId === "string") input.tabId = args.tabId;
+  return client.createIssue(input);
+};
+
+const integrationLinkIssueTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const client = requireIntegrationClient(context);
+  const mapping = await client.linkMapping({
+    connectionId: str(args, "connectionId"),
+    docId: docIdOf(args),
+    tabId: typeof args.tabId === "string" ? args.tabId : undefined,
+    localType: typeof args.localType === "string" ? args.localType : "object",
+    localId: str(args, "localId"),
+    externalType: typeof args.externalType === "string" ? args.externalType : "issue",
+    externalId: str(args, "externalId"),
+    externalKey: typeof args.externalKey === "string" ? args.externalKey : undefined,
+    externalUrl: typeof args.externalUrl === "string" ? args.externalUrl : undefined,
+    title: typeof args.title === "string" ? args.title : undefined,
+    status: typeof args.status === "string" ? args.status : undefined,
+  });
+  return { mapping };
+};
+
+const integrationSyncIssueTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const client = requireIntegrationClient(context);
+  return client.syncIssue({
+    mappingId: str(args, "mappingId"),
+    status: typeof args.status === "string" ? args.status : undefined,
+    comment: typeof args.comment === "string" ? args.comment : undefined,
+  });
+};
+
+const integrationPublishReportTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const client = requireIntegrationClient(context);
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = read.snapshot ?? emptySnapshot();
+  const tabId = typeof args.tabId === "string" ? args.tabId : null;
+  const report = buildTabReport(snapshot, tabId, typeof args.title === "string" ? args.title : undefined);
+  return client.publishReport({
+    connectionId: str(args, "connectionId"),
+    docId,
+    tabId: tabId ?? undefined,
+    title: report.title,
+    body: report.markdown,
+    parentId: typeof args.parentId === "string" ? args.parentId : undefined,
+    localId: typeof args.localId === "string" ? args.localId : undefined,
+  });
+};
+
+const integrationNotifyTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const client = requireIntegrationClient(context);
+  return client.notify({
+    connectionId: str(args, "connectionId"),
+    docId: typeof args.docId === "string" ? args.docId : undefined,
+    text: str(args, "text"),
+    url: typeof args.url === "string" ? args.url : undefined,
+    level: args.level === "warning" || args.level === "critical" ? args.level : "info",
+    actions: Array.isArray(args.actions)
+      ? args.actions.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object")).map(item => ({
+          id: String(item.id ?? "action"),
+          label: String(item.label ?? "Open"),
+          url: typeof item.url === "string" ? item.url : undefined,
+        }))
+      : undefined,
+    idempotencyKey: typeof args.idempotencyKey === "string" ? args.idempotencyKey : undefined,
+  });
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
+  integration_list: integrationListTool,
+  integration_get: integrationGetTool,
+  integration_mapping_list: integrationMappingListTool,
+  integration_sync_status: integrationSyncStatusTool,
+  integration_connect_url: integrationConnectUrlTool,
+  integration_disconnect: integrationDisconnectTool,
+  integration_create_issue: integrationCreateIssueTool,
+  integration_link_issue: integrationLinkIssueTool,
+  integration_sync_issue: integrationSyncIssueTool,
+  integration_publish_report: integrationPublishReportTool,
+  integration_notify: integrationNotifyTool,
  board_open_workflow: openWorkflowTool,
  board_workflow_create: workflowCreateTool,
  board_workflows_list: workflowsListTool,

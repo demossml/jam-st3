@@ -35,6 +35,7 @@ import { readSecurityRegistry, verifySecurityRegistry } from "./security/registr
 import { getDecision, listDecisions, recordDecision } from "./decisions";
 import { readPlanManifest, renderPlanMarkdown, stalePlanItems, validatePlanManifest } from "./plans/registry";
 import { validateSelfCheck, type ISelfCheckInput } from "./selfcheck";
+import { createIntegrationClient } from "./integrations/client";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const mcpPath = join(root, "dist", "mcp.js");
@@ -529,6 +530,63 @@ const runSelfCheck = async (get: (name: string) => string | undefined) => {
   process.exit(report.ok ? 0 : 1);
 };
 
+
+const runIntegrations = async (
+  get: (name: string) => string | undefined,
+  has: (name: string) => boolean,
+) => {
+  const api = get("api") ?? process.env.JAM_API ?? "http://127.0.0.1:8787";
+  const client = createIntegrationClient({
+    api,
+    token: get("token") ?? process.env.JAM_TOKEN,
+    cookie: get("cookie") ?? process.env.JAM_COOKIE,
+  });
+  if (has("events")) {
+    const events = await client.listEvents(Number(get("limit") ?? 100));
+    process.stdout.write(`${JSON.stringify({ events }, null, 2)}\n`);
+    return;
+  }
+  if (has("mappings")) {
+    const mappings = await client.listMappings({
+      docId: get("doc"),
+      connectionId: get("connection"),
+    });
+    process.stdout.write(`${JSON.stringify({ mappings }, null, 2)}\n`);
+    return;
+  }
+  if (has("connect-url")) {
+    const provider = get("provider");
+    if (!provider) throw new Error("--provider required");
+    const result = await client.oauthStart({
+      provider,
+      name: get("name"),
+      config: get("config") ? JSON.parse(get("config")!) : undefined,
+    });
+    process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
+    return;
+  }
+  if (has("connect")) {
+    const provider = get("provider");
+    if (!provider) throw new Error("--provider required");
+    const config = get("config") ? JSON.parse(get("config")!) : {};
+    if (get("webhook-url")) config.webhookUrl = get("webhook-url");
+    const connection = await client.connect({
+      provider,
+      name: get("name"),
+      authType: get("auth-type"),
+      config,
+      token: get("token") ?? process.env.INTEGRATION_TOKEN,
+    });
+    process.stdout.write(`${JSON.stringify({ connection }, null, 2)}\n`);
+    return;
+  }
+  const [providers, connections] = await Promise.all([
+    client.providers(),
+    client.listConnections(),
+  ]);
+  process.stdout.write(`${JSON.stringify({ providers, connections }, null, 2)}\n`);
+};
+
 const main = async () => {
   const { command, get, has } = flags();
   if (command === "install") return install();
@@ -541,6 +599,7 @@ const main = async () => {
   if (command === "eval") return runEval(get, has);
   if (command === "security") return runSecurity(get, has);
   if (command === "decisions") return runDecisions(get, has);
+  if (command === "integrations") return runIntegrations(get, has);
   if (command === "plan") return runPlan(get, has);
   if (command === "selfcheck") return runSelfCheck(get);
   if (command === "doctor") {

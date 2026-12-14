@@ -2869,6 +2869,9 @@ function DocumentStatus({
   actionsOpen,
   canActions,
   onToggleActions,
+  integrationsOpen,
+  canIntegrations,
+  onToggleIntegrations,
   agentOpen,
   canAgent,
   onToggleComments,
@@ -2897,6 +2900,9 @@ function DocumentStatus({
   actionsOpen: boolean;
   canActions: boolean;
   onToggleActions: () => void;
+  integrationsOpen: boolean;
+  canIntegrations: boolean;
+  onToggleIntegrations: () => void;
   onToggleAgent: () => void;
   onShare: () => void;
   onTitleChange: (title: string) => void;
@@ -3006,6 +3012,18 @@ function DocumentStatus({
             onClick={onToggleActions}
           >
             ↺
+          </button>
+        ) : null}
+        {canIntegrations ? (
+          <button
+            type="button"
+            className="board-icon-btn board-integrations-button"
+            aria-label="Integrations"
+            aria-pressed={integrationsOpen}
+            title="Integrations"
+            onClick={onToggleIntegrations}
+          >
+            ⛓
           </button>
         ) : null}
         {canHistory ? (
@@ -5130,6 +5148,87 @@ function BoardSurface({
     if (!response.ok) return;
     window.location.reload();
   };
+  const [integrationsOpen, setIntegrationsOpen] = React.useState(false);
+  const [integrationProviders, setIntegrationProviders] = React.useState<Array<{ id: string; title: string; description: string; authTypes: string[]; scopes: string[]; capabilities: string[]; configFields: string[] }>>([]);
+  const [integrationConnections, setIntegrationConnections] = React.useState<Array<{ id: string; provider: string; name: string; status: string; authType: string; lastError?: string | null }>>([]);
+  const [integrationError, setIntegrationError] = React.useState<string | null>(null);
+  const loadIntegrations = async () => {
+    setIntegrationError(null);
+    const [providersResponse, connectionsResponse] = await Promise.all([
+      fetch('/api/integrations/providers'),
+      fetch('/api/integrations'),
+    ]);
+    if (providersResponse.ok) {
+      const data = (await providersResponse.json()) as { providers?: typeof integrationProviders };
+      setIntegrationProviders(data.providers ?? []);
+    }
+    if (connectionsResponse.ok) {
+      const data = (await connectionsResponse.json()) as { connections?: typeof integrationConnections };
+      setIntegrationConnections(data.connections ?? []);
+    } else {
+      setIntegrationError('Sign in to manage integrations');
+    }
+  };
+  const toggleIntegrations = () => {
+    setIntegrationsOpen(open => {
+      const next = !open;
+      if (next) void loadIntegrations().catch(() => setIntegrationError('Failed to load integrations'));
+      return next;
+    });
+  };
+  const connectIntegration = async (provider: { id: string; title: string; authTypes: string[] }) => {
+    setIntegrationError(null);
+    try {
+      if (provider.authTypes.includes('oauth2')) {
+        const response = await fetch('/api/integrations/oauth/start', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ provider: provider.id, name: provider.title }),
+        });
+        const data = (await response.json()) as { url?: string; error?: string };
+        if (!response.ok || !data.url) throw new Error(data.error ?? 'OAuth start failed');
+        window.open(data.url, '_blank', 'noopener');
+        return;
+      }
+      if (provider.authTypes.includes('webhook')) {
+        const webhookUrl = window.prompt(`${provider.title}: webhook URL`);
+        if (!webhookUrl) return;
+        const secret = window.prompt(`${provider.title}: signing/webhook secret (optional)`) || undefined;
+        const response = await fetch('/api/integrations/connect', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ provider: provider.id, name: provider.title, authType: 'webhook', config: { webhookUrl, webhookSecret: secret } }),
+        });
+        const data = (await response.json()) as { error?: string };
+        if (!response.ok) throw new Error(data.error ?? 'Connect failed');
+      } else {
+        const token = window.prompt(`${provider.title}: access token`);
+        if (!token) return;
+        const configRaw = window.prompt(`${provider.title}: config JSON (optional)`, '{}') ?? '{}';
+        const config = JSON.parse(configRaw) as Record<string, unknown>;
+        const response = await fetch('/api/integrations/connect', {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ provider: provider.id, name: provider.title, authType: 'token', config, token }),
+        });
+        const data = (await response.json()) as { error?: string };
+        if (!response.ok) throw new Error(data.error ?? 'Connect failed');
+      }
+      await loadIntegrations();
+    } catch (error) {
+      setIntegrationError(error instanceof Error ? error.message : String(error));
+    }
+  };
+  const disconnectIntegration = async (id: string) => {
+    await fetch(`/api/integrations/${encodeURIComponent(id)}`, { method: 'DELETE' });
+    await loadIntegrations();
+  };
+  const testIntegration = async (id: string) => {
+    const response = await fetch(`/api/integrations/${encodeURIComponent(id)}/test`, { method: 'POST' });
+    const data = (await response.json()) as { ok?: boolean; detail?: string; error?: string };
+    if (!response.ok || !data.ok) setIntegrationError(data.detail ?? data.error ?? 'Integration test failed');
+    else setIntegrationError(null);
+  };
   const openTemplateGallery = async () => {
     setTemplateOpen(true); setTemplateError(null); setTemplateDetail(null);
     const response = await fetch(`${bridgeUrl}/st3/templates`);
@@ -6428,6 +6527,36 @@ function BoardSurface({
           ))}
         </div>
       ) : null}
+      {integrationsOpen ? (
+        <div className="board-actions-panel board-integrations-panel" onPointerDown={event => event.stopPropagation()}>
+          <header>
+            <strong>Integrations</strong>
+            <button type="button" onClick={() => setIntegrationsOpen(false)}>×</button>
+          </header>
+          {integrationError ? <p className="board-integration-error">{integrationError}</p> : null}
+          <div className="board-integration-section">
+            <strong>Connections</strong>
+            {integrationConnections.length === 0 ? <p>No connections.</p> : integrationConnections.map(connection => (
+              <div className="board-action-row" key={connection.id}>
+                <div><strong>{connection.provider} / {connection.name}</strong><span>{connection.status}{connection.lastError ? `: ${connection.lastError}` : ''}</span></div>
+                <div>
+                  <button type="button" onClick={() => void testIntegration(connection.id)}>Test</button>
+                  <button type="button" onClick={() => void disconnectIntegration(connection.id)}>Disconnect</button>
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="board-integration-section">
+            <strong>Providers</strong>
+            {integrationProviders.map(provider => (
+              <div className="board-action-row" key={provider.id}>
+                <div><strong>{provider.title}</strong><span>{provider.description}</span></div>
+                <button type="button" onClick={() => void connectIntegration(provider)}>Connect</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      ) : null}
       <BoardWorld className="board-world">
           <svg
             className="board-edges"
@@ -6836,6 +6965,16 @@ function BoardSurface({
             canHistory={Boolean(docId)}
             actionsOpen={actionsOpen}
             canActions={Boolean(docId)}
+            integrationsOpen={integrationsOpen}
+            canIntegrations={true}
+            onToggleIntegrations={() => {
+              setActionsOpen(false);
+              setCommentsOpen(false);
+              setHistoryOpen(false);
+              setAgentOpen(false);
+              setActiveCommentId(null);
+              toggleIntegrations();
+            }}
             onToggleActions={() => {
               setCommentsOpen(false);
               setHistoryOpen(false);

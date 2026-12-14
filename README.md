@@ -297,6 +297,19 @@ board_workflows_list { docId }
 - `clone: true` creates isolated copies;
 - activation is sent to the UI through the bridge event stream.
 
+### 10. External integrations
+
+- Never ask the user to paste tokens into chat; use the Integrations UI or
+  `st3 integrations --connect` with environment/config secrets.
+- Check connections with `integration_list` before external writes.
+- Creating issues, publishing reports and sending notifications are high-risk
+  actions gated by approvals in production.
+- Always store a mapping (`integration_create_issue` / `integration_link_issue`)
+  and reuse `idempotencyKey` for retries.
+- For reports, use `integration_publish_report`; it renders the active tab
+  context, memory and open questions instead of raw board JSON.
+- Webhooks update mapped statuses; do not edit external statuses blindly.
+
 ## Agent reliability and safety
 
 ### Identity guard
@@ -376,9 +389,72 @@ HTTP: `GET /st3/templates`, `GET /st3/templates/:id`, `POST /st3/templates/previ
 `POST /st3/templates/instantiate`. UI has a `+` tab button opening the template
 gallery with required variables and Create tab.
 
+## Native integrations
+
+St3 can connect boards to external code, issue, chat and document systems
+through Cloudflare Worker routes and encrypted per-owner connections.
+
+Supported providers:
+
+- GitHub / GitLab: create/update issues, webhooks for issue status;
+- Jira / Linear: create issues, sync comments/status, webhooks;
+- Slack / Microsoft Teams: notifications and approval requests;
+- Notion / Confluence: publish tab reports as pages;
+- Google Docs: export tab reports as Google documents.
+
+API endpoints:
+
+```text
+GET    /api/integrations/providers
+GET    /api/integrations
+POST   /api/integrations/oauth/start
+GET    /api/integrations/oauth/callback
+POST   /api/integrations/connect
+POST   /api/integrations/:id/test
+DELETE /api/integrations/:id
+GET    /api/integrations/mappings
+POST   /api/integrations/mappings
+DELETE /api/integrations/mappings/:id
+POST   /api/integrations/create-issue
+POST   /api/integrations/sync-issue
+POST   /api/integrations/publish-report
+POST   /api/integrations/notify
+GET    /api/integrations/events
+POST   /api/integrations/events/:id/retry
+POST   /api/integrations/webhook/:provider/:connectionId
+```
+
+MCP tools: `integration_list`, `integration_get`, `integration_mapping_list`,
+`integration_sync_status`, `integration_connect_url`, `integration_disconnect`,
+`integration_create_issue`, `integration_link_issue`, `integration_sync_issue`,
+`integration_publish_report`, `integration_notify`.
+
+UI: the top bar has an Integrations button that opens provider/connection,
+test and disconnect controls.
+
+Security:
+
+- tokens are encrypted with AES-GCM using `INTEGRATION_ENCRYPTION_KEY`;
+- OAuth uses state + PKCE, states expire after 10 minutes;
+- webhook routes verify GitHub/Linear HMAC, GitLab token, Slack signing
+  signature and provider-specific secrets;
+- external writes are `high` risk and require approval when
+  `ST3_REQUIRE_APPROVALS=1` (default in MCP);
+- webhook URLs and secrets are masked in API responses.
+
+Local setup requires `INTEGRATION_ENCRYPTION_KEY` in
+`packages/api/.dev.vars` and provider OAuth credentials such as
+`INTEGRATION_GITHUB_CLIENT_ID` / `INTEGRATION_GITHUB_CLIENT_SECRET`.
+
+Limitations: real OAuth round-trips depend on provider credentials in the
+environment; the event queue records deliveries and exposes retry, while
+background retry worker scheduling is a deployment concern.
+
+---
+
 ## What the agent gets
 
-St3 exposes **79 MCP tools**.
+St3 exposes **90 MCP tools**.
 
 ### Read, plan and draw
 

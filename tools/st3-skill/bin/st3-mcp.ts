@@ -4,6 +4,7 @@ import { runMcpServer } from "../src/mcp/server";
 import { readConfigFile } from "../src/config";
 import { createDbScopeStore } from "../src/focus/scope";
 import { setFocusStore } from "../src/focus/api";
+import { createIntegrationClient } from "../src/integrations/client";
 
 const configPath = process.env.ST3_CONFIG;
 const config = configPath ? readConfigFile(configPath) : null;
@@ -29,4 +30,9 @@ runMcpServer({
   requireApprovals: process.env.ST3_REQUIRE_APPROVALS !== "0",
   allowApprovals: false,
   ownerId: process.env.ST3_AGENT_ID ?? "mcp-agent",
+  integrations: createIntegrationClient({
+    api,
+    token: config?.jamToken ?? process.env.JAM_TOKEN,
+    cookie: config?.jamCookie ?? process.env.JAM_COOKIE,
+  }),
 });

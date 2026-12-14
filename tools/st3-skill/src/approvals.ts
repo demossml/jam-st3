@@ -20,6 +20,10 @@ export type IApproval = {
 };
 
 const HIGH_TOOLS: Record<string, true> = {
+  "integration_create_issue": true,
+  "integration_publish_report": true,
+  "integration_notify": true,
+  "integration_disconnect": true,
   board_clear: true,
   board_delete_parts: true,
   board_split_sections: true,

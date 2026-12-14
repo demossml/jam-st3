@@ -1,0 +1,94 @@
+{
+  "id": "integrations",
+  "version": 1,
+  "title": "Native integrations hub",
+  "items": [
+    {
+      "id": "framework",
+      "title": "Integration framework, crypto, mappings and events",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "packages/api/tests/integrations.test.ts"
+        ],
+        "files": [
+          "packages/api/src/integrations/types.ts",
+          "packages/api/src/integrations/crypto.ts",
+          "packages/api/src/integrations/store.ts",
+          "packages/api/migrations/0017_integrations.sql"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "providers",
+      "title": "Provider adapters GitHub/GitLab/Jira/Linear/Slack/Teams/Notion/Confluence/Google Docs",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "packages/api/tests/integrations.test.ts"
+        ],
+        "files": [
+          "packages/api/src/integrations/providers.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "api-webhooks",
+      "title": "Integration API routes and signed webhooks",
+      "status": "implemented",
+      "evidence": {
+        "tests": [],
+        "files": [
+          "packages/api/src/integrations/routes.ts",
+          "packages/api/src/integrations/webhooks.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "mcp-tools",
+      "title": "MCP integration tools and tab report publisher",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/integrations.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/integrations/client.ts",
+          "tools/st3-skill/src/integrations/report.ts",
+          "tools/st3-skill/src/mcp/tools.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "ui",
+      "title": "Integrations panel in board UI",
+      "status": "implemented",
+      "evidence": {
+        "tests": [],
+        "files": [
+          "packages/board/src/board/BoardApp.tsx"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "docs",
+      "title": "Documentation and decision record",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/plans.test.ts"
+        ],
+        "files": [
+          "docs/integrations-plan.md",
+          "docs/decisions/dec-0004.md"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    }
+  ]
+}

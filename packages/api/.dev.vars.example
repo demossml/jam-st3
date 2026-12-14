@@ -9,6 +9,9 @@ AUTH_RP_ID=localhost
 APP_ORIGIN=http://localhost:5173,http://127.0.0.1:5173
 SESSION_SECRET=dev-only-session-secret-change-me
 
+# Required for token-based integrations. Use a long random value in production.
+INTEGRATION_ENCRYPTION_KEY=dev-only-integration-key-change-me
+# Optional per-provider OAuth apps, e.g. INTEGRATION_GITHUB_CLIENT_ID/SECRET.
 # Optional: Google OAuth for production-style login.
 # GOOGLE_CLIENT_ID=
 # GOOGLE_CLIENT_SECRET=

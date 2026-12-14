@@ -138,7 +138,7 @@ st3 selfcheck --file selfcheck.json
 
 ## What the agent gets
 
-### MCP tools (79)
+### MCP tools (90)
 
 | Tool | Purpose |
 |---|---|
@@ -781,6 +781,21 @@ MCP: `template_list`, `template_get`, `template_preview`,
 blocks, connectors, codeRef placeholders and memory, without moving existing
 objects. `board_open_workflow` falls back to a matching template when no
 existing tab matches.
+
+## Native integrations
+
+`integration_*` tools connect to the Jam API integration hub:
+
+- `integration_list` / `integration_get` - providers and connections without secrets;
+- `integration_mapping_list` / `integration_sync_status` - local<->external links and event delivery;
+- `integration_connect_url` - OAuth URL (state + PKCE);
+- `integration_create_issue` / `integration_link_issue` / `integration_sync_issue` - GitHub/GitLab/Jira/Linear;
+- `integration_publish_report` - Notion/Confluence/Google Docs report from tab context;
+- `integration_notify` - Slack/Teams/Jira notifications;
+- `integration_disconnect` - remove connection and mappings.
+
+External writes are classified as high risk in the approval policy. Tokens are
+encrypted in the API Worker; MCP never receives raw tokens from listings.
 
 ## Analysis skill
 

@@ -1,6 +1,7 @@
 # Implementation plan: native integrations hub
 
-Status: proposed
+Status: implemented core (providers, API, MCP, UI, tests)
+Residual: real OAuth round-trips, background retry worker, live provider smoke tests.
 Priority: P0 item #2 from `docs/competitor-analysis.md`
 Scope: GitHub/GitLab, Jira/Linear, Slack/Teams, Notion/Confluence,
 Google Docs/Drive.
