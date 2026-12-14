@@ -1,6 +1,6 @@
 # Agent workflow tabs: open/create by natural language
 
-Status: proposed
+Status: implemented (P1-P7)
 Goal: the user tells the agent:
 
 > Открой блок-схему приёмки товара и взаимодействия со списанием.
@@ -370,3 +370,5 @@ Never fall back silently to All.
 - automatic merge of isolated tabs;
 - cross-document workflows;
 - free-form LLM-created tabs without evidence.
+
+- 2026-12-14 - implemented metadata, resolver, create/open/clone, SSE UI activation, per-workflow plan marker.

@@ -267,7 +267,7 @@ board_workflows_list { docId }
 
 ## What the agent gets
 
-St3 exposes **61 MCP tools**.
+St3 exposes **64 MCP tools**.
 
 ### Read, plan and draw
 

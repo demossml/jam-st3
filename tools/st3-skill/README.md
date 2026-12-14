@@ -133,7 +133,7 @@ st3 uninstall [--purge]
 
 ## What the agent gets
 
-### MCP tools (61)
+### MCP tools (64)
 
 | Tool | Purpose |
 |---|---|
