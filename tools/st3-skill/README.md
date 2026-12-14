@@ -740,6 +740,13 @@ variables, line ranges, API routes, storage mechanisms and test files.
 - Update `board_tab_memory_update` with summary/openQuestions/verified/unknowns after work.
 - Use `decision_list/decision_get/decision_record` for durable design decisions; never store secrets.
 - Use `st3 plan` and `st3 selfcheck`; never claim done for partial/mitigated items.
+- Use `template_list/get/preview/instantiate` before creating an empty workflow tab.
+- Use `board_widget_*` for tables/mindmaps/timelines/sequences/wireframes; widget `ports` are part of the MCP schema; `set_source` only for tables and materializes rows at call time.
+- Use `library_*` for curated packs and project selections; invalid explicit `tabId` fails; do not delete built-ins.
+- For present sessions use the returned one-time `presenterToken`; never leak it. Stop/focus need the token or matching presenter ownership; follow restores on reload.
+- Embed tokens are scoped to doc/tab/role and revocable; embed editor action bar uses Approve/Deny/Undo.
+- Offline 4xx/auth errors must not enter outbox; `.jam` import needs confirmation and keeps a local backup; E2EE requires docId AAD.
+- Integration config secrets are encrypted at rest; webhooks fail closed without secrets; only create-issue/notify have idempotency reserve; report All includes full snapshot objects.
 
 
 ### Workflow tabs by intent
@@ -799,16 +806,16 @@ encrypted in the API Worker; MCP never receives raw tokens from listings.
 
 ## Structured widgets, embed, offline and present
 
-P1 adds:
+P1 includes:
 
-- **structured widgets**: `widget` objects with `table`, `mindmap`, `timeline`, `sequence`, `wireframe`; MCP tools `board_widget_*`; UI renderer in BoardApp;
-- **libraries**: curated domain packs in `tools/st3-skill/libraries`, `library_*` MCP tools, insertion preserves `provenance.codeRefs`;
-- **embed board**: `/embed/:docId?token=...` read-only surface, signed short-lived embed tokens (`/api/docs/:id/embed-token`), public token snapshot endpoint, live refresh;
-- **present/follow**: presenter sessions in bridge SQLite, SSE events `present.start/viewport/spotlight/stop`, MCP `board_present_*` / `board_follow`, UI present bar and viewport following;
-- **offline/local-first foundations**: `.jam` export/import (`exportJamFile` / `importJamFile`), IndexedDB snapshot/outbox helpers, E2EE envelope (`encryptBoardSnapshot` / `decryptBoardSnapshot`), PWA service worker;
-- **self-host pilot**: `deploy/self-host/docker-compose.yml` and README.
+- **structured widgets**: `widget` objects with `table`, `mindmap`, `timeline`, `sequence`, `wireframe`; MCP `board_widget_*`; ports supported in object model and MCP schema; UI renders nested mindmaps and widget cards; dynamic source source rows materialized at set/refresh (table only); connector `portId` exists in protocol but routing is still side-based.
+- **libraries**: 5 curated packs; `library_*`; selection supports image/widget/section; provenance/codeRefs and connector style preserved; invalid explicit tabId returns `tab_not_found`; project library uses explicit/env root and atomic writes.
+- **embed board**: `/embed/:docId?token=...`; signed short-lived tokens scoped to doc/tab/role; `embed_tokens` revocation; snapshot filters by token tab; UI preserves selected tab, scales active tab, shows connectors/widget metadata and editor action bar (Approve/Deny/Undo).
+- **present/follow**: presenter sessions in bridge SQLite; one-time `presenterToken` hashed at rest; presenter ownership checks; SSE events; UI present bar, reload restore, Leave follow via ref, stop identity.
+- **offline/local-first**: `.jam` export/import with inline assets/validation/confirm+backup; IndexedDB snapshot/outbox; error classification, coalesced outbox, conflict warning; PWA manifest/icons/sw v2; E2EE requires docId AAD + PBKDF2 bounds.
+- **self-host pilot**: `deploy/self-host/docker-compose.yml` single service builds app then Worker.
 
-Offline sync/conflict UI, embed edit/action bar, library palette UI and SQLite/Postgres production self-host remain follow-up work.
+Follow-up: full 3-way offline merge/conflict editor, library palette UI, visual widget editor, connector port routing, embed capability matrix, production Postgres/object-storage self-host, bridge in compose.
 
 ## Analysis skill
 
@@ -903,6 +910,14 @@ t3 thread start <project> "<implementation prompt>" \
 - No heartbeat/timeout watchdog for a hung executor yet.
 - No automatic merge/push; changes belong to the T3 worktree and must be
   reviewed.
+- Integration background retry/dead-letter worker and webhook replay table are
+  not yet deployed; idempotency covers create-issue/notify only.
+- Offline conflict UI is warning-based; 3-way merge editor is not implemented.
+- Widget editor is JSON-based; connector port routing and library palette UI
+  remain follow-up.
+- Present document-role enforcement relies on bridge auth context; local bridge
+  enforces presenter token + presenter ownership.
+- Self-host production adapter with Postgres/object storage is not implemented.
 
 
 Code index languages: `.ts`, `.tsx`, `.js`, `.jsx`, `.kt`, `.kts`.

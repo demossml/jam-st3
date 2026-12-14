@@ -434,36 +434,52 @@ test and disconnect controls.
 
 Security:
 
-- tokens are encrypted with AES-GCM using `INTEGRATION_ENCRYPTION_KEY`;
+- tokens and secret config (`webhookUrl`, `webhookSecret`, `signingSecret`) are encrypted with AES-GCM using `INTEGRATION_ENCRYPTION_KEY`;
 - OAuth uses state + PKCE, states expire after 10 minutes;
-- webhook routes verify GitHub/Linear HMAC, GitLab token, Slack signing
-  signature and provider-specific secrets;
+- webhook routes fail closed: GitHub/Linear HMAC, GitLab token, Slack signing
+  signature, Notion/Teams/Confluence secrets; missing secret returns 401;
+- webhook body limit is 1 MB, empty/malformed payloads rejected;
 - external writes are `high` risk and require approval when
   `ST3_REQUIRE_APPROVALS=1` (default in MCP);
+- `idempotencyKey` reserves an idempotency row before external side effects for create-issue/notify;
+- successful deliveries are marked `done`; event rows retain delivery timestamps;
 - webhook URLs and secrets are masked in API responses.
 
 Local setup requires `INTEGRATION_ENCRYPTION_KEY` in
 `packages/api/.dev.vars` and provider OAuth credentials such as
 `INTEGRATION_GITHUB_CLIENT_ID` / `INTEGRATION_GITHUB_CLIENT_SECRET`.
 
+Database migrations for integrations/security:
+
+```text
+0017_integrations.sql                 integration connections/mappings/events
+0018_embed_tokens.sql                 revocable embed tokens
+0019_integration_config_secrets.sql   encrypted secret config
+0020_integration_reliability.sql      idempotency table + mapping uniqueness
+0021_integration_event_delivery.sql   delivered_at
+```
+
+Apply locally: `pnpm --filter @uikit/api db:migrate:local`; production: `wrangler d1 migrations apply uikit-board`.
+
 Limitations: real OAuth round-trips depend on provider credentials in the
-environment; the event queue records deliveries and exposes retry, while
-background retry worker scheduling is a deployment concern.
+environment; idempotency is enforced for create-issue/notify (publish-report
+and sync-issue idempotency are follow-up); background scheduled retry/dead-letter
+worker and webhook replay table are not yet deployed.
 
 ---
 
 ## Structured widgets, embed, offline and present
 
-P1 adds:
+P1 includes:
 
-- **structured widgets**: `widget` objects with `table`, `mindmap`, `timeline`, `sequence`, `wireframe`; MCP tools `board_widget_*`; UI renderer in BoardApp;
-- **libraries**: curated domain packs in `tools/st3-skill/libraries`, `library_*` MCP tools, insertion preserves `provenance.codeRefs`;
-- **embed board**: `/embed/:docId?token=...` read-only surface, signed short-lived embed tokens (`/api/docs/:id/embed-token`), public token snapshot endpoint, live refresh;
-- **present/follow**: presenter sessions in bridge SQLite, SSE events `present.start/viewport/spotlight/stop`, MCP `board_present_*` / `board_follow`, UI present bar and viewport following;
-- **offline/local-first foundations**: `.jam` export/import (`exportJamFile` / `importJamFile`), IndexedDB snapshot/outbox helpers, E2EE envelope (`encryptBoardSnapshot` / `decryptBoardSnapshot`), PWA service worker;
-- **self-host pilot**: `deploy/self-host/docker-compose.yml` and README.
+- **structured widgets**: `widget` objects with `table`, `mindmap`, `timeline`, `sequence`, `wireframe`; MCP `board_widget_*` (create/update/get/insert_rows/set_source/export). UI renders tables, recursive mindmaps, timelines, sequences and wireframes; widget editor supports JSON editing via card Edit. Dynamic source (`tab`/`findings`/`rules`/`decisions`) only for tables, materialized on set/refresh.
+- **libraries**: curated packs in `tools/st3-skill/libraries` (Kotlin/Android, TypeScript/backend, API/DB/queue, security/audit, business logic); `library_list/get/insert/create_from_selection/delete`; selection supports image/widget/section; preserves provenance/codeRefs and connector metadata; project library honors `ST3_PROJECT_DIR`/`ST3_LIBRARIES_DIR` with atomic temp+rename.
+- **embed board**: `/embed/:docId?token=...`; signed short-lived tokens scoped to doc/tab/role; `embed_tokens` revocation table; `/api/embed/:token/snapshot` filters by token tab; UI preserves selected tab across polling, scales active tab, renders connectors/widget metadata and editor action bar (Approve/Deny/Undo).
+- **present/follow**: presenter sessions in bridge SQLite; one-time `presenterToken` stored as hash; SSE `present.start/viewport/spotlight/follow/stop`; MCP `board_present_*`/`board_follow`; UI present bar, restore on reload, follow/leave-follow, stop with presenter identity.
+- **offline/local-first**: `.jam` export/import with inline data-url assets, validation and confirmation+local backup; IndexedDB snapshot/outbox helpers; `board-cloud` caches snapshots, classifies offline errors (only network/408/429/5xx queued), coalesces outbox and emits conflict warning; PWA manifest + icons + service worker v2; E2EE envelope requires docId AAD and PBKDF2 bounds.
+- **self-host pilot**: `deploy/self-host/docker-compose.yml` builds app before API; README documents pilot profile.
 
-Offline sync/conflict UI, embed edit/action bar, library palette UI and SQLite/Postgres production self-host remain follow-up work.
+Follow-up: full 3-way offline merge/conflict editor, library palette UI, widget visual (non-JSON) editor, connector port-coordinate routing, embed token capability matrix (currently role-based), SQLite/Postgres production self-host and bridge-in-compose.
 
 ## What the agent gets
 
@@ -838,11 +854,15 @@ A shared multi-tenant bridge is not implemented; use one instance per project.
 - semantic analysis can still produce false positives;
 - a semantic finding needs valid `file#symbol` evidence;
 - whole-board analysis is scoped by heuristics, not a full program proof;
-- only TypeScript/JavaScript are indexed first;
+- only TypeScript/JavaScript are indexed first (plus Kotlin index for APK projects);
 - auto-codeRefs never guess between equal-score candidates;
 - the bridge does not merge or push code changes;
 - Windows service installation is not implemented;
-- Pi/Muse do not receive T3 MCP servers yet.
+- Pi/Muse do not receive T3 MCP servers yet;
+- integration background retry worker/webhook replay table are not deployed;
+- offline conflict UI is warning-based; no full 3-way merge editor yet;
+- present document-role checks rely on bridge auth context; local bridge enforces presenter token + presenter ownership;
+- self-host production adapter (Postgres/object storage) is not implemented.
 
 ---
 
