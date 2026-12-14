@@ -24,11 +24,20 @@ describe("jam file and encryption", () => {
     assert.deepEqual(imported.snapshot, snapshot());
     assert.throws(() => importJamFile("{}"), /unsupported_format/);
   });
-  it("encrypts and decrypts board snapshot", async () => {
-    const envelope = await encryptBoardSnapshot(snapshot(), "correct horse battery", 1000);
+  it("encrypts and decrypts board snapshot with doc AAD and bounds", async () => {
+    const envelope = await encryptBoardSnapshot(snapshot(), "correct horse battery", 60_000, "doc-1");
     assert.equal(envelope.format, "jam-board-encrypted");
     assert.ok(!JSON.stringify(envelope).includes("Offline"));
-    assert.deepEqual(await decryptBoardSnapshot(envelope, "correct horse battery"), snapshot());
-    await assert.rejects(() => decryptBoardSnapshot(envelope, "wrong password"), /wrong_passphrase/);
+    assert.deepEqual(await decryptBoardSnapshot(envelope, "correct horse battery", "doc-1"), snapshot());
+    await assert.rejects(() => decryptBoardSnapshot(envelope, "wrong password", "doc-1"), /wrong_passphrase/);
+    await assert.rejects(() => decryptBoardSnapshot(envelope, "correct horse battery", "doc-2"), /wrong_passphrase/);
+    await assert.rejects(() => encryptBoardSnapshot(snapshot(), "correct horse battery", 1000), /invalid_iterations/);
+    await assert.rejects(() => decryptBoardSnapshot({ ...envelope, iterations: 1 }, "correct horse battery", "doc-1"), /invalid_iterations/);
+  });
+  it("includes inline data-url assets in .jam export", () => {
+    const source = snapshot();
+    source.doc.objects.a!.html = '<img src="data:image/png;base64,AAAA">';
+    const imported = importJamFile(exportJamFile(source));
+    assert.ok(imported.assets.some(asset => asset.dataBase64 === "AAAA"));
   });
 });

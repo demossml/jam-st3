@@ -1,0 +1,9 @@
+{
+  "name": "St3 Jam Board",
+  "short_name": "St3 Board",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f6f4ee",
+  "theme_color": "#111827",
+  "icons": []
+}

@@ -52,6 +52,7 @@ export type IBoardObject = {
     version?: number;
     title?: string;
     data: Record<string, unknown>;
+    ports?: Array<{ id: string; x: number; y: number; label?: string }>;
   };
 };
 

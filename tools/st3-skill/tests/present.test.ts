@@ -43,5 +43,16 @@ describe("present and follow", () => {
     assert.ok(events.some(event => event.type === "present.spotlight"));
     assert.ok(events.some(event => event.type === "present.follow"));
     assert.ok(events.some(event => event.type === "present.stop"));
+    await callTool(context, "board_present_start", { docId: "doc", tabId: "tab-1", presenterName: "Agent" });
+    const other = { ...context, ownerId: "other-agent" };
+    await assert.rejects(
+      () => callTool(other, "board_present_stop", { docId: "doc" }),
+      /presenter_mismatch/,
+    );
+    await assert.rejects(
+      () => callTool(context, "board_present_focus", { docId: "doc", objectIds: ["missing"] }),
+      /present_focus_object_not_found/,
+    );
+    await callTool(context, "board_present_stop", { docId: "doc" });
   });
 });

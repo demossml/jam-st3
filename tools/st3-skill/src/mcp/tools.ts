@@ -2721,6 +2721,7 @@ const widgetCreateTool: IHandler = async (context, args) => {
     width: typeof args.width === "number" ? args.width : undefined,
     height: typeof args.height === "number" ? args.height : undefined,
     tabId,
+    ports: Array.isArray(args.ports) ? args.ports.filter((port): port is { id: string; x: number; y: number; label?: string } => Boolean(port && typeof port === "object" && typeof (port as { id?: unknown }).id === "string" && typeof (port as { x?: unknown }).x === "number" && typeof (port as { y?: unknown }).y === "number")) : undefined,
   });
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, () => snapshot);
@@ -2740,6 +2741,7 @@ const widgetUpdateTool: IHandler = async (context, args) => {
     data: args.data && typeof args.data === "object" ? (args.data as Record<string, unknown>) : undefined,
     width: typeof args.width === "number" ? args.width : undefined,
     height: typeof args.height === "number" ? args.height : undefined,
+    ports: Array.isArray(args.ports) ? args.ports.filter((port): port is { id: string; x: number; y: number; label?: string } => Boolean(port && typeof port === "object" && typeof (port as { id?: unknown }).id === "string" && typeof (port as { x?: unknown }).x === "number" && typeof (port as { y?: unknown }).y === "number")) : undefined,
   });
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, () => snapshot);
@@ -2777,7 +2779,10 @@ const widgetSetSourceTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const read = await context.board.read(docId);
   const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
-  const object = setWidgetSource(snapshot, str(args, "objectId"), args.source);
+  const rawSource = args.source && typeof args.source === "object" && !Array.isArray(args.source)
+    ? { ...(args.source as Record<string, unknown>), docId }
+    : args.source;
+  const object = setWidgetSource(snapshot, str(args, "objectId"), rawSource, context.db);
   context.beginWrite?.(docId);
   const result = await context.board.write(docId, () => snapshot);
   context.noteWrite?.(docId, result.rev);
@@ -2861,10 +2866,13 @@ const presentStartTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const tabId = typeof args.tabId === "string" ? args.tabId : getActiveTab(context.db, docId) ?? "";
   if (!tabId) throw new Error("tab_not_found");
+  const existing = getPresentSession(context.db, docId);
+  const presenterId = context.ownerId ?? "agent";
+  if (existing && existing.presenterId !== presenterId) throw new Error("present_session_owned_by_another");
   const session = startPresentSession(context.db, {
     docId,
     tabId,
-    presenterId: context.ownerId ?? "agent",
+    presenterId,
     presenterName: typeof args.presenterName === "string" ? args.presenterName : "Agent",
     mode: args.mode === "follow-agent" ? "follow-agent" : "presenter",
     ttlMs: typeof args.ttlMs === "number" ? args.ttlMs : undefined,
@@ -2876,6 +2884,8 @@ const presentStartTool: IHandler = async (context, args) => {
 const presentStopTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   const docId = docIdOf(args);
+  const existing = getPresentSession(context.db, docId);
+  if (existing && existing.presenterId !== (context.ownerId ?? "agent")) throw new Error("presenter_mismatch");
   stopPresentSession(context.db, docId);
   await emitBridgeEvent(context, { type: "present.stop", docId, tabId: null });
   return { ok: true };
@@ -2884,7 +2894,13 @@ const presentStopTool: IHandler = async (context, args) => {
 const presentFocusTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   const docId = docIdOf(args);
-  const objectIds = Array.isArray(args.objectIds) ? args.objectIds.map(String).slice(0, 50) : [];
+  const current = getPresentSession(context.db, docId);
+  if (!current) throw new Error("present_session_not_found");
+  if (current.presenterId !== (context.ownerId ?? "agent")) throw new Error("presenter_mismatch");
+  const read = await context.board.read(docId);
+  const requested = Array.isArray(args.objectIds) ? args.objectIds.map(String).slice(0, 50) : [];
+  const objectIds = requested.filter(id => Boolean(read.snapshot?.doc.objects[id]));
+  if (requested.length && objectIds.length !== requested.length) throw new Error("present_focus_object_not_found");
   const session = updatePresentSession(context.db, docId, { spotlightObjectIds: objectIds });
   if (!session) throw new Error("present_session_not_found");
   await emitBridgeEvent(context, { type: "present.spotlight", docId, tabId: session.tabId, objectIds });

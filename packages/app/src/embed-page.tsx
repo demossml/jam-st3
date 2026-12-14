@@ -4,8 +4,9 @@ type EmbedSnapshot = {
   doc: {
     title?: string;
     order: string[];
-    objects: Record<string, { id: string; kind: string; text?: string; widget?: { type?: string; title?: string } }>;
+    objects: Record<string, { id: string; kind: string; text?: string; widget?: { type?: string; title?: string; data?: Record<string, unknown> } }>;
     sizes: Record<string, { width: number; height: number }>;
+    connectors?: Array<{ id: string; from: { objectId: string; side?: string }; to: { objectId: string; side?: string } }>;
     tabs?: Array<{ id: string; title: string; objectIds: string[]; kind?: string }>;
   };
   positions: Record<string, { x: number; y: number }>;
@@ -22,10 +23,12 @@ type EmbedData = {
 export function EmbedPage({ docId }: { docId: string }) {
   const params = new URLSearchParams(window.location.search);
   const token = params.get("token") ?? "";
+  const queryTab = params.get("tab");
   const [data, setData] = React.useState<EmbedData | null>(null);
   const [error, setError] = React.useState<string | null>(null);
-  const [activeTab, setActiveTab] = React.useState<string | null>(params.get("tab"));
-  const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
+  const [activeTab, setActiveTab] = React.useState<string | null>(null);
+  const [scale, setScale] = React.useState(1);
+  const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? (import.meta.env.DEV ? "http://127.0.0.1:8790" : "");
   const load = React.useCallback(async () => {
     if (!token) {
       setError("Embed token is missing");
@@ -37,13 +40,20 @@ export function EmbedPage({ docId }: { docId: string }) {
       setError(body.error ?? "Invalid embed token");
       return;
     }
+    if (body.docId !== docId) {
+      setError("Embed token does not match this board");
+      return;
+    }
     setData(body);
-    setActiveTab(current => current ?? body.tabId ?? null);
+    setActiveTab(body.tabId ?? queryTab ?? null);
     setError(null);
-  }, [token]);
+  }, [docId, queryTab, token]);
   React.useEffect(() => {
     void load().catch(() => setError("Failed to load embedded board"));
-    if (typeof EventSource === "undefined") return;
+    if (!bridgeUrl || typeof EventSource === "undefined") {
+      const timer = window.setInterval(() => void load().catch(() => undefined), 5000);
+      return () => window.clearInterval(timer);
+    }
     const source = new EventSource(`${bridgeUrl}/st3/events?docId=${encodeURIComponent(docId)}`);
     const refresh = (event: MessageEvent) => {
       try {
@@ -57,6 +67,20 @@ export function EmbedPage({ docId }: { docId: string }) {
     source.addEventListener("present.start", refresh);
     return () => source.close();
   }, [bridgeUrl, docId, load]);
+  React.useEffect(() => {
+    const snapshot = data?.snapshot;
+    if (!snapshot) return;
+    const ids = snapshot.doc.order;
+    const boxes = ids.map(id => ({ position: snapshot.positions[id], size: snapshot.doc.sizes[id] })).filter(box => box.position && box.size) as Array<{ position: { x: number; y: number }; size: { width: number; height: number } }>;
+    if (boxes.length === 0) { setScale(1); return; }
+    const minX = Math.min(...boxes.map(box => box.position.x));
+    const minY = Math.min(...boxes.map(box => box.position.y));
+    const maxX = Math.max(...boxes.map(box => box.position.x + box.size.width));
+    const maxY = Math.max(...boxes.map(box => box.position.y + box.size.height));
+    const width = maxX - minX + 80;
+    const height = maxY - minY + 80;
+    setScale(Math.min(1, Math.max(0.1, Math.min((window.innerWidth - 40) / width, (window.innerHeight - 160) / height))));
+  }, [data]);
   if (error) {
     return <div className="app-notice" role="alert">{error}</div>;
   }
@@ -84,6 +108,12 @@ export function EmbedPage({ docId }: { docId: string }) {
   const maxY = Math.max(...boxes.map(box => box.position.y + box.size.height));
   const width = maxX - minX + 80;
   const height = maxY - minY + 80;
+  const connectors = (doc.connectors ?? []).filter(connector => boxes.some(box => box.id === connector.from.objectId) && boxes.some(box => box.id === connector.to.objectId));
+  const center = (id: string) => {
+    const box = boxes.find(item => item.id === id);
+    if (!box) return null;
+    return { x: box.position.x - minX + 40 + box.size.width / 2, y: box.position.y - minY + 40 + box.size.height / 2 };
+  };
   return (
     <div className="embed-shell">
       <header className="embed-top">
@@ -101,7 +131,14 @@ export function EmbedPage({ docId }: { docId: string }) {
         </nav>
       ) : null}
       <main className="embed-stage">
-        <div className="embed-world" style={{ width, height, transform: `scale(1)` }}>
+        <div className="embed-world" style={{ width, height, transform: `scale(${scale})`, transformOrigin: "top left" }}>
+          <svg className="embed-edges" width={width} height={height} aria-hidden="true">
+            {connectors.map(connector => {
+              const a = center(connector.from.objectId);
+              const b = center(connector.to.objectId);
+              return a && b ? <line key={connector.id} x1={a.x} y1={a.y} x2={b.x} y2={b.y} stroke="#94a3b8" strokeWidth={1.5} /> : null;
+            })}
+          </svg>
           {boxes.map(box => (
             <div
               key={box.id}
@@ -114,7 +151,13 @@ export function EmbedPage({ docId }: { docId: string }) {
               }}
             >
               <div className="embed-object-title">{box.object.widget?.title || box.object.text || box.object.kind}</div>
-              {box.object.widget ? <span className="embed-object-meta">{box.object.widget.type}</span> : null}
+              {box.object.widget ? (
+                <div className="embed-object-meta">
+                  {box.object.widget.type}
+                  {box.object.widget.type === "table" && Array.isArray(box.object.widget.data?.rows) ? ` · rows: ${box.object.widget.data.rows.length}` : ""}
+                  {box.object.widget.type === "mindmap" && box.object.widget.data?.root && typeof box.object.widget.data.root === "object" && "text" in box.object.widget.data.root && typeof box.object.widget.data.root.text === "string" ? ` · ${box.object.widget.data.root.text}` : ""}
+                </div>
+              ) : null}
             </div>
           ))}
         </div>

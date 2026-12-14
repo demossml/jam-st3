@@ -1,17 +1,15 @@
 # St3 self-host profile (local/team pilot)
 
-This profile is for local/team pilot deployments. It runs the Worker API in
-local workerd/Miniflare mode and the Vite preview app.
-
 ```bash
 cd deploy/self-host
 cp ../../packages/api/.dev.vars.example ../../packages/api/.dev.vars
-docker compose up --build
+docker compose up
 ```
 
-Open `http://localhost:5173`. Persistent local API state is kept in the
-`api-state` volume. Back up `packages/api/.wrangler` and the bridge SQLite file
-before upgrades.
+Open `http://localhost:8787`. The service builds the Vite app first, then the
+Worker serves both `/api` and built assets. Persistent local Worker state is in
+the `api-state` volume. Back up `packages/api/.wrangler` and the bridge SQLite
+file before upgrades.
 
-Production self-host with multi-node Postgres/object storage is a separate
+Production multi-node self-host with Postgres/object storage is a separate
 deployment adapter and is not implemented by this pilot compose profile.

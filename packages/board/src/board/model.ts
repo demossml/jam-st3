@@ -154,7 +154,7 @@ export type BoardObject = {
   parentId?: string;
   expansion?: import("@uikit/protocol").IExpansionRef;
   expansionChild?: { status: "draft" | "stable" | "changed" | "removed" | "error" };
-  widget?: { type: "table" | "mindmap" | "timeline" | "sequence" | "wireframe"; version?: number; title?: string; data: Record<string, unknown> };
+  widget?: { type: "table" | "mindmap" | "timeline" | "sequence" | "wireframe"; version?: number; title?: string; data: Record<string, unknown>; ports?: Array<{ id: string; x: number; y: number; label?: string }> };
 };
 
 const LEGACY_STICKER: Record<string, StickerColorId> = {

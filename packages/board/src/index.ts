@@ -8,3 +8,5 @@ export { exportJamFile, importJamFile } from "./board/jam-file";
 export type { JamFile, JamFileAsset } from "./board/jam-file";
 export { encryptBoardSnapshot, decryptBoardSnapshot } from "./board/e2ee";
 export type { EncryptedBoardEnvelope } from "./board/e2ee";
+export { saveOfflineSnapshot, loadOfflineSnapshot, enqueueOfflineMutation, listOfflineOutbox, removeOfflineOutboxItem } from "./board/offline-store";
+export type { OfflineSnapshotRecord, OfflineMutation } from "./board/offline-store";

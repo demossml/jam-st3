@@ -26,6 +26,10 @@ const fromBase64 = (value: string) => {
   return bytes;
 };
 
+const MIN_ITERATIONS = 50_000;
+const MAX_ITERATIONS = 1_000_000;
+const aadFor = (docId: string) => encoder.encode(docId ? `jam-board:${docId}` : "jam-board");
+
 const deriveKey = async (password: string, salt: Uint8Array, iterations: number) => {
   const saltBuffer = new ArrayBuffer(salt.length);
   new Uint8Array(saltBuffer).set(salt);
@@ -49,8 +53,12 @@ export const encryptBoardSnapshot = async (
   snapshot: BoardStateDoc,
   password: string,
   iterations = 120_000,
+  docId = "",
 ): Promise<EncryptedBoardEnvelope> => {
   if (password.length < 8) throw new Error("passphrase_too_short");
+  if (!Number.isFinite(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
+    throw new Error("invalid_iterations");
+  }
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await deriveKey(password, salt, iterations);
@@ -58,7 +66,7 @@ export const encryptBoardSnapshot = async (
   new Uint8Array(ivBuffer).set(iv);
   const plain = encoder.encode(JSON.stringify(snapshot));
   const cipher = await crypto.subtle.encrypt(
-    { name: "AES-GCM", iv: ivBuffer },
+    { name: "AES-GCM", iv: ivBuffer, additionalData: aadFor(docId) },
     key,
     plain,
   );
@@ -76,21 +84,35 @@ export const encryptBoardSnapshot = async (
 export const decryptBoardSnapshot = async (
   envelope: EncryptedBoardEnvelope,
   password: string,
+  docId = "",
 ): Promise<BoardStateDoc> => {
   if (envelope.format !== "jam-board-encrypted" || envelope.version !== 1) {
     throw new Error("encrypted_board_format_invalid");
   }
-  const salt = fromBase64(envelope.salt);
-  const iv = fromBase64(envelope.iv);
+  if (!Number.isFinite(envelope.iterations) || envelope.iterations < MIN_ITERATIONS || envelope.iterations > MAX_ITERATIONS) {
+    throw new Error("encrypted_board_invalid_iterations");
+  }
+  let salt: Uint8Array;
+  let iv: Uint8Array;
+  let cipherBytes: Uint8Array;
+  try {
+    salt = fromBase64(envelope.salt);
+    iv = fromBase64(envelope.iv);
+    cipherBytes = fromBase64(envelope.ciphertext);
+  } catch {
+    throw new Error("encrypted_board_invalid_encoding");
+  }
+  if (salt.length !== 16 || iv.length !== 12 || cipherBytes.length === 0) {
+    throw new Error("encrypted_board_invalid_encoding");
+  }
   const key = await deriveKey(password, salt, envelope.iterations);
   try {
     const ivBuffer = new ArrayBuffer(iv.length);
     new Uint8Array(ivBuffer).set(iv);
-    const cipherBytes = fromBase64(envelope.ciphertext);
     const cipherBuffer = new ArrayBuffer(cipherBytes.length);
     new Uint8Array(cipherBuffer).set(cipherBytes);
     const plain = await crypto.subtle.decrypt(
-      { name: "AES-GCM", iv: ivBuffer },
+      { name: "AES-GCM", iv: ivBuffer, additionalData: aadFor(docId) },
       key,
       cipherBuffer,
     );

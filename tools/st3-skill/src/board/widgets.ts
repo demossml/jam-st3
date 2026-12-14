@@ -1,4 +1,5 @@
 import type { IBoardObject, IBoardSnapshot } from "../protocol/types";
+import { listDecisions } from "../decisions";
 
 export type WidgetType = "table" | "mindmap" | "timeline" | "sequence" | "wireframe";
 
@@ -12,6 +13,7 @@ export type WidgetInput = {
   width?: number;
   height?: number;
   tabId?: string | null;
+  ports?: Array<{ id: string; x: number; y: number; label?: string }>;
 };
 
 const WIDGET_TYPES: Record<string, true> = {
@@ -31,7 +33,7 @@ const DEFAULT_SIZES: Record<WidgetType, { width: number; height: number }> = {
 };
 
 export const assertWidgetType = (value: unknown): WidgetType => {
-  if (typeof value !== "string" || !WIDGET_TYPES[value]) {
+  if (typeof value !== "string" || !Object.prototype.hasOwnProperty.call(WIDGET_TYPES, value)) {
     throw new Error("widget_type_invalid");
   }
   return value as WidgetType;
@@ -73,6 +75,7 @@ export const createWidgetObject = (
       version: 1,
       title,
       data: input.data ?? {},
+      ...(input.ports ? { ports: input.ports } : {}),
     },
   };
   snapshot.doc.objects[id] = object;
@@ -84,7 +87,8 @@ export const createWidgetObject = (
   };
   if (input.tabId) {
     const tab = snapshot.doc.tabs?.find(item => item.id === input.tabId);
-    if (tab && !tab.objectIds.includes(id)) tab.objectIds.push(id);
+    if (!tab) throw new Error("tab_not_found");
+    if (!tab.objectIds.includes(id)) tab.objectIds.push(id);
   }
   return object;
 };
@@ -99,6 +103,7 @@ export const updateWidgetObject = (
     text?: string;
     width?: number;
     height?: number;
+    ports?: Array<{ id: string; x: number; y: number; label?: string }>;
   },
 ): IBoardObject => {
   const object = snapshot.doc.objects[objectId];
@@ -107,7 +112,10 @@ export const updateWidgetObject = (
   if (patch.type) object.widget.type = assertWidgetType(patch.type);
   if (typeof patch.title === "string") object.widget.title = patch.title;
   if (typeof patch.text === "string") object.text = patch.text;
-  if (patch.data && typeof patch.data === "object") object.widget.data = patch.data;
+  if (patch.data && typeof patch.data === "object") {
+    object.widget.data = { ...object.widget.data, ...patch.data };
+  }
+  if (patch.ports) object.widget.ports = patch.ports;
   const size = snapshot.doc.sizes[objectId];
   if (size) {
     if (typeof patch.width === "number" && patch.width > 0) size.width = patch.width;
@@ -137,11 +145,57 @@ export const setWidgetSource = (
   snapshot: IBoardSnapshot,
   objectId: string,
   source: unknown,
+  db?: import("node:sqlite").DatabaseSync,
 ) => {
   const object = snapshot.doc.objects[objectId];
   if (!object || object.kind !== "widget" || !object.widget) {
     throw new Error("object_is_not_widget");
   }
+  if (!source || typeof source !== "object" || Array.isArray(source)) {
+    throw new Error("widget_source_invalid");
+  }
+  const input = source as Record<string, unknown>;
+  const type = typeof input.type === "string" ? input.type : "manual";
+  if (!["manual", "tab", "findings", "rules", "decisions"].includes(type)) {
+    throw new Error("widget_source_unsupported");
+  }
+  const columns = [
+    { key: "id", label: "ID" },
+    { key: "title", label: "Title" },
+    { key: "status", label: "Status" },
+  ];
+  const rows: Array<Record<string, unknown>> = [];
+  if (type === "tab") {
+    const tabId = typeof input.tabId === "string" ? input.tabId : snapshot.doc.tabs?.[0]?.id;
+    const tab = snapshot.doc.tabs?.find(item => item.id === tabId);
+    if (!tab) throw new Error("tab_not_found");
+    for (const id of tab.objectIds.slice(0, 500)) {
+      const item = snapshot.doc.objects[id];
+      if (!item || item.kind === "section") continue;
+      rows.push({ id, title: item.text, status: item.kind });
+    }
+  } else if (type === "findings") {
+    if (!db) throw new Error("widget_source_db_required");
+    const result = db.prepare(
+      "SELECT f.id, f.title, f.severity AS status FROM analysis_findings f JOIN analysis_runs r ON r.id = f.run_id WHERE r.doc_id = ? ORDER BY r.created_at DESC LIMIT 500",
+    ).all(typeof input.docId === "string" ? input.docId : "") as Array<{ id: string; title: string; status: string }>;
+    rows.push(...result);
+  } else if (type === "rules") {
+    if (!db) throw new Error("widget_source_db_required");
+    const result = db.prepare(
+      "SELECT id, title, status FROM business_rules WHERE doc_id = ? ORDER BY updated_at DESC LIMIT 500",
+    ).all(typeof input.docId === "string" ? input.docId : "") as Array<{ id: string; title: string; status: string }>;
+    rows.push(...result);
+  } else if (type === "decisions") {
+    const decisions = listDecisions(undefined, typeof input.root === "string" ? input.root : process.cwd());
+    for (const decision of decisions.slice(0, 500)) {
+      rows.push({ id: decision.id, title: decision.title, status: decision.status });
+    }
+  } else if (Array.isArray(input.rows)) {
+    rows.push(...input.rows.filter((row): row is Record<string, unknown> => Boolean(row && typeof row === "object") && !Array.isArray(row)));
+  }
+  object.widget.data.columns = columns;
+  object.widget.data.rows = rows;
   object.widget.data.source = source;
   return object;
 };
@@ -160,10 +214,10 @@ export const exportWidget = (
   const heading = title || object.text || type;
   if (type === "table") {
     const columns = Array.isArray(data.columns)
-      ? (data.columns as Array<{ key?: string; label?: string }>)
+      ? (data.columns as unknown[]).filter((item): item is { key?: string; label?: string } => Boolean(item && typeof item === "object" && !Array.isArray(item)))
       : [];
     const rows = Array.isArray(data.rows)
-      ? (data.rows as Array<Record<string, unknown>>)
+      ? (data.rows as unknown[]).filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
       : [];
     const keys = columns.length
       ? columns.map(column => column.key ?? column.label ?? "")
@@ -196,15 +250,18 @@ export const exportWidget = (
     ].join("\n");
   }
   if (type === "mindmap") {
-    const root = data.root && typeof data.root === "object"
-      ? (data.root as { text?: string; children?: Array<{ text?: string }> })
+    const root = data.root && typeof data.root === "object" && !Array.isArray(data.root)
+      ? (data.root as { text?: string; children?: unknown[] })
       : null;
-    return [
-      `## ${heading}`,
-      "",
-      root ? `- ${root.text ?? ""}` : "",
-      ...(root?.children ?? []).map(child => `  - ${child.text ?? ""}`),
-    ].join("\n");
+    const lines = [`## ${heading}`, ""];
+    const walk = (node: unknown, depth: number) => {
+      if (!node || typeof node !== "object" || depth > 8) return;
+      const entry = node as { text?: string; children?: unknown[] };
+      lines.push(`${"  ".repeat(depth)}- ${entry.text ?? ""}`);
+      if (Array.isArray(entry.children)) entry.children.forEach(child => walk(child, depth + 1));
+    };
+    if (root) walk(root, 0);
+    return lines.join("\n");
   }
   if (type === "timeline") {
     const items = Array.isArray(data.items) ? (data.items as Array<Record<string, unknown>>) : [];

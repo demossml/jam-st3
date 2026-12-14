@@ -47,6 +47,7 @@ import {
   type TextColorId,
 } from "./model";
 import { sanitizeHtml } from "./rich-text";
+import { exportJamFile, importJamFile } from "./jam-file";
 import { createSingleFlight } from "./single-flight";
 import { createLatestGate } from "./latest-gate";
 import { downloadUrl, fileSlug } from "./download";
@@ -624,29 +625,64 @@ function DiamondBackground({ object }: { object: BoardObjectModel }) {
   );
 }
 
-function WidgetView({ object }: { object: BoardObjectModel }) {
+function WidgetMindNode({ node, depth = 0 }: { node: unknown; depth?: number }) {
+  if (!node || typeof node !== "object" || Array.isArray(node) || depth > 8) return null;
+  const entry = node as { text?: unknown; children?: unknown };
+  const children = Array.isArray(entry.children) ? entry.children.slice(0, 60) : [];
+  return (
+    <div className="board-widget-mindmap-item" style={{ marginLeft: depth * 12 }}>
+      • {String(entry.text ?? "")}
+      {children.map((child, index) => <WidgetMindNode key={index} node={child} depth={depth + 1} />)}
+    </div>
+  );
+}
+
+function WidgetView({ object, api }: { object: BoardObjectModel; api: BoardApi }) {
   const widget = object.widget;
   if (!widget) return <div className="board-widget board-widget--empty">Widget data is missing</div>;
   const data = widget.data ?? {};
   const title = widget.title || object.text || widget.type;
-  const columns = Array.isArray(data.columns) ? data.columns as Array<{ key?: string; label?: string }> : [];
-  const rows = Array.isArray(data.rows) ? data.rows as Array<Record<string, unknown>> : [];
-  const items = Array.isArray(data.items) ? data.items as Array<Record<string, unknown>> : [];
-  const messages = Array.isArray(data.messages) ? data.messages as Array<Record<string, unknown>> : [];
-  const participants = Array.isArray(data.participants) ? data.participants as Array<Record<string, unknown>> : [];
-  const elements = Array.isArray(data.elements) ? data.elements as Array<Record<string, unknown>> : [];
-  const root = data.root && typeof data.root === "object" ? data.root as { text?: string; children?: unknown[] } : null;
+  const asRecords = (value: unknown) =>
+    Array.isArray(value)
+      ? value.filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+      : [];
+  const columns = asRecords(data.columns) as Array<{ key?: string; label?: string }>;
+  const rows = asRecords(data.rows);
+  const items = asRecords(data.items);
+  const messages = asRecords(data.messages);
+  const participants = asRecords(data.participants);
+  const elements = asRecords(data.elements);
+  const root = data.root && typeof data.root === "object" && !Array.isArray(data.root) ? data.root : null;
   return (
     <div className={`board-widget board-widget--${widget.type}`}>
-      <div className="board-widget-title">{title}</div>
+      <div className="board-widget-title">
+        <span>{title}</span>
+        <button
+          type="button"
+          className="board-widget-edit"
+          onClick={event => {
+            event.stopPropagation();
+            const raw = window.prompt("Widget data JSON", JSON.stringify(widget.data ?? {}, null, 2));
+            if (!raw) return;
+            try {
+              const parsed = JSON.parse(raw) as Record<string, unknown>;
+              api.updateWidget(object.id, { ...widget, data: parsed });
+            } catch {
+              window.alert("Invalid widget JSON");
+            }
+          }}
+        >
+          Edit
+        </button>
+      </div>
       {widget.type === "table" ? (
         <div className="board-widget-table-wrap">
           <table className="board-widget-table">
-            {columns.length ? <thead><tr>{columns.map(column => <th key={column.key ?? column.label}>{column.label ?? column.key}</th>)}</tr></thead> : null}
+            {columns.length ? <thead><tr>{columns.map(column => <th key={String(column.key ?? column.label ?? "")}>{String(column.label ?? column.key ?? "")}</th>)}</tr></thead> : null}
             <tbody>
               {rows.slice(0, 80).map((row, rowIndex) => {
-                const cells = row.cells && typeof row.cells === "object" ? row.cells as Record<string, unknown> : row;
-                const keys = columns.length ? columns.map(column => column.key ?? "") : Object.keys(cells).slice(0, 8);
+                const cells = row.cells && typeof row.cells === "object" && !Array.isArray(row.cells) ? row.cells as Record<string, unknown> : row;
+                const keys = columns.length ? columns.map(column => String(column.key ?? "")) : Object.keys(cells).slice(0, 8);
                 return <tr key={String(row.id ?? rowIndex)}>{keys.map(key => <td key={key}>{String(cells[key] ?? "")}</td>)}</tr>;
               })}
             </tbody>
@@ -654,10 +690,7 @@ function WidgetView({ object }: { object: BoardObjectModel }) {
         </div>
       ) : null}
       {widget.type === "mindmap" ? (
-        <div className="board-widget-mindmap">
-          {root ? <strong>{root.text ?? "Root"}</strong> : null}
-          {root?.children ? (root.children as Array<{ text?: string }>).slice(0, 40).map((child, index) => <div key={index} className="board-widget-mindmap-item">• {child.text ?? ""}</div>) : null}
-        </div>
+        <div className="board-widget-mindmap"><WidgetMindNode node={root} /></div>
       ) : null}
       {widget.type === "timeline" ? (
         <div className="board-widget-list">
@@ -675,6 +708,7 @@ function WidgetView({ object }: { object: BoardObjectModel }) {
           {elements.slice(0, 60).map((element, index) => <div key={index} className={`board-widget-element board-widget-element--${String(element.type ?? "block")}`}>{String(element.text ?? element.type ?? "")}</div>)}
         </div>
       ) : null}
+      {widget.ports?.map(port => <span key={port.id} className="board-widget-port" title={port.label ?? port.id} style={{ left: `${port.x * 100}%`, top: `${port.y * 100}%` }} />)}
     </div>
   );
 }
@@ -687,7 +721,7 @@ function ObjectContent({
   api: BoardApi;
 }) {
   if (object.kind === "widget") {
-    return <WidgetView object={object} />;
+    return <WidgetView object={object} api={api} />;
   }
   if (object.kind === "section") {
     return (
@@ -2876,9 +2910,13 @@ function UserAvatar({ user }: { user: BoardUser }) {
 function AccountMenu({
   user,
   onClose,
+  onExportJam,
+  onImportJam,
 }: {
   user: BoardUser;
   onClose: () => void;
+  onExportJam?: () => void;
+  onImportJam?: () => void;
 }) {
   return (
     <div className="board-user-menu">
@@ -2889,6 +2927,16 @@ function AccountMenu({
           <span>{user.email}</span>
         </div>
       </div>
+      {onExportJam ? (
+        <button type="button" onClick={() => { onClose(); onExportJam(); }}>
+          Export .jam
+        </button>
+      ) : null}
+      {onImportJam ? (
+        <button type="button" onClick={() => { onClose(); onImportJam(); }}>
+          Import .jam
+        </button>
+      ) : null}
       <button
         type="button"
         onClick={() => {
@@ -2937,6 +2985,8 @@ function DocumentStatus({
   onToggleAgent,
   onShare,
   onTitleChange,
+  onExportJam,
+  onImportJam,
   sectionTabs,
 }: {
   title: string;
@@ -2964,6 +3014,8 @@ function DocumentStatus({
   onToggleAgent: () => void;
   onShare: () => void;
   onTitleChange: (title: string) => void;
+  onExportJam?: () => void;
+  onImportJam?: () => void;
   sectionTabs?: React.ReactNode;
 }) {
   const [accountOpen, setAccountOpen] = React.useState(false);
@@ -3151,7 +3203,7 @@ function DocumentStatus({
               <UserAvatar user={user} />
             </button>
             {accountOpen ? (
-              <AccountMenu user={user} onClose={() => setAccountOpen(false)} />
+              <AccountMenu user={user} onClose={() => setAccountOpen(false)} onExportJam={onExportJam} onImportJam={onImportJam} />
             ) : null}
           </div>
         ) : (
@@ -5073,14 +5125,28 @@ function BoardSurface({
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
   const [boardTabs, setBoardTabs] = React.useState<ISectionTab[]>([]);
   const [identityNotice, setIdentityNotice] = React.useState<string | null>(null);
+  const [offlineMode, setOfflineMode] = React.useState(typeof navigator !== "undefined" ? !navigator.onLine : false);
   const [presentSession, setPresentSession] = React.useState<{ presenterName: string; tabId: string; spotlightObjectIds?: string[]; mode?: string } | null>(null);
   const [followPresenter, setFollowPresenter] = React.useState(true);
+  const followPresenterRef = React.useRef(true);
   const [templateOpen, setTemplateOpen] = React.useState(false);
   const [templateList, setTemplateList] = React.useState<Array<{ id: string; title: string; description: string; category: string; objects: number }>>([]);
   const [templateDetail, setTemplateDetail] = React.useState<{ id: string; title: string; description: string; objects: number; connectors: number; variables: Array<{ key: string; label: string; type: string; required?: boolean; default?: string; choices?: string[] }> } | null>(null);
   const [templateVars, setTemplateVars] = React.useState<Record<string, string>>({});
   const [templateError, setTemplateError] = React.useState<string | null>(null);
   const bridgeUrl = import.meta.env.VITE_ST3_BRIDGE_URL ?? "http://127.0.0.1:8790";
+  React.useEffect(() => {
+    const updateOnline = () => setOfflineMode(!navigator.onLine);
+    window.addEventListener("online", updateOnline);
+    window.addEventListener("offline", updateOnline);
+    const onConflict = () => setIdentityNotice("Offline changes are pending sync conflict resolution");
+    window.addEventListener("st3-offline-conflict", onConflict);
+    return () => {
+      window.removeEventListener("online", updateOnline);
+      window.removeEventListener("offline", updateOnline);
+      window.removeEventListener("st3-offline-conflict", onConflict);
+    };
+  }, []);
   React.useEffect(() => {
     if (!docId) return;
     let disposed = false;
@@ -5104,6 +5170,18 @@ function BoardSurface({
       setActiveSection(next ?? null);
     };
     void refresh();
+    void fetch(`${bridgeUrl}/st3/present?docId=${encodeURIComponent(docId)}`)
+      .then(response => response.ok ? response.json() : null)
+      .then((payload: { session?: { presenterName?: string; tabId?: string; spotlightObjectIds?: string[]; mode?: string } | null } | null) => {
+        if (disposed) return;
+        const session = payload?.session;
+        if (session) {
+          setPresentSession({ presenterName: session.presenterName ?? "Presenter", tabId: session.tabId ?? "", spotlightObjectIds: session.spotlightObjectIds ?? [], mode: session.mode });
+          followPresenterRef.current = true;
+          setFollowPresenter(true);
+        }
+      })
+      .catch(() => undefined);
     void fetch(`${bridgeUrl}/st3/active-board`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -5129,6 +5207,7 @@ function BoardSurface({
           if (data.docId && data.docId !== docId) return;
           if (data.session) {
             setPresentSession({ presenterName: data.session.presenterName ?? "Presenter", tabId: data.session.tabId ?? "", spotlightObjectIds: data.session.spotlightObjectIds ?? [], mode: data.session.mode });
+            followPresenterRef.current = true;
             setFollowPresenter(true);
             if (data.session.tabId) void refresh(data.session.tabId);
           }
@@ -5138,7 +5217,7 @@ function BoardSurface({
         try {
           const data = JSON.parse((event as MessageEvent).data) as { docId?: string; viewport?: { x: number; y: number; zoom: number } };
           if (data.docId && data.docId !== docId) return;
-          if (data.viewport && followPresenter) {
+          if (data.viewport && followPresenterRef.current) {
             api.viewport.setViewport(data.viewport, { reason: "imperative" });
           }
         } catch { /* ignore malformed event */ }
@@ -5148,13 +5227,14 @@ function BoardSurface({
           const data = JSON.parse((event as MessageEvent).data) as { docId?: string; objectIds?: string[] };
           if (data.docId && data.docId !== docId) return;
           setPresentSession(current => current ? { ...current, spotlightObjectIds: data.objectIds ?? [] } : current);
-          if (followPresenter && data.objectIds?.[0]) api.selectObject(data.objectIds[0]);
+          if (followPresenterRef.current && data.objectIds?.[0]) api.selectObject(data.objectIds[0]);
         } catch { /* ignore malformed event */ }
       });
       source.addEventListener("present.follow", event => {
         try {
           const data = JSON.parse((event as MessageEvent).data) as { docId?: string };
           if (data.docId && data.docId !== docId) return;
+          followPresenterRef.current = true;
           setFollowPresenter(true);
         } catch { /* ignore malformed event */ }
       });
@@ -5196,6 +5276,25 @@ function BoardSurface({
     const tab = boardTabs.find(item => item.id === activeSection);
     if (tab) fitTab(tab);
   }, [activeSection, boardTabs]);
+  const jamInputRef = React.useRef<HTMLInputElement>(null);
+  const exportJam = () => {
+    const content = exportJamFile({ doc: state.doc, positions: state.positions }, { docId });
+    const blob = new Blob([content], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${(state.doc.title || "board").replace(/[^\w-]+/g, "-")}.jam`;
+    link.click();
+    URL.revokeObjectURL(url);
+  };
+  const importJamFileFromDisk = async (file: File) => {
+    try {
+      const imported = importJamFile(await file.text());
+      api.replaceSnapshot(imported.snapshot, true);
+    } catch (error) {
+      setIdentityNotice(error instanceof Error ? error.message : "Invalid .jam file");
+    }
+  };
   const selectSection = (tabId: string | null) => {
     setActiveSection(tabId);
     if (!tabId) api.fitAll();
@@ -6548,17 +6647,23 @@ function BoardSurface({
   return (
     <>
       <BoardFrame className="board-frame">
+        <input ref={jamInputRef} type="file" accept=".jam,.json,application/json" style={{ display: "none" }} onChange={event => { const file = event.target.files?.[0]; if (file) void importJamFileFromDisk(file); event.target.value = ""; }} />
         {identityNotice ? (
           <div className="board-identity-warning" role="alert">
             {identityNotice}
             <button type="button" onClick={() => setIdentityNotice(null)}>×</button>
           </div>
         ) : null}
+        {offlineMode ? (
+          <div className="board-identity-warning" role="status">
+            Offline mode: changes are cached locally and queued for sync.
+          </div>
+        ) : null}
         {presentSession ? (
           <div className="board-present-bar" role="status">
             <strong>{presentSession.presenterName}</strong>
             <span>{followPresenter ? "Following" : "Not following"}</span>
-            {!followPresenter ? <button type="button" onClick={() => setFollowPresenter(true)}>Follow</button> : <button type="button" onClick={() => setFollowPresenter(false)}>Leave follow</button>}
+            {!followPresenter ? <button type="button" onClick={() => { followPresenterRef.current = true; setFollowPresenter(true); }}>Follow</button> : <button type="button" onClick={() => { followPresenterRef.current = false; setFollowPresenter(false); }}>Leave follow</button>}
             <button type="button" onClick={() => { setPresentSession(null); void fetch(`${bridgeUrl}/st3/present/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId }) }).catch(() => undefined); }}>Stop</button>
           </div>
         ) : null}
@@ -7107,6 +7212,8 @@ function BoardSurface({
               setAgentOpen(false);
               setActiveCommentId(null);
             }}
+            onExportJam={() => exportJam()}
+            onImportJam={readOnly ? undefined : () => jamInputRef.current?.click()}
             sectionTabs={<SectionTabs tabs={boardTabs} active={activeSection} onChange={selectSection} onNew={() => void openTemplateGallery()} />}
             onToggleAgent={() => {
               setAgentOpen(open => !open);

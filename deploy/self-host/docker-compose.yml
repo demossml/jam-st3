@@ -1,20 +1,12 @@
 services:
-  api:
+  st3:
     image: node:22-bookworm
     working_dir: /workspace
-    command: sh -c "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @uikit/api exec wrangler dev --ip 0.0.0.0 --port 8787 --local --enable-containers=false"
+    command: sh -c "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @uikit/app build && pnpm --filter @uikit/api exec wrangler dev --ip 0.0.0.0 --port 8787 --local --enable-containers=false"
     volumes:
       - ../..:/workspace
       - api-state:/workspace/packages/api/.wrangler
     ports:
       - "8787:8787"
-  app:
-    image: node:22-bookworm
-    working_dir: /workspace
-    command: sh -c "corepack enable && pnpm install --frozen-lockfile && pnpm --filter @uikit/app build && pnpm --filter @uikit/app exec vite preview --host 0.0.0.0 --port 5173"
-    volumes:
-      - ../..:/workspace
-    ports:
-      - "5173:5173"
 volumes:
   api-state:

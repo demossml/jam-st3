@@ -118,11 +118,45 @@ export const zWidgetType = z.enum([
   "sequence",
   "wireframe",
 ]);
+export const zWidgetPort = z.object({
+  id: z.string().min(1).max(80),
+  x: z.number().finite(),
+  y: z.number().finite(),
+  label: z.string().max(120).optional(),
+});
 export const zBoardWidget = z.object({
   type: zWidgetType,
   version: z.number().int().positive().optional(),
   title: z.string().max(300).optional(),
   data: z.record(z.string(), z.unknown()),
+  ports: z.array(zWidgetPort).max(40).optional(),
+}).superRefine((widget, ctx) => {
+  const data = widget.data;
+  const recordList = (key: string) => {
+    const value = data[key];
+    if (value === undefined) return true;
+    return Array.isArray(value) && value.every(item => item && typeof item === "object" && !Array.isArray(item));
+  };
+  const stringRecordList = (key: string) => {
+    const value = data[key];
+    if (value === undefined) return true;
+    return Array.isArray(value) && value.every(item => item === null || typeof item === "object");
+  };
+  if (widget.type === "table" && (!recordList("columns") || !recordList("rows"))) {
+    ctx.addIssue({ code: "custom", message: "Widget table columns/rows must be arrays of objects", path: ["data"] });
+  }
+  if (widget.type === "mindmap" && data.root !== undefined && (!data.root || typeof data.root !== "object" || Array.isArray(data.root))) {
+    ctx.addIssue({ code: "custom", message: "Widget mindmap root must be an object", path: ["data"] });
+  }
+  if (widget.type === "timeline" && !recordList("items")) {
+    ctx.addIssue({ code: "custom", message: "Widget timeline items must be an array of objects", path: ["data"] });
+  }
+  if (widget.type === "sequence" && (!recordList("participants") || !recordList("messages"))) {
+    ctx.addIssue({ code: "custom", message: "Widget sequence participants/messages must be arrays of objects", path: ["data"] });
+  }
+  if (widget.type === "wireframe" && !recordList("elements")) {
+    ctx.addIssue({ code: "custom", message: "Widget wireframe elements must be an array of objects", path: ["data"] });
+  }
 });
 export type IBoardWidget = z.infer<typeof zBoardWidget>;
 

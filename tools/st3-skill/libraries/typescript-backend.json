@@ -30,10 +30,7 @@
           "text": "Route / validator",
           "color": "shape-blue-tint",
           "provenance": {
-            "state": "proposed",
-            "codeRefs": [
-              "src/api.ts#handler"
-            ]
+            "state": "proposed"
           }
         },
         {

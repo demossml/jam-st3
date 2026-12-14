@@ -723,3 +723,6 @@ body:has(.docs-page[data-theme="dark"]) {
 .embed-object { position: absolute; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; padding: 6px 8px; overflow: hidden; font-size: 11px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
 .embed-object-title { font-weight: 600; white-space: pre-wrap; }
 .embed-object-meta { color: #64748b; font-size: 9px; }
+
+.embed-edges { position: absolute; left: 0; top: 0; pointer-events: none; }
+.embed-stage { display: flex; align-items: flex-start; justify-content: flex-start; }

@@ -1,4 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { IBoardConnector, IBoardObject, IBoardSnapshot } from "../protocol/types";
@@ -8,6 +9,17 @@ export type ILibraryObject = {
   kind: "sticky" | "rect" | "ellipse" | "diamond" | "text";
   text: string;
   color: string;
+  html?: string;
+  autoWidth?: boolean;
+  align?: "left" | "center" | "right";
+  fontSize?: "xs" | "s" | "m" | "l" | "xl";
+  locked?: boolean;
+  hidden?: boolean;
+  outline?: "red" | "amber";
+  issue?: unknown;
+  parentId?: string;
+  expansion?: unknown;
+  widget?: unknown;
   size?: { width: number; height: number };
   position?: { x: number; y: number };
   provenance?: { state?: string; title?: string; note?: string; codeRefs?: string[] };
@@ -18,6 +30,15 @@ export type ILibraryConnector = {
   from: string;
   to: string;
   label?: string;
+  fromSide?: "n" | "e" | "s" | "w";
+  toSide?: "n" | "e" | "s" | "w";
+  join?: "straight" | "curve" | "elbow";
+  waypoints?: Array<{ x: number; y: number }>;
+  start?: "none" | "arrow" | "circle" | "diamond";
+  end?: "none" | "arrow" | "circle" | "diamond";
+  dash?: "solid" | "dashed";
+  color?: string;
+  provenance?: { state?: string; title?: string; note?: string; codeRefs?: string[] };
 };
 
 export type ILibraryItem = {
@@ -65,7 +86,7 @@ const findBuiltinDir = () => {
 };
 
 export const projectLibrariesDir = () =>
-  process.env.ST3_LIBRARIES_DIR ?? join(process.cwd(), ".st3", "libraries");
+  process.env.ST3_LIBRARIES_DIR ?? join(process.env.ST3_PROJECT_DIR ?? process.cwd(), ".st3", "libraries");
 
 const readPackFile = (path: string): ILibraryPack | null => {
   try {
@@ -188,6 +209,7 @@ export const insertLibraryItem = (
   const baseY = typeof options.y === "number" ? options.y : boardBottom(snapshot) + 40;
   const idMap = new Map<string, string>();
   const usedIds = new Set(Object.keys(snapshot.doc.objects));
+  const usedConnectorIds = new Set(snapshot.doc.connectors.map(connector => connector.id));
   const objectIds: string[] = [];
   item.objects.forEach((entry, index) => {
     let id = `lib-${item.id}-${index + 1}`;
@@ -196,11 +218,13 @@ export const insertLibraryItem = (
     usedIds.add(id);
     idMap.set(entry.id, id);
     const size = entry.size ?? DEFAULT_SIZE[entry.kind] ?? { width: 200, height: 100 };
-    const position = entry.position ?? {
-      x: baseX + (index % 4) * 260,
-      y: baseY + Math.floor(index / 4) * 150,
+    const relative = entry.position ?? {
+      x: (index % 4) * 260,
+      y: Math.floor(index / 4) * 150,
     };
+    const { id: _id, kind: _kind, text: _text, color: _color, size: _size, position: _position, provenance, ...extra } = entry;
     const object: IBoardObject = {
+      ...(extra as Partial<IBoardObject>),
       id,
       kind: entry.kind,
       text: entry.text,
@@ -218,7 +242,7 @@ export const insertLibraryItem = (
     };
     snapshot.doc.objects[id] = object;
     snapshot.doc.sizes[id] = size;
-    snapshot.positions[id] = { x: position.x + baseX, y: position.y + baseY };
+    snapshot.positions[id] = { x: relative.x + baseX, y: relative.y + baseY };
     snapshot.doc.order.push(id);
     objectIds.push(id);
   });
@@ -227,12 +251,22 @@ export const insertLibraryItem = (
     const from = idMap.get(connector.from);
     const to = idMap.get(connector.to);
     if (!from || !to) return;
-    const id = `lib-${item.id}-c${index + 1}`;
+    let id = `lib-${item.id}-c${index + 1}`;
+    let suffix = 2;
+    while (usedConnectorIds.has(id)) id = `lib-${item.id}-c${index + 1}-${suffix++}`;
+    usedConnectorIds.add(id);
     const next: IBoardConnector = {
       id,
-      from: { objectId: from, side: "e" },
-      to: { objectId: to, side: "w" },
+      from: { objectId: from, side: connector.fromSide ?? "e" },
+      to: { objectId: to, side: connector.toSide ?? "w" },
       label: connector.label,
+      join: connector.join,
+      waypoints: connector.waypoints,
+      start: connector.start,
+      end: connector.end,
+      dash: connector.dash,
+      color: connector.color,
+      provenance: connector.provenance as IBoardConnector["provenance"],
     };
     snapshot.doc.connectors.push(next);
     connectorIds.push(id);
@@ -270,6 +304,7 @@ export const createLibraryItemFromSelection = (
     idMap.set(id, newId);
     const position = snapshot.positions[id];
     const entry: ILibraryObject = {
+      ...(object as unknown as Partial<ILibraryObject>),
       id: newId,
       kind: object.kind as ILibraryObject["kind"],
       text: object.text,
@@ -294,9 +329,18 @@ export const createLibraryItemFromSelection = (
       from: idMap.get(connector.from.objectId)!,
       to: idMap.get(connector.to.objectId)!,
       label: connector.label,
+      fromSide: connector.from.side,
+      toSide: connector.to.side,
+      join: connector.join,
+      waypoints: connector.waypoints,
+      start: connector.start,
+      end: connector.end,
+      dash: connector.dash,
+      color: connector.color,
+      provenance: connector.provenance,
     }));
   return {
-    id: `custom-${Date.now().toString(36)}`,
+    id: `custom-${randomUUID().slice(0, 8)}`,
     title: title.trim() || "Custom item",
     tags,
     objects,
@@ -320,7 +364,9 @@ export const saveProjectLibraryItem = (item: ILibraryItem) => {
   const items = existing.items.filter(entry => entry.id !== item.id);
   items.push(item);
   const next: ILibraryPack = { ...existing, items };
-  writeFileSync(path, JSON.stringify(next, null, 2) + "\n");
+  const temp = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(temp, JSON.stringify(next, null, 2) + "\n");
+  renameSync(temp, path);
   return item;
 };
 
@@ -330,6 +376,8 @@ export const deleteProjectLibraryItem = (itemId: string) => {
   if (!existing) return false;
   const items = existing.items.filter(item => item.id !== itemId);
   if (items.length === existing.items.length) return false;
-  writeFileSync(path, JSON.stringify({ ...existing, items }, null, 2) + "\n");
+  const temp = `${path}.${randomUUID()}.tmp`;
+  writeFileSync(temp, JSON.stringify({ ...existing, items }, null, 2) + "\n");
+  renameSync(temp, path);
   return true;
 };

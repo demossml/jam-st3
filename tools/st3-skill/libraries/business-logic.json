@@ -29,10 +29,7 @@
           "text": "RULE / INVARIANT",
           "color": "shape-blue-tint",
           "provenance": {
-            "state": "proposed",
-            "codeRefs": [
-              "src/domain.ts#rule"
-            ]
+            "state": "proposed"
           }
         },
         {

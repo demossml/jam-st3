@@ -2184,6 +2184,18 @@ const boardPrimitive = definePrimitive({
       change("positions", positions, { reason: "arrange" });
     };
 
+    const updateWidget = (id: string, widget: NonNullable<BoardObject["widget"]>) => {
+      const state = store.get();
+      const object = state.doc.objects[id];
+      if (!object) return;
+      pushHistory();
+      change(
+        "doc",
+        { ...state.doc, objects: { ...state.doc.objects, [id]: { ...object, widget } } },
+        { reason: "editing" },
+      );
+    };
+
     const setProvenance = (next: "proposed" | "implemented") => {
       const state = store.get();
       const ids = new Set(state.selected);
@@ -4299,6 +4311,7 @@ const boardPrimitive = definePrimitive({
       redrawScope,
       beginSectionMove,
       setLocked,
+      updateWidget,
       setProvenance,
       setHidden,
       showHidden,

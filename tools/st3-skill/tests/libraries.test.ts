@@ -23,14 +23,17 @@ const board = () => {
 describe("libraries", () => {
   it("lists built-in packs and preserves codeRefs on insert", async () => {
     assert.ok(listLibraryItems({ query: "kotlin" }).length > 0);
-    const item = getLibraryItem("apk-flow");
-    assert.ok(item?.item.objects.some(object => object.provenance?.codeRefs?.length));
     const { client, get } = board();
-    const result = await callTool({ board: client, allowWrite: true }, "library_insert", { docId: "doc", itemId: "apk-flow", tabId: "tab-1" }) as { objectIds: string[] };
-    assert.equal(result.objectIds.length, 3);
-    const inserted = result.objectIds.map(id => get().doc.objects[id]!);
-    assert.ok(inserted.some(object => object.provenance?.codeRefs?.includes("src/ProductConfigCache.kt#ProductConfigCache")));
-    assert.ok(get().doc.tabs?.[0]?.objectIds.length === 3);
+    const first = await callTool({ board: client, allowWrite: true }, "library_insert", { docId: "doc", itemId: "apk-flow", tabId: "tab-1" }) as { objectIds: string[]; connectorIds: string[] };
+    const second = await callTool({ board: client, allowWrite: true }, "library_insert", { docId: "doc", itemId: "apk-flow", tabId: "tab-1" }) as { objectIds: string[]; connectorIds: string[] };
+    assert.equal(first.objectIds.length, 3);
+    assert.ok(get().doc.tabs?.[0]?.objectIds.length === 6);
+    const ids = get().doc.connectors.map(connector => connector.id);
+    assert.equal(new Set(ids).size, ids.length);
+    const y = get().positions[second.objectIds[0]!]!.y;
+    assert.ok(y < 400);
+    const custom = await callTool({ board: client, allowWrite: true }, "library_create_from_selection", { docId: "doc", objectIds: ["a"], title: "With ref", save: false }) as { item: { objects: Array<{ provenance?: { codeRefs?: string[] } }> } };
+    assert.deepEqual(custom.item.objects[0]?.provenance?.codeRefs, ["src/a.ts#A"]);
   });
   it("creates project library from selection and deletes it", async () => {
     process.env.ST3_LIBRARIES_DIR = mkdtempSync(join(tmpdir(), "st3-libs-"));

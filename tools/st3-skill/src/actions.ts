@@ -912,6 +912,8 @@ export const createActionHandler = (deps: IActionDeps) => {
  const presenterId = textField(body, "presenterId") || "user";
  const presenterName = textField(body, "presenterName") || "Presenter";
  const mode = body.mode === "follow-agent" ? "follow-agent" : "presenter";
+ const existing = getPresentSession(deps.db, docId);
+ if (existing && existing.presenterId !== presenterId) throw new ActionError(409, "present_session_owned_by_another");
  const session = startPresentSession(deps.db, { docId, tabId, presenterId, presenterName, mode, ttlMs: typeof body.ttlMs === "number" ? body.ttlMs : undefined });
  deps.onEvent?.({ type: "present.start", docId, tabId, session });
  json(response, 200, { ok: true, session });
@@ -919,6 +921,9 @@ export const createActionHandler = (deps: IActionDeps) => {
  if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
  const docId = textField(body, "docId");
  if (!docId) throw new ActionError(400, "docId required");
+ const presenterId = textField(body, "presenterId") || "user";
+ const existing = getPresentSession(deps.db, docId);
+ if (existing && existing.presenterId !== presenterId) throw new ActionError(403, "presenter_mismatch");
  stopPresentSession(deps.db, docId);
  deps.onEvent?.({ type: "present.stop", docId, tabId: null });
  json(response, 200, { ok: true });
@@ -927,6 +932,9 @@ export const createActionHandler = (deps: IActionDeps) => {
  const docId = textField(body, "docId");
  const viewport = body.viewport && typeof body.viewport === "object" ? body.viewport as { x: number; y: number; zoom: number } : null;
  if (!docId || !viewport) throw new ActionError(400, "docId and viewport required");
+ const current = getPresentSession(deps.db, docId);
+ if (!current) throw new ActionError(409, "present_session_not_found");
+ if (current.presenterId !== (textField(body, "presenterId") || "user")) throw new ActionError(403, "presenter_mismatch");
  const session = updatePresentSession(deps.db, docId, { viewport });
  if (!session) throw new ActionError(409, "present_session_not_found");
  deps.onEvent?.({ type: "present.viewport", docId, tabId: session.tabId, viewport });
@@ -936,6 +944,9 @@ export const createActionHandler = (deps: IActionDeps) => {
  const docId = textField(body, "docId");
  const objectIds = Array.isArray(body.objectIds) ? body.objectIds.map(String).slice(0, 50) : [];
  if (!docId) throw new ActionError(400, "docId required");
+ const current = getPresentSession(deps.db, docId);
+ if (!current) throw new ActionError(409, "present_session_not_found");
+ if (current.presenterId !== (textField(body, "presenterId") || "user")) throw new ActionError(403, "presenter_mismatch");
  const session = updatePresentSession(deps.db, docId, { spotlightObjectIds: objectIds });
  if (!session) throw new ActionError(409, "present_session_not_found");
  deps.onEvent?.({ type: "present.spotlight", docId, tabId: session.tabId, objectIds });

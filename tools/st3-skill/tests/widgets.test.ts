@@ -3,6 +3,7 @@ import { describe, it } from "vitest";
 import type { IBoardClient } from "../src/board/client";
 import type { IBoardSnapshot } from "../src/protocol/types";
 import { callTool } from "../src/mcp/tools";
+import { assertWidgetType } from "../src/board/widgets";
 
 const initial = (): IBoardSnapshot => ({
   doc: {
@@ -62,9 +63,9 @@ describe("structured widgets", () => {
     }) as { widget: { title: string } };
     assert.equal(updated.widget.title, "Audit findings");
     const source = await callTool(context, "board_widget_set_source", {
-      docId: "doc", objectId: created.objectId, source: { type: "findings" },
+      docId: "doc", objectId: created.objectId, source: { type: "tab", tabId: "tab-1" },
     }) as { source: { type: string } };
-    assert.equal(source.source.type, "findings");
+    assert.equal(source.source.type, "tab");
   });
 
   it("exports sequence to mermaid and rejects non-widget", async () => {
@@ -85,6 +86,45 @@ describe("structured widgets", () => {
     await assert.rejects(
       () => callTool(context, "board_widget_get", { docId: "doc", objectId: "missing" }),
       /widget_not_found/,
+    );
+  });
+});
+
+describe("widget edge cases", () => {
+  it("rejects prototype type and merges data on update", async () => {
+    assert.throws(() => assertWidgetType("toString"), /widget_type_invalid/);
+    const { client, get } = board();
+    const context = { board: client, allowWrite: true };
+    const created = await callTool(context, "board_widget_create", {
+      docId: "doc",
+      type: "table",
+      data: { columns: [{ key: "id" }], rows: [{ id: "1", cells: { id: "1" } }] },
+    }) as { objectId: string };
+    await callTool(context, "board_widget_update", {
+      docId: "doc", objectId: created.objectId, data: { title: "extra" },
+    });
+    const widget = get().doc.objects[created.objectId]?.widget;
+    assert.equal(widget?.data.title, "extra");
+    assert.ok(Array.isArray(widget?.data.columns));
+  });
+  it("materializes tab source and merges nested mindmap in export", async () => {
+    const { client, get } = board();
+    const context = { board: client, allowWrite: true };
+    const created = await callTool(context, "board_widget_create", {
+      docId: "doc", tabId: "tab-1", type: "table", data: { columns: [], rows: [] },
+    }) as { objectId: string };
+    await callTool(context, "board_widget_set_source", {
+      docId: "doc", objectId: created.objectId, source: { type: "tab", tabId: "tab-1" },
+    });
+    assert.ok(Array.isArray(get().doc.objects[created.objectId]?.widget?.data.rows));
+    const mindmap = await callTool(context, "board_widget_create", {
+      docId: "doc", type: "mindmap", data: { root: { text: "Root", children: [{ text: "Child", children: [{ text: "Grandchild" }] }] } },
+    }) as { objectId: string };
+    const exported = await callTool(context, "board_widget_export", { docId: "doc", objectId: mindmap.objectId }) as { content: string };
+    assert.match(exported.content, /Grandchild/);
+    await assert.rejects(
+      () => callTool(context, "board_widget_create", { docId: "doc", tabId: "missing", type: "table", data: {} }),
+      /tab_not_found/,
     );
   });
 });

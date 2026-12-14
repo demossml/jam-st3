@@ -23,10 +23,7 @@
           "text": "APK / ProductConfigCache",
           "color": "shape-gray-tint",
           "provenance": {
-            "state": "proposed",
-            "codeRefs": [
-              "src/ProductConfigCache.kt#ProductConfigCache"
-            ]
+            "state": "proposed"
           }
         },
         {
@@ -35,10 +32,7 @@
           "text": "SellLauncher",
           "color": "shape-gray-tint",
           "provenance": {
-            "state": "proposed",
-            "codeRefs": [
-              "src/SellLauncher.kt#SellLauncher"
-            ]
+            "state": "proposed"
           }
         },
         {
@@ -47,10 +41,7 @@
           "text": "FiscalDiscount",
           "color": "shape-gray-tint",
           "provenance": {
-            "state": "proposed",
-            "codeRefs": [
-              "src/FiscalDiscount.kt#FiscalDiscount"
-            ]
+            "state": "proposed"
           }
         }
       ],

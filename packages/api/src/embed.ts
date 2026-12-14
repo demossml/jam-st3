@@ -87,3 +87,22 @@ export const verifyEmbedToken = async (
     return null;
   }
 };
+
+export const filterEmbedSnapshot = (
+  snapshot: import("@uikit/protocol").IBoardSnapshot,
+  tabId: string | null,
+): import("@uikit/protocol").IBoardSnapshot | null => {
+  if (!tabId) return structuredClone(snapshot);
+  const tab = snapshot.doc.tabs?.find(item => item.id === tabId);
+  if (!tab) return null;
+  const allowed = new Set(tab.objectIds);
+  if (snapshot.doc.objects[tab.id]) allowed.add(tab.id);
+  const next = structuredClone(snapshot);
+  next.doc.objects = Object.fromEntries(Object.entries(next.doc.objects).filter(([id]) => allowed.has(id)));
+  next.doc.sizes = Object.fromEntries(Object.entries(next.doc.sizes).filter(([id]) => allowed.has(id)));
+  next.positions = Object.fromEntries(Object.entries(next.positions).filter(([id]) => allowed.has(id)));
+  next.doc.order = next.doc.order.filter(id => allowed.has(id));
+  next.doc.connectors = next.doc.connectors.filter(connector => allowed.has(connector.from.objectId) && allowed.has(connector.to.objectId));
+  next.doc.tabs = [tab];
+  return next;
+};

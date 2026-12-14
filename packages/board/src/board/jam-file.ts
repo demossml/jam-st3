@@ -4,6 +4,7 @@ export type JamFileAsset = {
   id: string;
   mime: string;
   path: string;
+  dataBase64?: string;
 };
 
 export type JamFile = {
@@ -20,6 +21,16 @@ export const exportJamFile = (
   snapshot: BoardStateDoc,
   options: { docId?: string; assets?: JamFileAsset[] } = {},
 ): string => {
+  const inlineAssets: JamFileAsset[] = [];
+  let assetIndex = 0;
+  for (const [objectId, object] of Object.entries(snapshot.doc.objects)) {
+    const html = (object as { html?: unknown }).html;
+    if (typeof html !== "string") continue;
+    const matches = html.matchAll(/data:([^;]+);base64,([A-Za-z0-9+/=]+)/g);
+    for (const match of matches) {
+      inlineAssets.push({ id: `inline-${assetIndex++}`, mime: match[1] ?? "application/octet-stream", path: `objects/${objectId}`, dataBase64: match[2] ?? "" });
+    }
+  }
   const file: JamFile = {
     format: "jam-board",
     version: 1,
@@ -27,7 +38,7 @@ export const exportJamFile = (
     docId: options.docId,
     title: snapshot.doc.title,
     snapshot,
-    assets: options.assets ?? [],
+    assets: [...(options.assets ?? []), ...inlineAssets],
   };
   return JSON.stringify(file, null, 2);
 };
@@ -62,6 +73,12 @@ export const importJamFile = (
   for (const id of snapshot.doc.order) {
     if (!snapshot.doc.objects[id] || !snapshot.doc.sizes?.[id]) {
       throw new Error(`jam_file_missing_object:${id}`);
+    }
+  }
+  const objectIds = new Set(snapshot.doc.order);
+  for (const connector of snapshot.doc.connectors ?? []) {
+    if (!objectIds.has(connector.from.objectId) || !objectIds.has(connector.to.objectId)) {
+      throw new Error(`jam_file_dangling_connector:${connector.id}`);
     }
   }
   return {
