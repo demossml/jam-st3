@@ -1,0 +1,100 @@
+{
+  "id": "p1",
+  "version": 1,
+  "title": "P1 board experience",
+  "items": [
+    {
+      "id": "widgets",
+      "title": "Structured widgets",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/widgets.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/board/widgets.ts",
+          "packages/board/src/board/BoardApp.tsx",
+          "packages/protocol/src/index.ts"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "libraries",
+      "title": "Domain libraries and insert engine",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/libraries.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/libraries/library.ts",
+          "tools/st3-skill/libraries/index.json"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "embed",
+      "title": "Embed tokens and read-only embed surface",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "packages/api/tests/embed.test.ts"
+        ],
+        "files": [
+          "packages/api/src/embed.ts",
+          "packages/api/src/embed-routes.ts",
+          "packages/app/src/embed-page.tsx"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "present",
+      "title": "Present and follow mode",
+      "status": "verified",
+      "evidence": {
+        "tests": [
+          "tools/st3-skill/tests/present.test.ts"
+        ],
+        "files": [
+          "tools/st3-skill/src/present.ts",
+          "tools/st3-skill/src/actions.ts",
+          "packages/board/src/board/BoardApp.tsx"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "offline",
+      "title": "Offline/.jam/E2EE/PWA foundations",
+      "status": "implemented",
+      "evidence": {
+        "tests": [
+          "packages/board/tests/jam-file.test.ts"
+        ],
+        "files": [
+          "packages/board/src/board/jam-file.ts",
+          "packages/board/src/board/e2ee.ts",
+          "packages/board/src/board/offline-store.ts",
+          "packages/app/public/sw.js"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    },
+    {
+      "id": "self-host",
+      "title": "Self-host pilot compose",
+      "status": "implemented",
+      "evidence": {
+        "tests": [],
+        "files": [
+          "deploy/self-host/docker-compose.yml",
+          "deploy/self-host/README.md"
+        ]
+      },
+      "updatedAt": "2026-12-15"
+    }
+  ]
+}

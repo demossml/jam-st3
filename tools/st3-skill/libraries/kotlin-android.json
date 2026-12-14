@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "kotlin-android",
+  "version": 1,
+  "title": "Kotlin / Android",
+  "category": "code",
+  "tags": [
+    "kotlin",
+    "android"
+  ],
+  "items": [
+    {
+      "id": "apk-flow",
+      "title": "APK flow",
+      "tags": [
+        "kotlin",
+        "android"
+      ],
+      "objects": [
+        {
+          "id": "app",
+          "kind": "rect",
+          "text": "APK / ProductConfigCache",
+          "color": "shape-gray-tint",
+          "provenance": {
+            "state": "proposed",
+            "codeRefs": [
+              "src/ProductConfigCache.kt#ProductConfigCache"
+            ]
+          }
+        },
+        {
+          "id": "launcher",
+          "kind": "rect",
+          "text": "SellLauncher",
+          "color": "shape-gray-tint",
+          "provenance": {
+            "state": "proposed",
+            "codeRefs": [
+              "src/SellLauncher.kt#SellLauncher"
+            ]
+          }
+        },
+        {
+          "id": "discount",
+          "kind": "rect",
+          "text": "FiscalDiscount",
+          "color": "shape-gray-tint",
+          "provenance": {
+            "state": "proposed",
+            "codeRefs": [
+              "src/FiscalDiscount.kt#FiscalDiscount"
+            ]
+          }
+        }
+      ],
+      "connectors": [
+        {
+          "id": "c1",
+          "from": "app",
+          "to": "launcher"
+        },
+        {
+          "id": "c2",
+          "from": "launcher",
+          "to": "discount"
+        }
+      ]
+    }
+  ]
+}

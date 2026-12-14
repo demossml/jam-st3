@@ -22,7 +22,8 @@ export type ObjectKind =
   | "diamond"
   | "text"
   | "image"
-  | "section";
+  | "section"
+  | "widget";
 
 export type StickerColorId =
   | "sticker-white"
@@ -153,6 +154,7 @@ export type BoardObject = {
   parentId?: string;
   expansion?: import("@uikit/protocol").IExpansionRef;
   expansionChild?: { status: "draft" | "stable" | "changed" | "removed" | "error" };
+  widget?: { type: "table" | "mindmap" | "timeline" | "sequence" | "wireframe"; version?: number; title?: string; data: Record<string, unknown> };
 };
 
 const LEGACY_STICKER: Record<string, StickerColorId> = {
@@ -552,6 +554,7 @@ export const KIND_LABEL: Record<ObjectKind, string> = {
   text: "Text",
   image: "Image",
   section: "Section",
+  widget: "Widget",
 };
 
 export const DEFAULT_SIZE: Record<ObjectKind, Size> = {
@@ -562,6 +565,7 @@ export const DEFAULT_SIZE: Record<ObjectKind, Size> = {
   text: { width: 320, height: 40 },
   image: { width: 320, height: 240 },
   section: { width: 640, height: 420 },
+  widget: { width: 440, height: 280 },
 };
 
 export const MIN_SIZE: Record<ObjectKind, Size> = {
@@ -572,6 +576,7 @@ export const MIN_SIZE: Record<ObjectKind, Size> = {
   text: { width: 80, height: 24 },
   image: { width: 40, height: 40 },
   section: { width: 240, height: 160 },
+  widget: { width: 220, height: 140 },
 };
 
 const seedDoc = (): BoardDoc => ({

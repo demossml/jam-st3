@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "packs": [
+    "api-db-queue",
+    "business-logic",
+    "kotlin-android",
+    "security-audit",
+    "typescript-backend"
+  ]
+}

@@ -4,3 +4,7 @@ export type { BoardRole, BoardUser, IBoardCloud } from "./board/BoardApp";
 export type { BoardDoc, BoardStateDoc, Point } from "./board/model";
 export { withTimeout } from "./board/with-timeout";
 export { timeoutSignal } from "./board/abort";
+export { exportJamFile, importJamFile } from "./board/jam-file";
+export type { JamFile, JamFileAsset } from "./board/jam-file";
+export { encryptBoardSnapshot, decryptBoardSnapshot } from "./board/e2ee";
+export type { EncryptedBoardEnvelope } from "./board/e2ee";

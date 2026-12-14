@@ -452,9 +452,22 @@ background retry worker scheduling is a deployment concern.
 
 ---
 
+## Structured widgets, embed, offline and present
+
+P1 adds:
+
+- **structured widgets**: `widget` objects with `table`, `mindmap`, `timeline`, `sequence`, `wireframe`; MCP tools `board_widget_*`; UI renderer in BoardApp;
+- **libraries**: curated domain packs in `tools/st3-skill/libraries`, `library_*` MCP tools, insertion preserves `provenance.codeRefs`;
+- **embed board**: `/embed/:docId?token=...` read-only surface, signed short-lived embed tokens (`/api/docs/:id/embed-token`), public token snapshot endpoint, live refresh;
+- **present/follow**: presenter sessions in bridge SQLite, SSE events `present.start/viewport/spotlight/stop`, MCP `board_present_*` / `board_follow`, UI present bar and viewport following;
+- **offline/local-first foundations**: `.jam` export/import (`exportJamFile` / `importJamFile`), IndexedDB snapshot/outbox helpers, E2EE envelope (`encryptBoardSnapshot` / `decryptBoardSnapshot`), PWA service worker;
+- **self-host pilot**: `deploy/self-host/docker-compose.yml` and README.
+
+Offline sync/conflict UI, embed edit/action bar, library palette UI and SQLite/Postgres production self-host remain follow-up work.
+
 ## What the agent gets
 
-St3 exposes **90 MCP tools**.
+St3 exposes **105 MCP tools**.
 
 ### Read, plan and draw
 

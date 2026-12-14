@@ -138,7 +138,7 @@ st3 selfcheck --file selfcheck.json
 
 ## What the agent gets
 
-### MCP tools (90)
+### MCP tools (105)
 
 | Tool | Purpose |
 |---|---|
@@ -796,6 +796,19 @@ existing tab matches.
 
 External writes are classified as high risk in the approval policy. Tokens are
 encrypted in the API Worker; MCP never receives raw tokens from listings.
+
+## Structured widgets, embed, offline and present
+
+P1 adds:
+
+- **structured widgets**: `widget` objects with `table`, `mindmap`, `timeline`, `sequence`, `wireframe`; MCP tools `board_widget_*`; UI renderer in BoardApp;
+- **libraries**: curated domain packs in `tools/st3-skill/libraries`, `library_*` MCP tools, insertion preserves `provenance.codeRefs`;
+- **embed board**: `/embed/:docId?token=...` read-only surface, signed short-lived embed tokens (`/api/docs/:id/embed-token`), public token snapshot endpoint, live refresh;
+- **present/follow**: presenter sessions in bridge SQLite, SSE events `present.start/viewport/spotlight/stop`, MCP `board_present_*` / `board_follow`, UI present bar and viewport following;
+- **offline/local-first foundations**: `.jam` export/import (`exportJamFile` / `importJamFile`), IndexedDB snapshot/outbox helpers, E2EE envelope (`encryptBoardSnapshot` / `decryptBoardSnapshot`), PWA service worker;
+- **self-host pilot**: `deploy/self-host/docker-compose.yml` and README.
+
+Offline sync/conflict UI, embed edit/action bar, library palette UI and SQLite/Postgres production self-host remain follow-up work.
 
 ## Analysis skill
 

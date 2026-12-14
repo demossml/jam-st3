@@ -21,6 +21,7 @@ import { oauthRoutes } from "./oauth";
 import { spriteProxy } from "./sprites";
 import { integrationRoutes } from "./integrations/routes";
 import { integrationWebhookRoutes } from "./integrations/webhooks";
+import { embedRoutes } from "./embed-routes";
 
 type Role = "owner" | "editor" | "viewer";
 type ShareRole = "editor" | "viewer" | "private";
@@ -1850,6 +1851,7 @@ const app = new Hono<AppEnv>()
   .route("/api/auth", authRoutes)
   .route("/api/auth/oauth", oauthRoutes)
   .route("/api/integrations/webhook", integrationWebhookRoutes)
+  .route("/api", embedRoutes)
   .use("/api/*", async (c, next) => {
     const user = await resolveUser(c);
     if (!user) return c.json({ error: "Auth not configured" }, 500);

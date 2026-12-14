@@ -1,0 +1,70 @@
+{
+  "schema": 1,
+  "id": "business-logic",
+  "version": 1,
+  "title": "Business logic",
+  "category": "business-logic",
+  "tags": [
+    "rules",
+    "tests"
+  ],
+  "items": [
+    {
+      "id": "rule-invariant",
+      "title": "Rule + invariant + test",
+      "tags": [
+        "rule",
+        "invariant"
+      ],
+      "objects": [
+        {
+          "id": "input",
+          "kind": "rect",
+          "text": "INPUT / precondition",
+          "color": "shape-gray-tint"
+        },
+        {
+          "id": "rule",
+          "kind": "rect",
+          "text": "RULE / INVARIANT",
+          "color": "shape-blue-tint",
+          "provenance": {
+            "state": "proposed",
+            "codeRefs": [
+              "src/domain.ts#rule"
+            ]
+          }
+        },
+        {
+          "id": "error",
+          "kind": "diamond",
+          "text": "ERROR / edge case",
+          "color": "shape-red-tint"
+        },
+        {
+          "id": "test",
+          "kind": "rect",
+          "text": "Linked test",
+          "color": "shape-green-tint"
+        }
+      ],
+      "connectors": [
+        {
+          "id": "c1",
+          "from": "input",
+          "to": "rule"
+        },
+        {
+          "id": "c2",
+          "from": "rule",
+          "to": "error"
+        },
+        {
+          "id": "c3",
+          "from": "rule",
+          "to": "test"
+        }
+      ]
+    }
+  ]
+}

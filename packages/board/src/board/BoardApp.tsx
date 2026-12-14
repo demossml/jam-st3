@@ -624,6 +624,61 @@ function DiamondBackground({ object }: { object: BoardObjectModel }) {
   );
 }
 
+function WidgetView({ object }: { object: BoardObjectModel }) {
+  const widget = object.widget;
+  if (!widget) return <div className="board-widget board-widget--empty">Widget data is missing</div>;
+  const data = widget.data ?? {};
+  const title = widget.title || object.text || widget.type;
+  const columns = Array.isArray(data.columns) ? data.columns as Array<{ key?: string; label?: string }> : [];
+  const rows = Array.isArray(data.rows) ? data.rows as Array<Record<string, unknown>> : [];
+  const items = Array.isArray(data.items) ? data.items as Array<Record<string, unknown>> : [];
+  const messages = Array.isArray(data.messages) ? data.messages as Array<Record<string, unknown>> : [];
+  const participants = Array.isArray(data.participants) ? data.participants as Array<Record<string, unknown>> : [];
+  const elements = Array.isArray(data.elements) ? data.elements as Array<Record<string, unknown>> : [];
+  const root = data.root && typeof data.root === "object" ? data.root as { text?: string; children?: unknown[] } : null;
+  return (
+    <div className={`board-widget board-widget--${widget.type}`}>
+      <div className="board-widget-title">{title}</div>
+      {widget.type === "table" ? (
+        <div className="board-widget-table-wrap">
+          <table className="board-widget-table">
+            {columns.length ? <thead><tr>{columns.map(column => <th key={column.key ?? column.label}>{column.label ?? column.key}</th>)}</tr></thead> : null}
+            <tbody>
+              {rows.slice(0, 80).map((row, rowIndex) => {
+                const cells = row.cells && typeof row.cells === "object" ? row.cells as Record<string, unknown> : row;
+                const keys = columns.length ? columns.map(column => column.key ?? "") : Object.keys(cells).slice(0, 8);
+                return <tr key={String(row.id ?? rowIndex)}>{keys.map(key => <td key={key}>{String(cells[key] ?? "")}</td>)}</tr>;
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+      {widget.type === "mindmap" ? (
+        <div className="board-widget-mindmap">
+          {root ? <strong>{root.text ?? "Root"}</strong> : null}
+          {root?.children ? (root.children as Array<{ text?: string }>).slice(0, 40).map((child, index) => <div key={index} className="board-widget-mindmap-item">• {child.text ?? ""}</div>) : null}
+        </div>
+      ) : null}
+      {widget.type === "timeline" ? (
+        <div className="board-widget-list">
+          {items.slice(0, 50).map((item, index) => <div key={String(item.id ?? index)}><strong>{String(item.title ?? "")}</strong><span>{String(item.start ?? "")}{item.end ? ` — ${String(item.end)}` : ""}</span></div>)}
+        </div>
+      ) : null}
+      {widget.type === "sequence" ? (
+        <div className="board-widget-sequence">
+          <div className="board-widget-participants">{participants.map((participant, index) => <span key={String(participant.id ?? index)}>{String(participant.label ?? participant.id ?? "")}</span>)}</div>
+          {messages.slice(0, 60).map((message, index) => <div key={index} className="board-widget-message">{String(message.from ?? "")} → {String(message.to ?? "")}: {String(message.label ?? "")}</div>)}
+        </div>
+      ) : null}
+      {widget.type === "wireframe" ? (
+        <div className="board-widget-wireframe">
+          {elements.slice(0, 60).map((element, index) => <div key={index} className={`board-widget-element board-widget-element--${String(element.type ?? "block")}`}>{String(element.text ?? element.type ?? "")}</div>)}
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function ObjectContent({
   object,
   api,
@@ -631,6 +686,9 @@ function ObjectContent({
   object: BoardObjectModel;
   api: BoardApi;
 }) {
+  if (object.kind === "widget") {
+    return <WidgetView object={object} />;
+  }
   if (object.kind === "section") {
     return (
       <div className="board-section-content">
@@ -5015,6 +5073,8 @@ function BoardSurface({
   const [activeSection, setActiveSection] = React.useState<string | null>(null);
   const [boardTabs, setBoardTabs] = React.useState<ISectionTab[]>([]);
   const [identityNotice, setIdentityNotice] = React.useState<string | null>(null);
+  const [presentSession, setPresentSession] = React.useState<{ presenterName: string; tabId: string; spotlightObjectIds?: string[]; mode?: string } | null>(null);
+  const [followPresenter, setFollowPresenter] = React.useState(true);
   const [templateOpen, setTemplateOpen] = React.useState(false);
   const [templateList, setTemplateList] = React.useState<Array<{ id: string; title: string; description: string; category: string; objects: number }>>([]);
   const [templateDetail, setTemplateDetail] = React.useState<{ id: string; title: string; description: string; objects: number; connectors: number; variables: Array<{ key: string; label: string; type: string; required?: boolean; default?: string; choices?: string[] }> } | null>(null);
@@ -5061,6 +5121,48 @@ function BoardSurface({
           }
           setIdentityNotice(null);
           void refresh(data.tabId ?? null);
+        } catch { /* ignore malformed event */ }
+      });
+      source.addEventListener("present.start", event => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { docId?: string; session?: { presenterName?: string; tabId?: string; spotlightObjectIds?: string[]; mode?: string } };
+          if (data.docId && data.docId !== docId) return;
+          if (data.session) {
+            setPresentSession({ presenterName: data.session.presenterName ?? "Presenter", tabId: data.session.tabId ?? "", spotlightObjectIds: data.session.spotlightObjectIds ?? [], mode: data.session.mode });
+            setFollowPresenter(true);
+            if (data.session.tabId) void refresh(data.session.tabId);
+          }
+        } catch { /* ignore malformed event */ }
+      });
+      source.addEventListener("present.viewport", event => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { docId?: string; viewport?: { x: number; y: number; zoom: number } };
+          if (data.docId && data.docId !== docId) return;
+          if (data.viewport && followPresenter) {
+            api.viewport.setViewport(data.viewport, { reason: "imperative" });
+          }
+        } catch { /* ignore malformed event */ }
+      });
+      source.addEventListener("present.spotlight", event => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { docId?: string; objectIds?: string[] };
+          if (data.docId && data.docId !== docId) return;
+          setPresentSession(current => current ? { ...current, spotlightObjectIds: data.objectIds ?? [] } : current);
+          if (followPresenter && data.objectIds?.[0]) api.selectObject(data.objectIds[0]);
+        } catch { /* ignore malformed event */ }
+      });
+      source.addEventListener("present.follow", event => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { docId?: string };
+          if (data.docId && data.docId !== docId) return;
+          setFollowPresenter(true);
+        } catch { /* ignore malformed event */ }
+      });
+      source.addEventListener("present.stop", event => {
+        try {
+          const data = JSON.parse((event as MessageEvent).data) as { docId?: string };
+          if (data.docId && data.docId !== docId) return;
+          setPresentSession(null);
         } catch { /* ignore malformed event */ }
       });
     }
@@ -6450,6 +6552,14 @@ function BoardSurface({
           <div className="board-identity-warning" role="alert">
             {identityNotice}
             <button type="button" onClick={() => setIdentityNotice(null)}>×</button>
+          </div>
+        ) : null}
+        {presentSession ? (
+          <div className="board-present-bar" role="status">
+            <strong>{presentSession.presenterName}</strong>
+            <span>{followPresenter ? "Following" : "Not following"}</span>
+            {!followPresenter ? <button type="button" onClick={() => setFollowPresenter(true)}>Follow</button> : <button type="button" onClick={() => setFollowPresenter(false)}>Leave follow</button>}
+            <button type="button" onClick={() => { setPresentSession(null); void fetch(`${bridgeUrl}/st3/present/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId }) }).catch(() => undefined); }}>Stop</button>
           </div>
         ) : null}
         <AdaptiveGrid

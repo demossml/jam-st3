@@ -1,6 +1,7 @@
 # P1 implementation plan: agent-native board experience
 
-Status: proposed
+Status: implemented core (widgets, libraries, embed, present/follow, offline foundations)
+Residual: full offline sync/conflict UI, embed edit/action bar, library palette UI, production self-host adapter.
 Scope: P1 items 6-10 from `docs/competitor-analysis.md`:
 1. Inline board in chat/agent UI
 2. Offline / local-first / self-host

@@ -1,0 +1,71 @@
+{
+  "schema": 1,
+  "id": "typescript-backend",
+  "version": 1,
+  "title": "TypeScript / Backend",
+  "category": "code",
+  "tags": [
+    "typescript",
+    "backend",
+    "node"
+  ],
+  "items": [
+    {
+      "id": "api-flow",
+      "title": "API flow",
+      "tags": [
+        "api",
+        "ts"
+      ],
+      "objects": [
+        {
+          "id": "client",
+          "kind": "rect",
+          "text": "Client",
+          "color": "shape-gray-tint"
+        },
+        {
+          "id": "route",
+          "kind": "rect",
+          "text": "Route / validator",
+          "color": "shape-blue-tint",
+          "provenance": {
+            "state": "proposed",
+            "codeRefs": [
+              "src/api.ts#handler"
+            ]
+          }
+        },
+        {
+          "id": "db",
+          "kind": "rect",
+          "text": "DB / repository",
+          "color": "shape-gray-tint"
+        },
+        {
+          "id": "test",
+          "kind": "rect",
+          "text": "Tests",
+          "color": "shape-green-tint"
+        }
+      ],
+      "connectors": [
+        {
+          "id": "c1",
+          "from": "client",
+          "to": "route"
+        },
+        {
+          "id": "c2",
+          "from": "route",
+          "to": "db"
+        },
+        {
+          "id": "c3",
+          "from": "route",
+          "to": "test"
+        }
+      ]
+    }
+  ]
+}

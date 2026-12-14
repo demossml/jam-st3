@@ -8,6 +8,7 @@ const LoginPage = React.lazy(() =>
   import("./login").then(module => ({ default: module.LoginPage })),
 );
 const BoardPage = React.lazy(() => import("./board-page"));
+const EmbedPage = React.lazy(() => import("./embed-page").then(module => ({ default: module.EmbedPage })));
 
 const rawPath = window.location.pathname.replace(/\/+$/, "");
 const path = rawPath === "/docs" ? "/" : rawPath;
@@ -18,11 +19,15 @@ if (rawPath === "/docs") {
     `/${window.location.search}${window.location.hash}`,
   );
 }
+const embedMatch = /^\/embed\/([^/]+)$/.exec(path);
+const embedDocId = embedMatch?.[1] ? decodeURIComponent(embedMatch[1]) : undefined;
 const boardMatch = /^\/board(?:\/([^/]+))?$/.exec(path);
 const docId = boardMatch?.[1] ? decodeURIComponent(boardMatch[1]) : undefined;
 const newBoard = path === "/board/new";
 
-const route = newBoard ? (
+const route = embedDocId ? (
+  <EmbedPage docId={embedDocId} />
+) : newBoard ? (
   <BoardPage newBoard />
 ) : boardMatch ? (
   <BoardPage docId={docId} newBoard={false} />
@@ -45,3 +50,9 @@ createRoot(document.getElementById("root")!).render(
     </React.Suspense>
   </React.StrictMode>,
 );
+
+if (import.meta.env.PROD && "serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    void navigator.serviceWorker.register("/sw.js");
+  });
+}

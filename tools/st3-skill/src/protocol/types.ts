@@ -5,7 +5,8 @@ export type IBoardKind =
   | "diamond"
   | "text"
   | "image"
-  | "section";
+  | "section"
+  | "widget";
 
 export type IBoardSide = "n" | "e" | "s" | "w";
 export type IBoardJoin = "straight" | "curve" | "elbow";
@@ -46,6 +47,12 @@ export type IBoardObject = {
   expansion?: IExpansionRef;
   expansionChild?: { status: "draft" | "stable" | "changed" | "removed" | "error" };
   html?: string;
+  widget?: {
+    type: "table" | "mindmap" | "timeline" | "sequence" | "wireframe";
+    version?: number;
+    title?: string;
+    data: Record<string, unknown>;
+  };
 };
 
 export type IBoardConnector = {

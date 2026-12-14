@@ -80,6 +80,9 @@ import { acquireLease, assertTabLeaseAvailable, listLeases, releaseLease, renewL
 import { getDecision, listDecisions, recordDecision } from "../decisions";
 import { buildTabReport } from "../integrations/report";
 import type { IIntegrationClient } from "../integrations/client";
+import { createWidgetObject, exportWidget, insertWidgetRows, setWidgetSource, updateWidgetObject, assertWidgetType } from "../board/widgets";
+import { createLibraryItemFromSelection, deleteProjectLibraryItem, getLibraryItem, insertLibraryItem, listLibraryItems, listLibraryPacks, saveProjectLibraryItem } from "../libraries/library";
+import { getPresentSession, startPresentSession, stopPresentSession, updatePresentSession } from "../present";
 import { findTemplateForRequest, getTemplate, listTemplates } from "../templates/catalog";
 import { instantiateTemplate, previewTemplate } from "../templates/instantiate";
 import {
@@ -101,22 +104,25 @@ export type IToolContext = {
   db?: DatabaseSync;
   noteWrite?: (docId: string, rev: number) => void;
   beginWrite?: (docId: string) => void;
-  onEvent?: (event: { type: string; docId: string; tabId: string | null; version?: number; eventId?: string }) => void;
+  onEvent?: (event: { type: string; docId: string; tabId?: string | null; version?: number; eventId?: string; [key: string]: unknown }) => void;
   integrations?: IIntegrationClient;
   requireApprovals?: boolean;
   allowApprovals?: boolean;
   ownerId?: string;
 };
 
-const emitTabEvent = async (context: IToolContext, docId: string, tabId: string | null, version?: number, eventId?: string) => {
-  context.onEvent?.({ type: "tab.activate", docId, tabId, version, eventId });
+const emitBridgeEvent = async (context: IToolContext, event: { type: string; docId: string; tabId?: string | null; [key: string]: unknown }) => {
+  context.onEvent?.(event);
   const port = process.env.BRIDGE_PORT ?? "8790";
   try {
     await fetch(`http://127.0.0.1:${port}/st3/events/publish`, {
       method: "POST", headers: { "content-type": "application/json" },
-      body: JSON.stringify({ docId, tabId, version, eventId }),
+      body: JSON.stringify(event),
     });
   } catch { /* event delivery is best-effort; UI has polling fallback */ }
+};
+const emitTabEvent = async (context: IToolContext, docId: string, tabId: string | null, version?: number, eventId?: string) => {
+  await emitBridgeEvent(context, { type: "tab.activate", docId, tabId, version, eventId });
 };
 
 export type IToolDefinition = {
@@ -961,6 +967,81 @@ const SCHEMAS: IToolDefinition[] = [
     name: "integration_notify",
     description: "Send a notification to Slack/Teams/Jira webhook.",
     inputSchema: { type: "object", properties: { connectionId: { type: "string" }, docId: { type: "string" }, text: { type: "string" }, url: { type: "string" }, level: { type: "string", enum: ["info", "warning", "critical"] }, actions: { type: "array", items: { type: "object" } }, idempotencyKey: { type: "string" } }, required: ["connectionId", "text"], additionalProperties: false },
+  },
+  {
+    name: "board_widget_create",
+    description: "Create a structured widget (table/mindmap/timeline/sequence/wireframe).",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, type: { type: "string", enum: ["table", "mindmap", "timeline", "sequence", "wireframe"] }, title: { type: "string" }, text: { type: "string" }, data: { type: "object" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" }, tabId: { type: "string" } }, required: ["docId", "type", "data"], additionalProperties: false },
+  },
+  {
+    name: "board_widget_update",
+    description: "Update a structured widget's type, title, data or size.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectId: { type: "string" }, type: { type: "string" }, title: { type: "string" }, text: { type: "string" }, data: { type: "object" }, width: { type: "number" }, height: { type: "number" } }, required: ["docId", "objectId"], additionalProperties: false },
+  },
+  {
+    name: "board_widget_get",
+    description: "Read one structured widget object.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectId: { type: "string" } }, required: ["docId", "objectId"], additionalProperties: false },
+  },
+  {
+    name: "board_widget_insert_rows",
+    description: "Append rows to a table widget.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectId: { type: "string" }, rows: { type: "array", items: { type: "object" } } }, required: ["docId", "objectId", "rows"], additionalProperties: false },
+  },
+  {
+    name: "board_widget_set_source",
+    description: "Set a dynamic data source for a widget (findings/rules/decisions/tab).",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectId: { type: "string" }, source: {} }, required: ["docId", "objectId", "source"], additionalProperties: false },
+  },
+  {
+    name: "board_widget_export",
+    description: "Export a widget as markdown, csv or mermaid.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectId: { type: "string" }, format: { type: "string", enum: ["markdown", "csv", "mermaid"] } }, required: ["docId", "objectId"], additionalProperties: false },
+  },
+  {
+    name: "library_list",
+    description: "List curated domain library items and packs.",
+    inputSchema: { type: "object", properties: { query: { type: "string" }, pack: { type: "string" }, tag: { type: "string" } }, additionalProperties: false },
+  },
+  {
+    name: "library_get",
+    description: "Get one library item with objects and connectors.",
+    inputSchema: { type: "object", properties: { itemId: { type: "string" } }, required: ["itemId"], additionalProperties: false },
+  },
+  {
+    name: "library_insert",
+    description: "Insert a library item into the board/active tab preserving codeRefs.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, itemId: { type: "string" }, tabId: { type: "string" }, x: { type: "number" }, y: { type: "number" } }, required: ["docId", "itemId"], additionalProperties: false },
+  },
+  {
+    name: "library_create_from_selection",
+    description: "Create a reusable library item from selected board objects.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectIds: { type: "array", items: { type: "string" } }, title: { type: "string" }, tags: { type: "array", items: { type: "string" } }, save: { type: "boolean" } }, required: ["docId", "objectIds", "title"], additionalProperties: false },
+  },
+  {
+    name: "library_delete",
+    description: "Delete a project library item.",
+    inputSchema: { type: "object", properties: { itemId: { type: "string" } }, required: ["itemId"], additionalProperties: false },
+  },
+  {
+    name: "board_present_start",
+    description: "Start a presenter/follow session on a tab.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, tabId: { type: "string" }, mode: { type: "string", enum: ["presenter", "follow-agent"] }, presenterName: { type: "string" }, ttlMs: { type: "number" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_present_stop",
+    description: "Stop the presenter session for a board.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+  },
+  {
+    name: "board_present_focus",
+    description: "Spotlight objects in the active presenter session.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectIds: { type: "array", items: { type: "string" } } }, required: ["docId", "objectIds"], additionalProperties: false },
+  },
+  {
+    name: "board_follow",
+    description: "Ask clients to follow the agent or a user.",
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, target: { type: "string", enum: ["agent", "user"] } }, required: ["docId"], additionalProperties: false },
   },
 ];
 
@@ -2617,8 +2698,224 @@ const integrationNotifyTool: IHandler = async (context, args) => {
   });
 };
 
+
+const widgetCreateTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const type = assertWidgetType(args.type);
+  const data = args.data && typeof args.data === "object" ? (args.data as Record<string, unknown>) : {};
+  const tabId = typeof args.tabId === "string"
+    ? args.tabId
+    : context.db
+      ? getActiveTab(context.db, docId)
+      : null;
+  const read = await context.board.read(docId);
+  const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+  const object = createWidgetObject(snapshot, {
+    type,
+    title: typeof args.title === "string" ? args.title : undefined,
+    text: typeof args.text === "string" ? args.text : undefined,
+    data,
+    x: typeof args.x === "number" ? args.x : undefined,
+    y: typeof args.y === "number" ? args.y : undefined,
+    width: typeof args.width === "number" ? args.width : undefined,
+    height: typeof args.height === "number" ? args.height : undefined,
+    tabId,
+  });
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, () => snapshot);
+  context.noteWrite?.(docId, result.rev);
+  return { ok: true, rev: result.rev, objectId: object.id, widget: object.widget };
+};
+
+const widgetUpdateTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+  const object = updateWidgetObject(snapshot, str(args, "objectId"), {
+    type: typeof args.type === "string" ? assertWidgetType(args.type) : undefined,
+    title: typeof args.title === "string" ? args.title : undefined,
+    text: typeof args.text === "string" ? args.text : undefined,
+    data: args.data && typeof args.data === "object" ? (args.data as Record<string, unknown>) : undefined,
+    width: typeof args.width === "number" ? args.width : undefined,
+    height: typeof args.height === "number" ? args.height : undefined,
+  });
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, () => snapshot);
+  context.noteWrite?.(docId, result.rev);
+  return { ok: true, rev: result.rev, objectId: object.id, widget: object.widget };
+};
+
+const widgetGetTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const objectId = str(args, "objectId");
+  const read = await context.board.read(docId);
+  const object = read.snapshot?.doc.objects[objectId];
+  if (!object) throw new Error("widget_not_found");
+  if (object.kind !== "widget") throw new Error("object_is_not_widget");
+  return { objectId, widget: object.widget, object };
+};
+
+const widgetInsertRowsTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const rows = Array.isArray(args.rows)
+    ? args.rows.filter((row): row is Record<string, unknown> => Boolean(row && typeof row === "object"))
+    : [];
+  const read = await context.board.read(docId);
+  const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+  const object = insertWidgetRows(snapshot, str(args, "objectId"), rows);
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, () => snapshot);
+  context.noteWrite?.(docId, result.rev);
+  return { ok: true, rev: result.rev, rows: Array.isArray(object.widget?.data.rows) ? object.widget?.data.rows.length : 0 };
+};
+
+const widgetSetSourceTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+  const object = setWidgetSource(snapshot, str(args, "objectId"), args.source);
+  context.beginWrite?.(docId);
+  const result = await context.board.write(docId, () => snapshot);
+  context.noteWrite?.(docId, result.rev);
+  return { ok: true, rev: result.rev, source: object.widget?.data.source };
+};
+
+const widgetExportTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const objectId = str(args, "objectId");
+  const format = args.format === "csv" || args.format === "mermaid" ? args.format : "markdown";
+  const read = await context.board.read(docId);
+  const object = read.snapshot?.doc.objects[objectId];
+  if (!object) throw new Error("widget_not_found");
+  return { objectId, format, content: exportWidget(object, format) };
+};
+
+
+const libraryListTool: IHandler = async (_context, args) => ({
+  packs: listLibraryPacks().map(pack => ({
+    id: pack.id, title: pack.title, category: pack.category, tags: pack.tags ?? [], items: pack.items.length,
+  })),
+  items: listLibraryItems({
+    query: typeof args.query === "string" ? args.query : undefined,
+    pack: typeof args.pack === "string" ? args.pack : undefined,
+    tag: typeof args.tag === "string" ? args.tag : undefined,
+  }),
+});
+
+const libraryGetTool: IHandler = async (_context, args) => {
+  const found = getLibraryItem(str(args, "itemId"));
+  if (!found) throw new Error("library_item_not_found");
+  return found;
+};
+
+const libraryInsertTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const snapshot = structuredClone(read.snapshot ?? emptySnapshot());
+  const tabId = typeof args.tabId === "string"
+    ? args.tabId
+    : context.db
+      ? getActiveTab(context.db, docId)
+      : null;
+  const result = insertLibraryItem(snapshot, str(args, "itemId"), {
+    x: typeof args.x === "number" ? args.x : undefined,
+    y: typeof args.y === "number" ? args.y : undefined,
+    tabId,
+  });
+  context.beginWrite?.(docId);
+  const written = await context.board.write(docId, () => snapshot);
+  context.noteWrite?.(docId, written.rev);
+  return { ok: true, rev: written.rev, ...result };
+};
+
+const libraryCreateFromSelectionTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const docId = docIdOf(args);
+  const read = await context.board.read(docId);
+  const objectIds = Array.isArray(args.objectIds) ? args.objectIds.map(String) : [];
+  const item = createLibraryItemFromSelection(
+    read.snapshot ?? emptySnapshot(),
+    objectIds,
+    str(args, "title"),
+    Array.isArray(args.tags) ? args.tags.map(String) : [],
+  );
+  const save = args.save !== false;
+  if (save) saveProjectLibraryItem(item);
+  return { item, saved: save };
+};
+
+const libraryDeleteTool: IHandler = async (context, args) => {
+  if (!context.allowWrite) throw new Error("writes disabled");
+  const deleted = deleteProjectLibraryItem(str(args, "itemId"));
+  return { ok: true, deleted };
+};
+
+
+const presentStartTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const docId = docIdOf(args);
+  const tabId = typeof args.tabId === "string" ? args.tabId : getActiveTab(context.db, docId) ?? "";
+  if (!tabId) throw new Error("tab_not_found");
+  const session = startPresentSession(context.db, {
+    docId,
+    tabId,
+    presenterId: context.ownerId ?? "agent",
+    presenterName: typeof args.presenterName === "string" ? args.presenterName : "Agent",
+    mode: args.mode === "follow-agent" ? "follow-agent" : "presenter",
+    ttlMs: typeof args.ttlMs === "number" ? args.ttlMs : undefined,
+  });
+  await emitBridgeEvent(context, { type: "present.start", docId, tabId, session });
+  return { ok: true, session };
+};
+
+const presentStopTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const docId = docIdOf(args);
+  stopPresentSession(context.db, docId);
+  await emitBridgeEvent(context, { type: "present.stop", docId, tabId: null });
+  return { ok: true };
+};
+
+const presentFocusTool: IHandler = async (context, args) => {
+  if (!context.db) throw new Error("BRIDGE_DB required");
+  const docId = docIdOf(args);
+  const objectIds = Array.isArray(args.objectIds) ? args.objectIds.map(String).slice(0, 50) : [];
+  const session = updatePresentSession(context.db, docId, { spotlightObjectIds: objectIds });
+  if (!session) throw new Error("present_session_not_found");
+  await emitBridgeEvent(context, { type: "present.spotlight", docId, tabId: session.tabId, objectIds });
+  return { ok: true, session };
+};
+
+const followTool: IHandler = async (context, args) => {
+  const docId = docIdOf(args);
+  const target = args.target === "user" ? "user" : "agent";
+  await emitBridgeEvent(context, { type: "present.follow", docId, tabId: null, target });
+  const session = context.db ? getPresentSession(context.db, docId) : null;
+  return { ok: true, target, session };
+};
+
 const HANDLERS: Record<string, IHandler> = {
   board_guide: guide,
+  board_present_start: presentStartTool,
+  board_present_stop: presentStopTool,
+  board_present_focus: presentFocusTool,
+  board_follow: followTool,
+  library_list: libraryListTool,
+  library_get: libraryGetTool,
+  library_insert: libraryInsertTool,
+  library_create_from_selection: libraryCreateFromSelectionTool,
+  library_delete: libraryDeleteTool,
+  board_widget_create: widgetCreateTool,
+  board_widget_update: widgetUpdateTool,
+  board_widget_get: widgetGetTool,
+  board_widget_insert_rows: widgetInsertRowsTool,
+  board_widget_set_source: widgetSetSourceTool,
+  board_widget_export: widgetExportTool,
   integration_list: integrationListTool,
   integration_get: integrationGetTool,
   integration_mapping_list: integrationMappingListTool,

@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "api-db-queue",
+  "version": 1,
+  "title": "API / DB / Queue",
+  "category": "architecture",
+  "tags": [
+    "api",
+    "db",
+    "queue"
+  ],
+  "items": [
+    {
+      "id": "service-db",
+      "title": "Service + DB + Queue",
+      "tags": [
+        "architecture"
+      ],
+      "objects": [
+        {
+          "id": "api",
+          "kind": "rect",
+          "text": "API",
+          "color": "shape-gray-tint"
+        },
+        {
+          "id": "db",
+          "kind": "rect",
+          "text": "Database",
+          "color": "shape-blue-tint"
+        },
+        {
+          "id": "queue",
+          "kind": "rect",
+          "text": "Queue / outbox",
+          "color": "shape-yellow-tint"
+        },
+        {
+          "id": "worker",
+          "kind": "rect",
+          "text": "Worker",
+          "color": "shape-green-tint"
+        }
+      ],
+      "connectors": [
+        {
+          "id": "c1",
+          "from": "api",
+          "to": "db"
+        },
+        {
+          "id": "c2",
+          "from": "api",
+          "to": "queue"
+        },
+        {
+          "id": "c3",
+          "from": "queue",
+          "to": "worker"
+        }
+      ]
+    }
+  ]
+}

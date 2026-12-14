@@ -16,6 +16,7 @@ import { listTabs, tabContext, clusterTabs, reconcileTabs } from "./board/tabs";
 import { createWorkflowTab, resolveWorkflowIntent, workflowContext } from "./board/workflows";
 import { splitSections } from "./board/sections";
 import { getActiveTab, getActiveTabState, setActiveTab } from "./board/tab-state";
+import { getPresentSession, startPresentSession, stopPresentSession, updatePresentSession } from "./present";
 import { getActiveBoard, identityMismatch, setActiveBoard } from "./agent/identity";
 import { getAgentAction, listAgentActions, recordAgentAction, undoAgentAction } from "./agent/actions";
 import { listApprovals, resolveApproval } from "./approvals";
@@ -139,7 +140,7 @@ export type IActionDeps = {
   log: ILogger;
   tenantId?: string;
   allowedDocs?: string[];
-  onEvent?: (event: { type: string; docId: string; tabId: string | null; version?: number; eventId?: string }) => void;
+  onEvent?: (event: { type: string; docId: string; tabId?: string | null; version?: number; eventId?: string; [key: string]: unknown }) => void;
   db?: DatabaseSync;
   codeRoots?: string[];
 };
@@ -417,7 +418,13 @@ export const createActionHandler = (deps: IActionDeps) => {
       !url.pathname.startsWith("/st3/actions/") &&
       url.pathname !== "/st3/approvals" &&
       url.pathname !== "/st3/approvals/resolve" &&
-      url.pathname !== "/st3/templates" &&
+      url.pathname !== "/st3/present" &&
+ url.pathname !== "/st3/present/start" &&
+ url.pathname !== "/st3/present/stop" &&
+ url.pathname !== "/st3/present/viewport" &&
+ url.pathname !== "/st3/present/spotlight" &&
+ url.pathname !== "/st3/present/follow" &&
+ url.pathname !== "/st3/templates" &&
       !url.pathname.startsWith("/st3/templates/") &&
       !url.pathname.startsWith("/st3/analysis") &&
       !url.pathname.startsWith("/st3/rules") &&
@@ -515,7 +522,13 @@ export const createActionHandler = (deps: IActionDeps) => {
       json(response, 200, tabContext(snapshot, active, definitions));
       return true;
     }
-    if (request.method === "GET" && url.pathname === "/st3/templates") {
+    if (request.method === "GET" && url.pathname === "/st3/present") {
+ const docId = url.searchParams.get("docId") ?? "";
+ if (!docId || !deps.db) { json(response, 400, { error: "docId and db required" }); return true; }
+ json(response, 200, { session: getPresentSession(deps.db, docId) });
+ return true;
+ }
+ if (request.method === "GET" && url.pathname === "/st3/templates") {
       json(response, 200, { templates: listTemplates({ query: url.searchParams.get("query") ?? undefined, category: url.searchParams.get("category") ?? undefined, tag: url.searchParams.get("tag") ?? undefined, root: process.cwd() }) });
       return true;
     }
@@ -856,8 +869,15 @@ export const createActionHandler = (deps: IActionDeps) => {
         json(response, 200, { ok: true, docId, docTitle: snapshot.doc.title, rev: result.rev, tab, context: workflowContext(snapshot, tab.id) });
       } else if (url.pathname === "/st3/events/publish") {
         const docId = textField(body, "docId");
-        const tabId = typeof body.tabId === "string" ? body.tabId : null;
         if (!docId) throw new ActionError(400, "docId required");
+        const type = textField(body, "type") || "tab.activate";
+        const tabId = typeof body.tabId === "string" ? body.tabId : null;
+        if (type !== "tab.activate") {
+          const { type: _type, docId: _docId, tabId: _tabId, ...extra } = body;
+          deps.onEvent?.({ ...extra, type, docId, tabId });
+          json(response, 200, { ok: true, docId, type });
+          return true;
+        }
         const state = deps.db ? (tabId !== null || getActiveTabState(deps.db, docId).tabId !== tabId ? setActiveTab(deps.db, docId, tabId) : getActiveTabState(deps.db, docId)) : null;
         deps.onEvent?.({ type: "tab.activate", docId, tabId, version: state?.version, eventId: state?.eventId });
         json(response, 200, { ok: true, docId, tabId, version: state?.version, eventId: state?.eventId });
@@ -882,7 +902,50 @@ export const createActionHandler = (deps: IActionDeps) => {
         if (!actionId) throw new ActionError(400, "actionId required");
         const result = await undoAgentAction({ db: deps.db, board: deps.board, actionId });
         json(response, 200, { ok: true, ...result });
-      } else if (url.pathname === "/st3/active-tab") {
+      } else if (url.pathname === "/st3/present/start") {
+ if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+ const docId = textField(body, "docId");
+ if (!docId) throw new ActionError(400, "docId required");
+ assertActiveBoardMatch(deps, docId);
+ const tabId = textField(body, "tabId") || getActiveTab(deps.db, docId) || "";
+ if (!tabId) throw new ActionError(400, "tabId required");
+ const presenterId = textField(body, "presenterId") || "user";
+ const presenterName = textField(body, "presenterName") || "Presenter";
+ const mode = body.mode === "follow-agent" ? "follow-agent" : "presenter";
+ const session = startPresentSession(deps.db, { docId, tabId, presenterId, presenterName, mode, ttlMs: typeof body.ttlMs === "number" ? body.ttlMs : undefined });
+ deps.onEvent?.({ type: "present.start", docId, tabId, session });
+ json(response, 200, { ok: true, session });
+ } else if (url.pathname === "/st3/present/stop") {
+ if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+ const docId = textField(body, "docId");
+ if (!docId) throw new ActionError(400, "docId required");
+ stopPresentSession(deps.db, docId);
+ deps.onEvent?.({ type: "present.stop", docId, tabId: null });
+ json(response, 200, { ok: true });
+ } else if (url.pathname === "/st3/present/viewport") {
+ if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+ const docId = textField(body, "docId");
+ const viewport = body.viewport && typeof body.viewport === "object" ? body.viewport as { x: number; y: number; zoom: number } : null;
+ if (!docId || !viewport) throw new ActionError(400, "docId and viewport required");
+ const session = updatePresentSession(deps.db, docId, { viewport });
+ if (!session) throw new ActionError(409, "present_session_not_found");
+ deps.onEvent?.({ type: "present.viewport", docId, tabId: session.tabId, viewport });
+ json(response, 200, { ok: true, session });
+ } else if (url.pathname === "/st3/present/spotlight") {
+ if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
+ const docId = textField(body, "docId");
+ const objectIds = Array.isArray(body.objectIds) ? body.objectIds.map(String).slice(0, 50) : [];
+ if (!docId) throw new ActionError(400, "docId required");
+ const session = updatePresentSession(deps.db, docId, { spotlightObjectIds: objectIds });
+ if (!session) throw new ActionError(409, "present_session_not_found");
+ deps.onEvent?.({ type: "present.spotlight", docId, tabId: session.tabId, objectIds });
+ json(response, 200, { ok: true, session });
+ } else if (url.pathname === "/st3/present/follow") {
+ const docId = textField(body, "docId");
+ if (!docId) throw new ActionError(400, "docId required");
+ deps.onEvent?.({ type: "present.follow", docId, tabId: null, target: textField(body, "target") || "agent" });
+ json(response, 200, { ok: true });
+ } else if (url.pathname === "/st3/active-tab") {
         if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
         const docId = textField(body, "docId");
         if (!docId) throw new ActionError(400, "docId required");

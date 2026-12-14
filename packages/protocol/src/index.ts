@@ -26,6 +26,7 @@ export const zObjectKind = z.enum([
   "text",
   "image",
   "section",
+  "widget",
 ]);
 
 export const zConnectorSide = z.enum(["n", "e", "s", "w"]);
@@ -109,6 +110,21 @@ export const isSafeRichHtml = (html: string): boolean => {
     /expression\s*\(/i.test(html)
   );
 };
+
+export const zWidgetType = z.enum([
+  "table",
+  "mindmap",
+  "timeline",
+  "sequence",
+  "wireframe",
+]);
+export const zBoardWidget = z.object({
+  type: zWidgetType,
+  version: z.number().int().positive().optional(),
+  title: z.string().max(300).optional(),
+  data: z.record(z.string(), z.unknown()),
+});
+export type IBoardWidget = z.infer<typeof zBoardWidget>;
 
 export const zBoardObject = z.object({
   id: z.string().min(1).max(120),

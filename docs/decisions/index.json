@@ -93,6 +93,30 @@
       ],
       "date": "2026-12-15",
       "author": "agent"
+    },
+    {
+      "id": "DEC-0005",
+      "title": "P1 widgets are a single widget kind with typed payload",
+      "status": "accepted",
+      "scope": [
+        "packages/protocol",
+        "packages/board",
+        "tools/st3-skill"
+      ],
+      "decision": "Use object.kind=widget with widget.type in table/mindmap/timeline/sequence/wireframe and data payload; libraries remain JSON manifests; embed tokens are short-lived HMAC tokens; E2EE uses PBKDF2-SHA256 + AES-GCM envelope.",
+      "reason": "Avoids enum explosion, preserves semantic MCP operations and keeps offline/encrypted exports self-contained.",
+      "alternatives": [
+        "Separate object kind per widget",
+        "Server-side E2EE with key escrow"
+      ],
+      "evidence": [
+        "docs/p1-plan.md",
+        "packages/protocol/src/index.ts",
+        "packages/board/src/board/e2ee.ts",
+        "packages/api/src/embed.ts"
+      ],
+      "date": "2026-12-15",
+      "author": "agent"
     }
   ]
 }

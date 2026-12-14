@@ -1,0 +1,64 @@
+{
+  "schema": 1,
+  "id": "security-audit",
+  "version": 1,
+  "title": "Security / Audit",
+  "category": "audit",
+  "tags": [
+    "security",
+    "audit"
+  ],
+  "items": [
+    {
+      "id": "audit-loop",
+      "title": "Audit loop",
+      "tags": [
+        "security",
+        "finding"
+      ],
+      "objects": [
+        {
+          "id": "scope",
+          "kind": "rect",
+          "text": "Scope",
+          "color": "shape-gray-tint"
+        },
+        {
+          "id": "finding",
+          "kind": "rect",
+          "text": "Finding + PoC",
+          "color": "shape-red-tint"
+        },
+        {
+          "id": "fix",
+          "kind": "rect",
+          "text": "Fix + regression test",
+          "color": "shape-green-tint"
+        },
+        {
+          "id": "verify",
+          "kind": "rect",
+          "text": "Verify / evidence",
+          "color": "shape-blue-tint"
+        }
+      ],
+      "connectors": [
+        {
+          "id": "c1",
+          "from": "scope",
+          "to": "finding"
+        },
+        {
+          "id": "c2",
+          "from": "finding",
+          "to": "fix"
+        },
+        {
+          "id": "c3",
+          "from": "fix",
+          "to": "verify"
+        }
+      ]
+    }
+  ]
+}

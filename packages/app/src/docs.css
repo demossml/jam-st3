@@ -710,3 +710,16 @@ body:has(.docs-page[data-theme="dark"]) {
   font-size: 11px;
   text-align: center;
 }
+
+.embed-shell { display: flex; flex-direction: column; height: 100vh; background: #f8fafc; color: #111827; }
+.embed-top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid #e5e7eb; background: #fff; font-size: 12px; }
+.embed-top a { margin-left: auto; color: #4f46e5; text-decoration: none; }
+.embed-role { padding: 2px 6px; border-radius: 5px; background: #eef2ff; color: #4338ca; }
+.embed-tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px 12px; border-bottom: 1px solid #e5e7eb; background: #fff; }
+.embed-tabs button { border: 0; padding: 4px 8px; border-radius: 6px; background: transparent; cursor: pointer; font-size: 11px; }
+.embed-tabs button[data-active] { background: #111827; color: #fff; }
+.embed-stage { flex: 1; overflow: auto; padding: 12px; }
+.embed-world { position: relative; }
+.embed-object { position: absolute; box-sizing: border-box; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; padding: 6px 8px; overflow: hidden; font-size: 11px; box-shadow: 0 1px 3px rgba(15,23,42,.08); }
+.embed-object-title { font-weight: 600; white-space: pre-wrap; }
+.embed-object-meta { color: #64748b; font-size: 9px; }
