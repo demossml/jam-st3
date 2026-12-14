@@ -58,8 +58,8 @@ export type IBoardObject = {
 
 export type IBoardConnector = {
   id: string;
-  from: { objectId: string; side: IBoardSide };
-  to: { objectId: string; side: IBoardSide };
+  from: { objectId: string; side: IBoardSide; portId?: string };
+  to: { objectId: string; side: IBoardSide; portId?: string };
   join?: IBoardJoin;
   waypoints?: Array<{ x: number; y: number }>;
   start?: IBoardCap;

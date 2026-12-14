@@ -11,10 +11,14 @@ import {
   providerAdapter,
 } from "./providers";
 import {
+  completeIdempotency,
   createOAuthState,
   deleteConnection,
   deleteMapping,
   enqueueIntegrationEvent,
+  markIntegrationEventDone,
+  releaseIdempotency,
+  reserveIdempotency,
   getConnection,
   getConnectionWithTokens,
   getMapping,
@@ -289,6 +293,7 @@ export const integrationRoutes = new Hono<IntegrationEnv>()
     return c.json({ ok: true });
   })
   .post("/create-issue", async c => {
+    let idem: { accountId: string; connectionId: string; key: string } | null = null;
     try {
       const account = await requireOwner(c);
       const body = await parseBody(c);
@@ -296,8 +301,23 @@ export const integrationRoutes = new Hono<IntegrationEnv>()
       const docId = text(body.docId);
       const entry = await getConnectionWithTokens(c.env, account.id, connectionId);
       if (!entry) throw new Error("connection_not_found");
+      if (entry.connection.status !== "connected") throw new Error("connection_disabled");
       if (!docId || !(await canAccessDoc(c.env, account.id, docId))) {
         throw new Error("doc_not_found");
+      }
+      const idempotencyKey = text(body.idempotencyKey);
+      if (idempotencyKey) {
+        const reservation = await reserveIdempotency(c.env, {
+          ownerId: account.id,
+          connectionId,
+          operation: "create_issue",
+          key: idempotencyKey,
+          request: { docId, ...body },
+        });
+        if (!reservation.started) {
+          return c.json({ ...(reservation.replay as Record<string, unknown>), replayed: true });
+        }
+        idem = { accountId: account.id, connectionId, key: idempotencyKey };
       }
       const adapter = adapterOrThrow(entry.connection.provider);
       if (!adapter.createIssue) throw new Error("provider_create_issue_unsupported");
@@ -328,16 +348,35 @@ export const integrationRoutes = new Hono<IntegrationEnv>()
         status: item.status ?? "open",
         snapshot: item.raw ?? {},
       });
-      await enqueueIntegrationEvent(c.env, {
+      const eventId = await enqueueIntegrationEvent(c.env, {
         ownerId: account.id,
         connectionId,
         docId,
         type: "create_issue",
         payload: { mappingId: mapping.id, externalId: item.id, externalUrl: item.url },
-        idempotencyKey: text(body.idempotencyKey) || undefined,
+        idempotencyKey: idempotencyKey || undefined,
       });
-      return c.json({ mapping, item });
+      if (eventId !== null) await markIntegrationEventDone(c.env, eventId);
+      const response = { mapping, item };
+      if (idem) {
+        await completeIdempotency(c.env, {
+          ownerId: idem.accountId,
+          connectionId: idem.connectionId,
+          operation: "create_issue",
+          key: idem.key,
+          response,
+        });
+      }
+      return c.json(response);
     } catch (error) {
+      if (idem) {
+        await releaseIdempotency(c.env, {
+          ownerId: idem.accountId,
+          connectionId: idem.connectionId,
+          operation: "create_issue",
+          key: idem.key,
+        }).catch(() => undefined);
+      }
       return errorResponse(c, error);
     }
   })
@@ -374,13 +413,14 @@ export const integrationRoutes = new Hono<IntegrationEnv>()
         status: text(body.status) || item.status || mapping.status,
         snapshot: { ...mapping.snapshot, ...(item.raw ?? {}) },
       });
-      await enqueueIntegrationEvent(c.env, {
+      const syncEventId = await enqueueIntegrationEvent(c.env, {
         ownerId: account.id,
         connectionId: mapping.connectionId,
         docId: mapping.docId,
         type: "sync_issue",
         payload: { mappingId: mapping.id, status: updated.status },
       });
+      if (syncEventId !== null) await markIntegrationEventDone(c.env, syncEventId);
       return c.json({ mapping: updated, item });
     } catch (error) {
       return errorResponse(c, error);
@@ -419,25 +459,42 @@ export const integrationRoutes = new Hono<IntegrationEnv>()
         status: item.status ?? "published",
         snapshot: item.raw ?? {},
       });
-      await enqueueIntegrationEvent(c.env, {
+      const publishEventId = await enqueueIntegrationEvent(c.env, {
         ownerId: account.id,
         connectionId,
         docId,
         type: "publish_report",
         payload: { mappingId: mapping.id, externalId: item.id, externalUrl: item.url },
       });
+      if (publishEventId !== null) await markIntegrationEventDone(c.env, publishEventId);
       return c.json({ mapping, item });
     } catch (error) {
       return errorResponse(c, error);
     }
   })
   .post("/notify", async c => {
+    let idem: { accountId: string; connectionId: string; key: string } | null = null;
     try {
       const account = await requireOwner(c);
       const body = await parseBody(c);
       const connectionId = text(body.connectionId);
       const entry = await getConnectionWithTokens(c.env, account.id, connectionId);
       if (!entry) throw new Error("connection_not_found");
+      if (entry.connection.status !== "connected") throw new Error("connection_disabled");
+      const idempotencyKey = text(body.idempotencyKey);
+      if (idempotencyKey) {
+        const reservation = await reserveIdempotency(c.env, {
+          ownerId: account.id,
+          connectionId,
+          operation: "notify",
+          key: idempotencyKey,
+          request: body,
+        });
+        if (!reservation.started) {
+          return c.json({ ...(reservation.replay as Record<string, unknown>), replayed: true });
+        }
+        idem = { accountId: account.id, connectionId, key: idempotencyKey };
+      }
       const adapter = adapterOrThrow(entry.connection.provider);
       if (!adapter.notify) throw new Error("provider_notify_unsupported");
       const item = await adapter.notify(
@@ -455,16 +512,35 @@ export const integrationRoutes = new Hono<IntegrationEnv>()
             : undefined,
         },
       );
-      await enqueueIntegrationEvent(c.env, {
+      const notifyEventId = await enqueueIntegrationEvent(c.env, {
         ownerId: account.id,
         connectionId,
         docId: text(body.docId) || null,
         type: "notify",
         payload: { text: text(body.text), result: item.raw ?? { id: item.id, status: item.status } },
-        idempotencyKey: text(body.idempotencyKey) || undefined,
+        idempotencyKey: idempotencyKey || undefined,
       });
-      return c.json({ ok: true, item });
+      if (notifyEventId !== null) await markIntegrationEventDone(c.env, notifyEventId);
+      const response = { ok: true, item };
+      if (idem) {
+        await completeIdempotency(c.env, {
+          ownerId: idem.accountId,
+          connectionId: idem.connectionId,
+          operation: "notify",
+          key: idem.key,
+          response,
+        });
+      }
+      return c.json(response);
     } catch (error) {
+      if (idem) {
+        await releaseIdempotency(c.env, {
+          ownerId: idem.accountId,
+          connectionId: idem.connectionId,
+          operation: "notify",
+          key: idem.key,
+        }).catch(() => undefined);
+      }
       return errorResponse(c, error);
     }
   })
@@ -474,7 +550,7 @@ export const integrationRoutes = new Hono<IntegrationEnv>()
     const id = Number(c.req.param("id"));
     if (!Number.isFinite(id)) return c.json({ error: "invalid_event_id" }, 400);
     const result = await c.env.DB.prepare(
-      "UPDATE integration_events SET status = 'pending', next_attempt_at = ?, last_error = NULL, updated_at = ? WHERE id = ? AND owner_id = ?",
+      "UPDATE integration_events SET status = 'pending', next_attempt_at = ?, last_error = NULL, updated_at = ? WHERE id = ? AND owner_id = ? AND status IN ('failed', 'dead')",
     )
       .bind(Date.now(), Date.now(), id, account.id)
       .run();

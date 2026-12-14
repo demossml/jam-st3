@@ -6,7 +6,7 @@ import type { IBoardConnector, IBoardObject, IBoardSnapshot } from "../protocol/
 
 export type ILibraryObject = {
   id: string;
-  kind: "sticky" | "rect" | "ellipse" | "diamond" | "text";
+  kind: "sticky" | "rect" | "ellipse" | "diamond" | "text" | "image" | "widget" | "section";
   text: string;
   color: string;
   html?: string;
@@ -65,6 +65,9 @@ const KIND_LABEL: Record<string, string> = {
   ellipse: "Ellipse",
   diamond: "Diamond",
   text: "Text",
+  image: "Image",
+  widget: "Widget",
+  section: "Section",
 };
 
 const DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
@@ -73,6 +76,9 @@ const DEFAULT_SIZE: Record<string, { width: number; height: number }> = {
   ellipse: { width: 200, height: 108 },
   diamond: { width: 200, height: 120 },
   text: { width: 280, height: 40 },
+  image: { width: 240, height: 160 },
+  widget: { width: 420, height: 260 },
+  section: { width: 360, height: 240 },
 };
 
 const findBuiltinDir = () => {
@@ -273,10 +279,9 @@ export const insertLibraryItem = (
   });
   if (options.tabId) {
     const tab = snapshot.doc.tabs?.find(entry => entry.id === options.tabId);
-    if (tab) {
-      for (const id of objectIds) {
-        if (!tab.objectIds.includes(id)) tab.objectIds.push(id);
-      }
+    if (!tab) throw new Error("tab_not_found");
+    for (const id of objectIds) {
+      if (!tab.objectIds.includes(id)) tab.objectIds.push(id);
     }
   }
   return { packId: found.pack.id, itemId: item.id, objectIds, connectorIds };

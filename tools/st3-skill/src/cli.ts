@@ -538,7 +538,7 @@ const runIntegrations = async (
   const api = get("api") ?? process.env.JAM_API ?? "http://127.0.0.1:8787";
   const client = createIntegrationClient({
     api,
-    token: get("token") ?? process.env.JAM_TOKEN,
+    token: get("jam-token") ?? process.env.JAM_TOKEN,
     cookie: get("cookie") ?? process.env.JAM_COOKIE,
   });
   if (has("events")) {
@@ -575,7 +575,7 @@ const runIntegrations = async (
       name: get("name"),
       authType: get("auth-type"),
       config,
-      token: get("token") ?? process.env.INTEGRATION_TOKEN,
+      token: get("provider-token") ?? process.env.INTEGRATION_TOKEN,
     });
     process.stdout.write(`${JSON.stringify({ connection }, null, 2)}\n`);
     return;

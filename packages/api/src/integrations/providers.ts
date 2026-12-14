@@ -573,7 +573,7 @@ const teamsAdapter: IntegrationAdapter = {
     return { id: "webhook", status: "sent" };
   },
   verifyWebhook: async (req, secret) => {
-    if (!secret) return true;
+    if (!secret) return false;
     const provided = req.headers.get("x-st3-webhook-secret") ?? "";
     return timingSafeEqual(provided, secret);
   },
@@ -635,7 +635,16 @@ const notionAdapter: IntegrationAdapter = {
       body: [input.body, input.url ? `\nSt3: ${input.url}` : ""].filter(Boolean).join("\n"),
     });
   },
-  verifyWebhook: async () => true,
+  verifyWebhook: async (req, secret) => {
+    if (!secret) return false;
+    const signature = req.headers.get("x-notion-signature") ?? "";
+    if (signature) {
+      const expected = `sha256=${await hmac(secret, req.rawBody)}`;
+      return timingSafeEqual(signature, expected) || timingSafeEqual(signature, await hmac(secret, req.rawBody));
+    }
+    const verification = req.headers.get("x-notion-verification-token") ?? "";
+    return verification ? timingSafeEqual(verification, secret) : false;
+  },
 };
 
 const confluenceAdapter: IntegrationAdapter = {

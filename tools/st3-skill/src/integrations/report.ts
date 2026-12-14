@@ -22,6 +22,26 @@ export const buildTabReport = (
     fallbackTitle ||
     selected?.title ||
     (tabId ? `Tab ${tabId}` : `${snapshot.doc.title} - All`);
+  const reportObjects = tabId
+    ? context.objects
+    : snapshot.doc.order.flatMap(id => {
+        const object = snapshot.doc.objects[id];
+        if (!object || object.kind === "section") return [];
+        return [{
+          id,
+          kind: object.kind,
+          text: object.text,
+          codeRefs: object.provenance?.codeRefs ?? [],
+        }];
+      });
+  const reportConnectors = tabId
+    ? context.connectors
+    : snapshot.doc.connectors.map(connector => ({
+        id: connector.id,
+        from: connector.from.objectId,
+        to: connector.to.objectId,
+        label: connector.label,
+      }));
   const lines: string[] = [
     `# ${title}`,
     "",
@@ -29,15 +49,15 @@ export const buildTabReport = (
     "",
     "## Objects",
   ];
-  for (const object of context.objects) {
+  for (const object of reportObjects) {
     lines.push(`- **${object.id}** (${object.kind}): ${object.text.replace(/\n/g, " ")}`);
     if (object.codeRefs.length) {
       lines.push(`  - codeRefs: ${object.codeRefs.join(", ")}`);
     }
   }
-  if (context.connectors.length) {
+  if (reportConnectors.length) {
     lines.push("", "## Connections");
-    for (const connector of context.connectors) {
+    for (const connector of reportConnectors) {
       lines.push(
         `- ${connector.from} -> ${connector.to}${connector.label ? ` (${connector.label})` : ""}`,
       );

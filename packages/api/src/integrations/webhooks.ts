@@ -18,6 +18,12 @@ export const integrationWebhookRoutes = new Hono<{ Bindings: Env }>()
     const adapter = providerAdapter(provider);
     if (!adapter) return c.json({ error: "provider_not_supported" }, 400);
     const rawBody = await c.req.text();
+    if (rawBody.length > 1_000_000) {
+      return c.json({ error: "webhook_body_too_large" }, 413);
+    }
+    if (!rawBody.trim()) {
+      return c.json({ error: "empty_webhook_body" }, 400);
+    }
     const config = entry.connection.config;
     const secret =
       (typeof config.webhookSecret === "string" ? config.webhookSecret : undefined) ??

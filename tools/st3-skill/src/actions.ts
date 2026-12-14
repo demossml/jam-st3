@@ -16,7 +16,7 @@ import { listTabs, tabContext, clusterTabs, reconcileTabs } from "./board/tabs";
 import { createWorkflowTab, resolveWorkflowIntent, workflowContext } from "./board/workflows";
 import { splitSections } from "./board/sections";
 import { getActiveTab, getActiveTabState, setActiveTab } from "./board/tab-state";
-import { getPresentSession, startPresentSession, stopPresentSession, updatePresentSession } from "./present";
+import { getPresentSession, startPresentSession, stopPresentSession, updatePresentSession, verifyPresenterToken } from "./present";
 import { getActiveBoard, identityMismatch, setActiveBoard } from "./agent/identity";
 import { getAgentAction, listAgentActions, recordAgentAction, undoAgentAction } from "./agent/actions";
 import { listApprovals, resolveApproval } from "./approvals";
@@ -914,16 +914,20 @@ export const createActionHandler = (deps: IActionDeps) => {
  const mode = body.mode === "follow-agent" ? "follow-agent" : "presenter";
  const existing = getPresentSession(deps.db, docId);
  if (existing && existing.presenterId !== presenterId) throw new ActionError(409, "present_session_owned_by_another");
- const session = startPresentSession(deps.db, { docId, tabId, presenterId, presenterName, mode, ttlMs: typeof body.ttlMs === "number" ? body.ttlMs : undefined });
- deps.onEvent?.({ type: "present.start", docId, tabId, session });
- json(response, 200, { ok: true, session });
+ const started = startPresentSession(deps.db, { docId, tabId, presenterId, presenterName, mode, ttlMs: typeof body.ttlMs === "number" ? body.ttlMs : undefined });
+ deps.onEvent?.({ type: "present.start", docId, tabId, session: started.session });
+ json(response, 200, { ok: true, session: started.session, presenterToken: started.presenterToken });
  } else if (url.pathname === "/st3/present/stop") {
  if (!deps.db) throw new ActionError(400, "BRIDGE_DB required");
  const docId = textField(body, "docId");
  if (!docId) throw new ActionError(400, "docId required");
  const presenterId = textField(body, "presenterId") || "user";
+ const presenterToken = textField(body, "presenterToken");
  const existing = getPresentSession(deps.db, docId);
- if (existing && existing.presenterId !== presenterId) throw new ActionError(403, "presenter_mismatch");
+ if (existing) {
+ const tokenSession = presenterToken ? verifyPresenterToken(deps.db, docId, presenterToken) : null;
+ if (existing.presenterId !== presenterId && !tokenSession) throw new ActionError(403, "presenter_mismatch");
+ }
  stopPresentSession(deps.db, docId);
  deps.onEvent?.({ type: "present.stop", docId, tabId: null });
  json(response, 200, { ok: true });
@@ -934,7 +938,8 @@ export const createActionHandler = (deps: IActionDeps) => {
  if (!docId || !viewport) throw new ActionError(400, "docId and viewport required");
  const current = getPresentSession(deps.db, docId);
  if (!current) throw new ActionError(409, "present_session_not_found");
- if (current.presenterId !== (textField(body, "presenterId") || "user")) throw new ActionError(403, "presenter_mismatch");
+ const presenterToken = textField(body, "presenterToken");
+ if (presenterToken ? !verifyPresenterToken(deps.db, docId, presenterToken) : current.presenterId !== (textField(body, "presenterId") || "user")) throw new ActionError(403, "presenter_mismatch");
  const session = updatePresentSession(deps.db, docId, { viewport });
  if (!session) throw new ActionError(409, "present_session_not_found");
  deps.onEvent?.({ type: "present.viewport", docId, tabId: session.tabId, viewport });
@@ -946,7 +951,8 @@ export const createActionHandler = (deps: IActionDeps) => {
  if (!docId) throw new ActionError(400, "docId required");
  const current = getPresentSession(deps.db, docId);
  if (!current) throw new ActionError(409, "present_session_not_found");
- if (current.presenterId !== (textField(body, "presenterId") || "user")) throw new ActionError(403, "presenter_mismatch");
+ const presenterToken = textField(body, "presenterToken");
+ if (presenterToken ? !verifyPresenterToken(deps.db, docId, presenterToken) : current.presenterId !== (textField(body, "presenterId") || "user")) throw new ActionError(403, "presenter_mismatch");
  const session = updatePresentSession(deps.db, docId, { spotlightObjectIds: objectIds });
  if (!session) throw new ActionError(409, "present_session_not_found");
  deps.onEvent?.({ type: "present.spotlight", docId, tabId: session.tabId, objectIds });

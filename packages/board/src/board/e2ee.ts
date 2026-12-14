@@ -53,8 +53,9 @@ export const encryptBoardSnapshot = async (
   snapshot: BoardStateDoc,
   password: string,
   iterations = 120_000,
-  docId = "",
+  docId: string,
 ): Promise<EncryptedBoardEnvelope> => {
+  if (!docId) throw new Error("doc_id_required");
   if (password.length < 8) throw new Error("passphrase_too_short");
   if (!Number.isFinite(iterations) || iterations < MIN_ITERATIONS || iterations > MAX_ITERATIONS) {
     throw new Error("invalid_iterations");
@@ -84,8 +85,9 @@ export const encryptBoardSnapshot = async (
 export const decryptBoardSnapshot = async (
   envelope: EncryptedBoardEnvelope,
   password: string,
-  docId = "",
+  docId: string,
 ): Promise<BoardStateDoc> => {
+  if (!docId) throw new Error("doc_id_required");
   if (envelope.format !== "jam-board-encrypted" || envelope.version !== 1) {
     throw new Error("encrypted_board_format_invalid");
   }

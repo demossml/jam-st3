@@ -1,4 +1,4 @@
-const CACHE = "st3-shell-v1";
+const CACHE = "st3-shell-v2";
 self.addEventListener("install", event => {
   self.skipWaiting();
 });

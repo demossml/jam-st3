@@ -31,7 +31,8 @@ describe("jam file and encryption", () => {
     assert.deepEqual(await decryptBoardSnapshot(envelope, "correct horse battery", "doc-1"), snapshot());
     await assert.rejects(() => decryptBoardSnapshot(envelope, "wrong password", "doc-1"), /wrong_passphrase/);
     await assert.rejects(() => decryptBoardSnapshot(envelope, "correct horse battery", "doc-2"), /wrong_passphrase/);
-    await assert.rejects(() => encryptBoardSnapshot(snapshot(), "correct horse battery", 1000), /invalid_iterations/);
+    await assert.rejects(() => encryptBoardSnapshot(snapshot(), "correct horse battery", 1000, "doc-1"), /invalid_iterations/);
+    await assert.rejects(() => encryptBoardSnapshot(snapshot(), "correct horse battery", 60_000, ""), /doc_id_required/);
     await assert.rejects(() => decryptBoardSnapshot({ ...envelope, iterations: 1 }, "correct horse battery", "doc-1"), /invalid_iterations/);
   });
   it("includes inline data-url assets in .jam export", () => {

@@ -151,6 +151,9 @@ export const setWidgetSource = (
   if (!object || object.kind !== "widget" || !object.widget) {
     throw new Error("object_is_not_widget");
   }
+  if (object.widget.type !== "table") {
+    throw new Error("widget_source_requires_table");
+  }
   if (!source || typeof source !== "object" || Array.isArray(source)) {
     throw new Error("widget_source_invalid");
   }
@@ -176,18 +179,22 @@ export const setWidgetSource = (
     }
   } else if (type === "findings") {
     if (!db) throw new Error("widget_source_db_required");
+    if (typeof input.docId !== "string" || !input.docId) throw new Error("widget_source_doc_required");
     const result = db.prepare(
       "SELECT f.id, f.title, f.severity AS status FROM analysis_findings f JOIN analysis_runs r ON r.id = f.run_id WHERE r.doc_id = ? ORDER BY r.created_at DESC LIMIT 500",
-    ).all(typeof input.docId === "string" ? input.docId : "") as Array<{ id: string; title: string; status: string }>;
+    ).all(input.docId) as Array<{ id: string; title: string; status: string }>;
     rows.push(...result);
   } else if (type === "rules") {
     if (!db) throw new Error("widget_source_db_required");
+    if (typeof input.docId !== "string" || !input.docId) throw new Error("widget_source_doc_required");
     const result = db.prepare(
       "SELECT id, title, status FROM business_rules WHERE doc_id = ? ORDER BY updated_at DESC LIMIT 500",
-    ).all(typeof input.docId === "string" ? input.docId : "") as Array<{ id: string; title: string; status: string }>;
+    ).all(input.docId) as Array<{ id: string; title: string; status: string }>;
     rows.push(...result);
   } else if (type === "decisions") {
-    const decisions = listDecisions(undefined, typeof input.root === "string" ? input.root : process.cwd());
+    const root = typeof input.root === "string" ? input.root : process.env.ST3_PROJECT_DIR;
+    if (!root) throw new Error("widget_source_root_required");
+    const decisions = listDecisions(undefined, root);
     for (const decision of decisions.slice(0, 500)) {
       rows.push({ id: decision.id, title: decision.title, status: decision.status });
     }

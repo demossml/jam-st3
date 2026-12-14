@@ -78,7 +78,7 @@ export const embedRoutes = new Hono<AppEnv>()
     await c.env.DB.prepare(
       "INSERT INTO embed_tokens (id, doc_id, owner_id, tab_id, role, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
     )
-      .bind(created.payload.id, docId, account.id, created.payload.tabId ?? null, role, created.payload.exp, Date.now())
+      .bind(created.payload.id, docId, account.id, created.payload.tabId ?? null, role, created.payload.exp * 1000, Date.now())
       .run();
     const origin = c.env.APP_ORIGIN?.split(",")[0]?.trim() ?? new URL(c.req.url).origin;
     const url = `${origin}/embed/${encodeURIComponent(docId)}?token=${encodeURIComponent(created.token)}${body.tabId ? `&tab=${encodeURIComponent(body.tabId)}` : ""}`;

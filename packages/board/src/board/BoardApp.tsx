@@ -5126,7 +5126,7 @@ function BoardSurface({
   const [boardTabs, setBoardTabs] = React.useState<ISectionTab[]>([]);
   const [identityNotice, setIdentityNotice] = React.useState<string | null>(null);
   const [offlineMode, setOfflineMode] = React.useState(typeof navigator !== "undefined" ? !navigator.onLine : false);
-  const [presentSession, setPresentSession] = React.useState<{ presenterName: string; tabId: string; spotlightObjectIds?: string[]; mode?: string } | null>(null);
+  const [presentSession, setPresentSession] = React.useState<{ presenterId?: string; presenterName: string; tabId: string; spotlightObjectIds?: string[]; mode?: string } | null>(null);
   const [followPresenter, setFollowPresenter] = React.useState(true);
   const followPresenterRef = React.useRef(true);
   const [templateOpen, setTemplateOpen] = React.useState(false);
@@ -5172,11 +5172,11 @@ function BoardSurface({
     void refresh();
     void fetch(`${bridgeUrl}/st3/present?docId=${encodeURIComponent(docId)}`)
       .then(response => response.ok ? response.json() : null)
-      .then((payload: { session?: { presenterName?: string; tabId?: string; spotlightObjectIds?: string[]; mode?: string } | null } | null) => {
+      .then((payload: { session?: { presenterId?: string; presenterName?: string; tabId?: string; spotlightObjectIds?: string[]; mode?: string } | null } | null) => {
         if (disposed) return;
         const session = payload?.session;
         if (session) {
-          setPresentSession({ presenterName: session.presenterName ?? "Presenter", tabId: session.tabId ?? "", spotlightObjectIds: session.spotlightObjectIds ?? [], mode: session.mode });
+          setPresentSession({ presenterId: session.presenterId, presenterName: session.presenterName ?? "Presenter", tabId: session.tabId ?? "", spotlightObjectIds: session.spotlightObjectIds ?? [], mode: session.mode });
           followPresenterRef.current = true;
           setFollowPresenter(true);
         }
@@ -5203,10 +5203,10 @@ function BoardSurface({
       });
       source.addEventListener("present.start", event => {
         try {
-          const data = JSON.parse((event as MessageEvent).data) as { docId?: string; session?: { presenterName?: string; tabId?: string; spotlightObjectIds?: string[]; mode?: string } };
+          const data = JSON.parse((event as MessageEvent).data) as { docId?: string; session?: { presenterId?: string; presenterName?: string; tabId?: string; spotlightObjectIds?: string[]; mode?: string } };
           if (data.docId && data.docId !== docId) return;
           if (data.session) {
-            setPresentSession({ presenterName: data.session.presenterName ?? "Presenter", tabId: data.session.tabId ?? "", spotlightObjectIds: data.session.spotlightObjectIds ?? [], mode: data.session.mode });
+            setPresentSession({ presenterId: data.session.presenterId, presenterName: data.session.presenterName ?? "Presenter", tabId: data.session.tabId ?? "", spotlightObjectIds: data.session.spotlightObjectIds ?? [], mode: data.session.mode });
             followPresenterRef.current = true;
             setFollowPresenter(true);
             if (data.session.tabId) void refresh(data.session.tabId);
@@ -5290,7 +5290,18 @@ function BoardSurface({
   const importJamFileFromDisk = async (file: File) => {
     try {
       const imported = importJamFile(await file.text());
+      if (imported.docId && docId && imported.docId !== docId) {
+        const proceed = window.confirm("This .jam file belongs to another board. Replace the current board anyway? The current snapshot will be backed up locally.");
+        if (!proceed) return;
+      }
+      const confirmReplace = window.confirm("Replace the current board with this .jam file? A local backup of the current board will be kept.");
+      if (!confirmReplace) return;
+      const backup = exportJamFile({ doc: state.doc, positions: state.positions }, { docId });
+      try {
+        window.localStorage.setItem(`st3:jam-backup:${docId ?? "local"}`, backup);
+      } catch { /* backup is best-effort */ }
       api.replaceSnapshot(imported.snapshot, true);
+      setIdentityNotice(`Imported .jam file${imported.docId ? ` (${imported.docId})` : ""}. Previous snapshot backed up locally.`);
     } catch (error) {
       setIdentityNotice(error instanceof Error ? error.message : "Invalid .jam file");
     }
@@ -6664,7 +6675,7 @@ function BoardSurface({
             <strong>{presentSession.presenterName}</strong>
             <span>{followPresenter ? "Following" : "Not following"}</span>
             {!followPresenter ? <button type="button" onClick={() => { followPresenterRef.current = true; setFollowPresenter(true); }}>Follow</button> : <button type="button" onClick={() => { followPresenterRef.current = false; setFollowPresenter(false); }}>Leave follow</button>}
-            <button type="button" onClick={() => { setPresentSession(null); void fetch(`${bridgeUrl}/st3/present/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId }) }).catch(() => undefined); }}>Stop</button>
+            <button type="button" onClick={() => { const session = presentSession; void fetch(`${bridgeUrl}/st3/present/stop`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ docId, presenterId: session.presenterId }) }).then(response => { if (response.ok) { setPresentSession(null); setIdentityNotice(null); } else { setIdentityNotice("Failed to stop presentation: presenter authorization required"); } }).catch(() => setIdentityNotice("Failed to stop presentation")); }}>Stop</button>
           </div>
         ) : null}
         <AdaptiveGrid

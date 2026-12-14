@@ -184,10 +184,12 @@ export const zConnector = z.object({
   from: z.object({
     objectId: z.string().min(1).max(120),
     side: zConnectorSide,
+    portId: z.string().max(120).optional(),
   }),
   to: z.object({
     objectId: z.string().min(1).max(120),
     side: zConnectorSide,
+    portId: z.string().max(120).optional(),
   }),
   join: zConnectorJoin.optional(),
   dash: z.enum(["solid", "dashed"]).optional(),

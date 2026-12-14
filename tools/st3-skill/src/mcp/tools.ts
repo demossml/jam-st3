@@ -82,7 +82,7 @@ import { buildTabReport } from "../integrations/report";
 import type { IIntegrationClient } from "../integrations/client";
 import { createWidgetObject, exportWidget, insertWidgetRows, setWidgetSource, updateWidgetObject, assertWidgetType } from "../board/widgets";
 import { createLibraryItemFromSelection, deleteProjectLibraryItem, getLibraryItem, insertLibraryItem, listLibraryItems, listLibraryPacks, saveProjectLibraryItem } from "../libraries/library";
-import { getPresentSession, startPresentSession, stopPresentSession, updatePresentSession } from "../present";
+import { getPresentSession, startPresentSession, stopPresentSession, updatePresentSession, verifyPresenterToken } from "../present";
 import { findTemplateForRequest, getTemplate, listTemplates } from "../templates/catalog";
 import { instantiateTemplate, previewTemplate } from "../templates/instantiate";
 import {
@@ -971,12 +971,12 @@ const SCHEMAS: IToolDefinition[] = [
   {
     name: "board_widget_create",
     description: "Create a structured widget (table/mindmap/timeline/sequence/wireframe).",
-    inputSchema: { type: "object", properties: { docId: { type: "string" }, type: { type: "string", enum: ["table", "mindmap", "timeline", "sequence", "wireframe"] }, title: { type: "string" }, text: { type: "string" }, data: { type: "object" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" }, tabId: { type: "string" } }, required: ["docId", "type", "data"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, type: { type: "string", enum: ["table", "mindmap", "timeline", "sequence", "wireframe"] }, title: { type: "string" }, text: { type: "string" }, data: { type: "object" }, x: { type: "number" }, y: { type: "number" }, width: { type: "number" }, height: { type: "number" }, tabId: { type: "string" }, ports: { type: "array", items: { type: "object", properties: { id: { type: "string" }, x: { type: "number" }, y: { type: "number" }, label: { type: "string" } }, required: ["id", "x", "y"] } } }, required: ["docId", "type", "data"], additionalProperties: false },
   },
   {
     name: "board_widget_update",
     description: "Update a structured widget's type, title, data or size.",
-    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectId: { type: "string" }, type: { type: "string" }, title: { type: "string" }, text: { type: "string" }, data: { type: "object" }, width: { type: "number" }, height: { type: "number" } }, required: ["docId", "objectId"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectId: { type: "string" }, type: { type: "string" }, title: { type: "string" }, text: { type: "string" }, data: { type: "object" }, width: { type: "number" }, height: { type: "number" }, ports: { type: "array", items: { type: "object", properties: { id: { type: "string" }, x: { type: "number" }, y: { type: "number" }, label: { type: "string" } }, required: ["id", "x", "y"] } } }, required: ["docId", "objectId"], additionalProperties: false },
   },
   {
     name: "board_widget_get",
@@ -1031,12 +1031,12 @@ const SCHEMAS: IToolDefinition[] = [
   {
     name: "board_present_stop",
     description: "Stop the presenter session for a board.",
-    inputSchema: { type: "object", properties: { docId: { type: "string" } }, required: ["docId"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, presenterToken: { type: "string" } }, required: ["docId"], additionalProperties: false },
   },
   {
     name: "board_present_focus",
     description: "Spotlight objects in the active presenter session.",
-    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectIds: { type: "array", items: { type: "string" } } }, required: ["docId", "objectIds"], additionalProperties: false },
+    inputSchema: { type: "object", properties: { docId: { type: "string" }, objectIds: { type: "array", items: { type: "string" } }, presenterToken: { type: "string" } }, required: ["docId", "objectIds"], additionalProperties: false },
   },
   {
     name: "board_follow",
@@ -2856,8 +2856,15 @@ const libraryCreateFromSelectionTool: IHandler = async (context, args) => {
 
 const libraryDeleteTool: IHandler = async (context, args) => {
   if (!context.allowWrite) throw new Error("writes disabled");
-  const deleted = deleteProjectLibraryItem(str(args, "itemId"));
-  return { ok: true, deleted };
+  const itemId = str(args, "itemId");
+  const existing = getLibraryItem(itemId);
+  const builtin = Boolean(existing && existing.pack.id !== "project");
+  const deleted = deleteProjectLibraryItem(itemId);
+  return {
+    ok: true,
+    deleted,
+    reason: deleted ? undefined : builtin ? "builtin_protected" : "not_found",
+  };
 };
 
 
@@ -2866,10 +2873,13 @@ const presentStartTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const tabId = typeof args.tabId === "string" ? args.tabId : getActiveTab(context.db, docId) ?? "";
   if (!tabId) throw new Error("tab_not_found");
+  const snapshot = (await context.board.read(docId)).snapshot;
+  const tab = snapshot?.doc.tabs?.find(entry => entry.id === tabId);
+  if (snapshot?.doc.tabs?.length && !tab) throw new Error("tab_not_found");
   const existing = getPresentSession(context.db, docId);
   const presenterId = context.ownerId ?? "agent";
   if (existing && existing.presenterId !== presenterId) throw new Error("present_session_owned_by_another");
-  const session = startPresentSession(context.db, {
+  const started = startPresentSession(context.db, {
     docId,
     tabId,
     presenterId,
@@ -2877,15 +2887,18 @@ const presentStartTool: IHandler = async (context, args) => {
     mode: args.mode === "follow-agent" ? "follow-agent" : "presenter",
     ttlMs: typeof args.ttlMs === "number" ? args.ttlMs : undefined,
   });
-  await emitBridgeEvent(context, { type: "present.start", docId, tabId, session });
-  return { ok: true, session };
+  await emitBridgeEvent(context, { type: "present.start", docId, tabId, session: started.session });
+  return { ok: true, session: started.session, presenterToken: started.presenterToken };
 };
 
 const presentStopTool: IHandler = async (context, args) => {
   if (!context.db) throw new Error("BRIDGE_DB required");
   const docId = docIdOf(args);
   const existing = getPresentSession(context.db, docId);
-  if (existing && existing.presenterId !== (context.ownerId ?? "agent")) throw new Error("presenter_mismatch");
+  const token = typeof args.presenterToken === "string" ? args.presenterToken : "";
+  if (existing && existing.presenterId !== (context.ownerId ?? "agent") && !(token && verifyPresenterToken(context.db, docId, token))) {
+    throw new Error("presenter_mismatch");
+  }
   stopPresentSession(context.db, docId);
   await emitBridgeEvent(context, { type: "present.stop", docId, tabId: null });
   return { ok: true };
@@ -2896,11 +2909,20 @@ const presentFocusTool: IHandler = async (context, args) => {
   const docId = docIdOf(args);
   const current = getPresentSession(context.db, docId);
   if (!current) throw new Error("present_session_not_found");
-  if (current.presenterId !== (context.ownerId ?? "agent")) throw new Error("presenter_mismatch");
+  const token = typeof args.presenterToken === "string" ? args.presenterToken : "";
+  if (current.presenterId !== (context.ownerId ?? "agent") && !(token && verifyPresenterToken(context.db, docId, token))) {
+    throw new Error("presenter_mismatch");
+  }
   const read = await context.board.read(docId);
   const requested = Array.isArray(args.objectIds) ? args.objectIds.map(String).slice(0, 50) : [];
   const objectIds = requested.filter(id => Boolean(read.snapshot?.doc.objects[id]));
   if (requested.length && objectIds.length !== requested.length) throw new Error("present_focus_object_not_found");
+  const active = getActiveTab(context.db, docId);
+  if (active && read.snapshot?.doc.tabs?.length) {
+    const tab = read.snapshot.doc.tabs.find(entry => entry.id === active);
+    const allowed = new Set(tab?.objectIds ?? []);
+    if (allowed.size && objectIds.some(id => !allowed.has(id))) throw new Error("present_focus_object_not_in_tab");
+  }
   const session = updatePresentSession(context.db, docId, { spotlightObjectIds: objectIds });
   if (!session) throw new Error("present_session_not_found");
   await emitBridgeEvent(context, { type: "present.spotlight", docId, tabId: session.tabId, objectIds });

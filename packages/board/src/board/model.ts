@@ -108,8 +108,8 @@ export const DEFAULT_CONNECTOR_STYLE: ConnectorStyle = {
 
 export type Connector = {
   id: string;
-  from: { objectId: string; side: ConnectorSide };
-  to: { objectId: string; side: ConnectorSide };
+  from: { objectId: string; side: ConnectorSide; portId?: string };
+  to: { objectId: string; side: ConnectorSide; portId?: string };
   join?: ConnectorJoin;
   dash?: "solid" | "dashed";
   hidden?: boolean;

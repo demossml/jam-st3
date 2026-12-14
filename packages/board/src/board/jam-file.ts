@@ -71,8 +71,14 @@ export const importJamFile = (
     throw new Error("jam_file_invalid_snapshot");
   }
   for (const id of snapshot.doc.order) {
-    if (!snapshot.doc.objects[id] || !snapshot.doc.sizes?.[id]) {
+    if (!snapshot.doc.objects[id] || !snapshot.doc.sizes?.[id] || !snapshot.positions[id]) {
       throw new Error(`jam_file_missing_object:${id}`);
+    }
+  }
+  for (const tab of snapshot.doc.tabs ?? []) {
+    if (!Array.isArray(tab.objectIds)) throw new Error(`jam_file_invalid_tab:${tab.id}`);
+    for (const id of tab.objectIds) {
+      if (!snapshot.doc.objects[id]) throw new Error(`jam_file_dangling_tab_object:${tab.id}:${id}`);
     }
   }
   const objectIds = new Set(snapshot.doc.order);

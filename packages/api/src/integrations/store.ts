@@ -16,6 +16,7 @@ type ConnectionRow = {
   status: "connected" | "error" | "disabled";
   auth_type: IntegrationAuthType;
   config_json: string;
+  encrypted_config?: string | null;
   encrypted_tokens: string | null;
   scopes: string;
   created_at: number;
@@ -58,14 +59,32 @@ type EventRow = {
   updated_at: number;
 };
 
-const rowToConnection = (row: ConnectionRow): IntegrationConnection => ({
+const SECRET_CONFIG_KEY = /(secret|token|password|webhookurl)/i;
+
+const splitConfig = (config: Record<string, unknown>) => {
+  const publicConfig: Record<string, unknown> = {};
+  const secretConfig: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(config)) {
+    if (SECRET_CONFIG_KEY.test(key)) secretConfig[key] = value;
+    else publicConfig[key] = value;
+  }
+  return { publicConfig, secretConfig };
+};
+
+const rowToConnection = (
+  row: ConnectionRow,
+  decryptedConfig?: Record<string, unknown>,
+): IntegrationConnection => ({
   id: row.id,
   ownerId: row.owner_id,
   provider: row.provider,
   name: row.name,
   status: row.status,
   authType: row.auth_type,
-  config: JSON.parse(row.config_json || "{}") as Record<string, unknown>,
+  config: {
+    ...(JSON.parse(row.config_json || "{}") as Record<string, unknown>),
+    ...(decryptedConfig ?? {}),
+  },
   scopes: row.scopes,
   createdAt: row.created_at,
   updatedAt: row.updated_at,
@@ -100,7 +119,7 @@ export const listConnections = async (
   )
     .bind(ownerId)
     .all<ConnectionRow>();
-  return (rows.results ?? []).map(rowToConnection);
+  return (rows.results ?? []).map(row => rowToConnection(row));
 };
 
 export const getConnection = async (
@@ -132,7 +151,8 @@ export const getConnectionWithTokens = async (
   if (!row) return null;
   const secret = env.INTEGRATION_ENCRYPTION_KEY ?? "";
   const tokens = await decryptTokens<IntegrationTokens>(secret, row.encrypted_tokens);
-  return { connection: rowToConnection(row), tokens };
+  const secretConfig = await decryptTokens<Record<string, unknown>>(secret, row.encrypted_config ?? "");
+  return { connection: rowToConnection(row, secretConfig ?? undefined), tokens };
 };
 
 export const saveConnection = async (
@@ -150,13 +170,17 @@ export const saveConnection = async (
   const id = `int-${crypto.randomUUID()}`;
   const now = Date.now();
   const secret = env.INTEGRATION_ENCRYPTION_KEY ?? "";
+  const { publicConfig, secretConfig } = splitConfig(input.config);
   const encrypted = input.tokens
     ? await encryptTokens(secret, input.tokens)
     : null;
+  const encryptedConfig = Object.keys(secretConfig).length
+    ? await encryptTokens(secret, secretConfig)
+    : "";
   await env.DB.prepare(
     `INSERT INTO integration_connections
-      (id, owner_id, provider, name, status, auth_type, config_json, encrypted_tokens, scopes, created_at, updated_at)
-      VALUES (?, ?, ?, ?, 'connected', ?, ?, ?, ?, ?, ?)`,
+      (id, owner_id, provider, name, status, auth_type, config_json, encrypted_config, encrypted_tokens, scopes, created_at, updated_at)
+      VALUES (?, ?, ?, ?, 'connected', ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -164,7 +188,8 @@ export const saveConnection = async (
       input.provider,
       input.name,
       input.authType,
-      JSON.stringify(input.config),
+      JSON.stringify(publicConfig),
+      encryptedConfig,
       encrypted,
       input.scopes ?? "",
       now,
@@ -405,13 +430,14 @@ export const enqueueIntegrationEvent = async (
     payload: Record<string, unknown>;
     idempotencyKey?: string;
   },
-) => {
+): Promise<number | null> => {
   const now = Date.now();
   try {
-    await env.DB.prepare(
+    const row = await env.DB.prepare(
       `INSERT INTO integration_events
         (owner_id, connection_id, doc_id, type, payload_json, idempotency_key, status, attempts, next_attempt_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)`,
+        VALUES (?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?)
+        RETURNING id`,
     )
       .bind(
         input.ownerId,
@@ -424,9 +450,17 @@ export const enqueueIntegrationEvent = async (
         now,
         now,
       )
-      .run();
+      .first<{ id: number }>();
+    return row?.id ?? null;
   } catch (error) {
-    if (input.idempotencyKey && String(error).includes("UNIQUE")) return;
+    if (input.idempotencyKey && String(error).includes("UNIQUE")) {
+      const existing = await env.DB.prepare(
+        "SELECT id FROM integration_events WHERE idempotency_key = ?",
+      )
+        .bind(input.idempotencyKey)
+        .first<{ id: number }>();
+      return existing?.id ?? null;
+    }
     throw error;
   }
 };
@@ -501,5 +535,90 @@ export const getConnectionByIdWithTokens = async (
   if (!row) return null;
   const secret = env.INTEGRATION_ENCRYPTION_KEY ?? "";
   const tokens = await decryptTokens<IntegrationTokens>(secret, row.encrypted_tokens);
-  return { connection: rowToConnection(row), tokens };
+  const secretConfig = await decryptTokens<Record<string, unknown>>(secret, row.encrypted_config ?? "");
+  return { connection: rowToConnection(row, secretConfig ?? undefined), tokens };
+};
+
+export const markIntegrationEventDone = async (
+  env: Env,
+  id: number,
+): Promise<void> => {
+  const now = Date.now();
+  await env.DB.prepare(
+    "UPDATE integration_events SET status = 'done', delivered_at = ?, updated_at = ? WHERE id = ?",
+  )
+    .bind(now, now, id)
+    .run();
+};
+
+export const reserveIdempotency = async (
+  env: Env,
+  input: {
+    ownerId: string;
+    connectionId: string;
+    operation: string;
+    key: string;
+    request: unknown;
+  },
+): Promise<{ replay?: unknown; started: boolean }> => {
+  const requestJson = JSON.stringify(input.request);
+  const now = Date.now();
+  const existing = await env.DB.prepare(
+    "SELECT status, request_json, response_json FROM integration_idempotency WHERE owner_id = ? AND connection_id = ? AND operation = ? AND idem_key = ?",
+  )
+    .bind(input.ownerId, input.connectionId, input.operation, input.key)
+    .first<{ status: string; request_json: string; response_json: string | null }>();
+  if (existing) {
+    if (existing.request_json !== requestJson) throw new Error("idempotency_conflict");
+    if (existing.status === "done" && existing.response_json) {
+      return { replay: JSON.parse(existing.response_json) as unknown, started: false };
+    }
+    throw new Error("idempotency_in_progress");
+  }
+  await env.DB.prepare(
+    "INSERT INTO integration_idempotency (owner_id, connection_id, operation, idem_key, request_json, status, created_at, updated_at) VALUES (?,?,?,?,?,'processing',?,?)",
+  )
+    .bind(input.ownerId, input.connectionId, input.operation, input.key, requestJson, now, now)
+    .run();
+  return { started: true };
+};
+
+export const completeIdempotency = async (
+  env: Env,
+  input: {
+    ownerId: string;
+    connectionId: string;
+    operation: string;
+    key: string;
+    response: unknown;
+  },
+): Promise<void> => {
+  await env.DB.prepare(
+    "UPDATE integration_idempotency SET status = 'done', response_json = ?, updated_at = ? WHERE owner_id = ? AND connection_id = ? AND operation = ? AND idem_key = ?",
+  )
+    .bind(
+      JSON.stringify(input.response),
+      Date.now(),
+      input.ownerId,
+      input.connectionId,
+      input.operation,
+      input.key,
+    )
+    .run();
+};
+
+export const releaseIdempotency = async (
+  env: Env,
+  input: {
+    ownerId: string;
+    connectionId: string;
+    operation: string;
+    key: string;
+  },
+): Promise<void> => {
+  await env.DB.prepare(
+    "DELETE FROM integration_idempotency WHERE owner_id = ? AND connection_id = ? AND operation = ? AND idem_key = ? AND status = 'processing'",
+  )
+    .bind(input.ownerId, input.connectionId, input.operation, input.key)
+    .run();
 };
